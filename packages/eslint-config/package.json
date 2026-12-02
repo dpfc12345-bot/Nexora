@@ -1,0 +1,20 @@
+{
+  "name": "@nexora/eslint-config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./base": "./base.js",
+    "./node": "./node.js",
+    "./react": "./react.js",
+    "./react-native": "./react-native.js"
+  },
+  "dependencies": {
+    "@eslint/js": "^10.0.1",
+    "globals": "^17.15.0",
+    "typescript-eslint": "^8.74.0"
+  },
+  "peerDependencies": {
+    "eslint": "^10.0.0"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@nexora/i18n",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared en/ar translation resources and RTL direction utilities",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@nexora/tsconfig": "workspace:*",
+    "typescript": "~6.0.3"
+  }
+}

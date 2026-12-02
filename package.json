@@ -1,0 +1,40 @@
+{
+  "name": "nexora",
+  "private": true,
+  "description": "NEXORA — AI-powered dating platform (monorepo)",
+  "packageManager": "pnpm@10.34.5",
+  "engines": {
+    "node": ">=24.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "turbo run dev",
+    "dev:qa": "turbo run dev:qa",
+    "qa:info": "tsx scripts/qa-info.ts",
+    "llm:ping": "pnpm --filter @nexora/api llm:ping --",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "check:client-env": "tsx scripts/check-client-env.ts",
+    "check:env-example": "pnpm --filter @nexora/api env:check-example",
+    "check": "pnpm check:secrets && pnpm check:client-env && pnpm check:env-example && pnpm lint && pnpm typecheck && pnpm test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:up": "docker compose -f infra/docker-compose.yml --env-file infra/.env up -d",
+    "db:down": "docker compose -f infra/docker-compose.yml --env-file infra/.env down",
+    "check:secrets": "tsx scripts/check-secrets.ts",
+    "prepare": "node -e \"try{require('child_process').execSync('git config core.hooksPath .githooks',{stdio:'ignore'})}catch{}\"",
+    "ai:identity-test": "pnpm --filter @nexora/api ai:identity-test"
+  },
+  "devDependencies": {
+    "@nexora/env": "workspace:*",
+    "@nexora/shared": "workspace:*",
+    "@types/node": "^24.19.4",
+    "prettier": "^3.10.1",
+    "tsx": "^4.23.15",
+    "turbo": "^2.11.13",
+    "typescript": "~6.0.3"
+  }
+}

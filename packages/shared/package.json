@@ -1,0 +1,21 @@
+{
+  "name": "@nexora/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Client-safe shared types, DTOs and zod schemas (no secrets, no server-only code)",
+  "exports": {
+    ".": "./src/index.ts",
+    "./network": "./src/network.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@nexora/tsconfig": "workspace:*",
+    "typescript": "~6.0.3"
+  }
+}

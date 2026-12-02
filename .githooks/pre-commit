@@ -1,0 +1,7 @@
+#!/bin/sh
+# NEXORA pre-commit: 스테이징된 파일에 .env / 비밀값이 포함되면 커밋을 막는다.
+# 설치: pnpm install 시 자동 (package.json "prepare"), 수동: git config core.hooksPath .githooks
+pnpm -s check:secrets --staged || {
+  echo "커밋이 차단되었습니다. 위 항목을 수정한 뒤 다시 커밋하세요." >&2
+  exit 1
+}

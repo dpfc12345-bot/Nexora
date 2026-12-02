@@ -1,0 +1,33 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "globalDependencies": [".nvmrc", "packages/tsconfig/*.json"],
+  "globalPassThroughEnv": ["NODE_ENV"],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build", "db:generate"],
+      "outputs": ["dist/**", "build/**"]
+    },
+    "dev": {
+      "dependsOn": ["db:generate"],
+      "cache": false,
+      "persistent": true
+    },
+    "lint": {
+      "dependsOn": ["^lint"]
+    },
+    "typecheck": {
+      "dependsOn": ["db:generate"]
+    },
+    "test": {
+      "outputs": []
+    },
+    "db:generate": {
+      "inputs": ["prisma/**"],
+      "outputs": ["generated/**"]
+    },
+    "dev:qa": {
+      "cache": false,
+      "persistent": true
+    }
+  }
+}

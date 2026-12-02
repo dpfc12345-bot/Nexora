@@ -1,0 +1,96 @@
+# ─────────────────────────────────────────────
+# NEXORA .gitignore
+# ─────────────────────────────────────────────
+
+# ── Environment / Secrets ────────────────────
+# 모든 .env 파일은 커밋 금지. 예시 파일만 허용.
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+*.pem
+*.p8
+*.p12
+*.key
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+service-account*.json
+
+# ── Dependencies ─────────────────────────────
+node_modules/
+.pnpm-store/
+
+# ── Build outputs / caches ───────────────────
+dist/
+build/
+out/
+.turbo/
+*.tsbuildinfo
+coverage/
+.eslintcache
+.cache/
+
+# ── Prisma ───────────────────────────────────
+packages/db/generated/
+*.db
+*.db-journal
+
+# ── Logs ─────────────────────────────────────
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ── React Native: iOS ────────────────────────
+apps/mobile/ios/Pods/
+apps/mobile/ios/build/
+**/xcuserdata/
+*.xcuserstate
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+apps/mobile/ios/.xcode.env.local
+apps/mobile/vendor/bundle/
+
+# ── React Native: Android ────────────────────
+apps/mobile/android/.gradle/
+apps/mobile/android/build/
+apps/mobile/android/app/build/
+apps/mobile/android/app/.cxx/
+apps/mobile/android/local.properties
+apps/mobile/android/captures/
+*.apk
+*.aab
+*.jks
+*.keystore
+!debug.keystore
+.kotlin/
+
+# ── React Native: Metro / bundles ────────────
+.metro-health-check*
+*.jsbundle
+apps/mobile/android/app/src/main/assets/index.android.bundle
+
+# ── Testing ──────────────────────────────────
+/test-results/
+/playwright-report/
+
+# ── OS / Editor ──────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
+
+# ── Claude Code local settings ───────────────
+.claude/settings.local.json
