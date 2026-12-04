@@ -12,13 +12,12 @@ import { ChatProvider } from '@/contexts/ChatContext';
 import { LocaleProvider } from '@/contexts/LocaleContext';
 import { queryClient } from '@/lib/query-client';
 
-// Prevent the splash screen from auto-hiding before asset loading is complete.
 SplashScreen.preventAutoHideAsync();
 
 function RootLayoutNav() {
   return (
     <Stack screenOptions={{ headerShown: false, headerBackTitle: 'Back' }}>
-      <Stack.Screen name="index" />
+      <Stack.Screen name="(tabs)" />
       <Stack.Screen name="profile/[id]" />
       <Stack.Screen name="chat/[id]" />
     </Stack>
@@ -29,9 +28,7 @@ export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({});
 
   useEffect(() => {
-    if (fontsLoaded || fontError) {
-      SplashScreen.hideAsync();
-    }
+    if (fontsLoaded || fontError) SplashScreen.hideAsync();
   }, [fontsLoaded, fontError]);
 
   if (!fontsLoaded && !fontError) return null;
@@ -43,11 +40,11 @@ export default function RootLayout() {
           <LocaleProvider>
             <AuthProvider>
               <ChatProvider>
-              <GestureHandlerRootView style={{ flex: 1 }}>
-                <KeyboardProvider>
-                  <RootLayoutNav />
-                </KeyboardProvider>
-              </GestureHandlerRootView>
+                <GestureHandlerRootView style={{ flex: 1 }}>
+                  <KeyboardProvider>
+                    <RootLayoutNav />
+                  </KeyboardProvider>
+                </GestureHandlerRootView>
               </ChatProvider>
             </AuthProvider>
           </LocaleProvider>

@@ -1,2 +1,4 @@
 - [Turbo workflow environment](turbo-preview-env.md) — Strict mode can drop API secrets from workflows; pass them through only to the API tasks that need them.
 - [Loopback API workflows](loopback-api-workflows.md) — Keep the preview API private; console workflows must not wait for its loopback-only port.
+- [Mobile product direction](mobile-product-direction.md) — 사용자가 선택한 NEXORA 모바일 경험의 기준은 Character.AI다.
+- [Mobile browser verification](mobile-browser-verification.md) — Retained routes and flex-shrunk labels require visibility checks, route waits, and visual inspection.
