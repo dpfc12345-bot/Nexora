@@ -40,6 +40,7 @@ packages/db/generated/
 
 # ── Local runtime data (사용량 로그, 미디어 캐시) ──
 apps/api/var/
+artifacts/api-server/var/
 
 # ── Logs ─────────────────────────────────────
 logs/
