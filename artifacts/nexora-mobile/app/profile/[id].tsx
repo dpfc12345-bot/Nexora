@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useCharacterQuery } from '@/lib/api-hooks';
+import { useChat } from '@/contexts/ChatContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLocale } from '@/contexts/LocaleContext';
 import { useColors } from '@/hooks/useColors';
@@ -16,6 +17,8 @@ export default function ProfileScreen() {
   const { status, retrySession, error: authError } = useAuth();
   const profile = useCharacterQuery(status === 'signed-in' ? id : undefined);
   const router = useRouter();
+  const chat = useChat();
+  const hasChat = !!(id && chat.getThread(id)?.turns.length);
   const colors = useColors();
   const { locale, isRTL, fonts } = useLocale();
   const insets = useSafeAreaInsets();
@@ -23,11 +26,11 @@ export default function ProfileScreen() {
   const bottomInset = Platform.OS === 'web' ? Math.max(insets.bottom, 34) : insets.bottom;
   const ar = locale === 'ar';
   const copy = ar
-    ? { back: 'العودة', retry: 'إعادة المحاولة', error: 'تعذّر تحميل الملف الشخصي', ai: 'شخصية خيالية ومُنشأة بالذكاء الاصطناعي', age: 'سنة', interests: 'الاهتمامات', personality: 'الشخصية', relation: 'أسلوب العلاقة', conversation: 'أسلوب المحادثة', language: 'اللغة واللهجة', about: 'نبذة', unavailable: 'هذا الملف الشخصي غير متاح الآن.', login: 'سجّل الدخول لعرض الملفات الشخصية.' }
-    : { back: 'Back to discovery', retry: 'Try again', error: 'Profile could not load', ai: 'Fictional, AI-generated character', age: 'years old', interests: 'Interests', personality: 'Personality', relation: 'Relationship style', conversation: 'Conversation style', language: 'Language & dialect', about: 'About', unavailable: 'This profile is not available right now.', login: 'Sign in to view profiles.' };
+    ? { back: 'العودة', retry: 'إعادة المحاولة', error: 'تعذّر تحميل الملف الشخصي', ai: 'شخصية خيالية ومُنشأة بالذكاء الاصطناعي', age: 'سنة', interests: 'الاهتمامات', personality: 'الشخصية', relation: 'أسلوب العلاقة', conversation: 'أسلوب المحادثة', language: 'اللغة واللهجة', about: 'نبذة', chat: 'ابدأ المحادثة', resume: 'تابع المحادثة', note: 'محادثة معاينة تجريبية، تُمسح عند إعادة تشغيل التطبيق.', unavailable: 'هذا الملف الشخصي غير متاح الآن.', login: 'سجّل الدخول لعرض الملفات الشخصية.' }
+    : { back: 'Back to discovery', retry: 'Try again', error: 'Profile could not load', ai: 'Fictional, AI-generated character', age: 'years old', interests: 'Interests', personality: 'Personality', relation: 'Relationship style', conversation: 'Conversation style', language: 'Language & dialect', about: 'About', chat: 'Start chat', resume: 'Continue chat', note: 'Preview mock chat. Resets when the app restarts.', unavailable: 'This profile is not available right now.', login: 'Sign in to view profiles.' };
   const textAlign = isRTL ? 'right' as const : 'left' as const;
 
-  if (status === 'loading') return <View style={[styles.center, { backgroundColor: colors.background, paddingTop: topInset }]}><Brand /><StatePanel title={copy.error} body={ar ? 'جارٍ استعادة جلستك' : 'Restoring your session'} /></View>;
+  if (status === 'loading') return <View style={[styles.center, { backgroundColor: colors.background, paddingTop: topInset }]}><Brand /><ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} /></View>;
   if (status === 'error') return <View style={[styles.center, { backgroundColor: colors.background, paddingTop: topInset }]}><Brand /><StatePanel title={copy.error} body={authError || copy.unavailable} action={copy.retry} onAction={() => void retrySession()} testID="profile-session-retry" /></View>;
   if (status === 'signed-out') return <View style={[styles.center, { backgroundColor: colors.background, paddingTop: topInset }]}><Brand /><StatePanel title={copy.error} body={copy.login} action={copy.back} onAction={() => router.replace('/')} /></View>;
   if (!id) return <View style={[styles.center, { backgroundColor: colors.background, paddingTop: topInset }]}><Brand /><StatePanel title={copy.error} body={copy.unavailable} action={copy.back} onAction={() => router.back()} /></View>;
@@ -40,7 +43,7 @@ export default function ProfileScreen() {
       </View>
       {profile.isPending ? <ScrollView contentContainerStyle={styles.skeletonContent}><View style={[styles.skeletonHero, { backgroundColor: colors.muted }]} /><ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} /></ScrollView>
         : profile.isError || !profile.data ? <View style={styles.center}><StatePanel title={copy.error} body={(profile.error as Error)?.message || copy.unavailable} action={copy.retry} onAction={() => void profile.refetch()} testID="profile-retry" /></View>
-         : <ScrollView contentContainerStyle={{ paddingBottom: bottomInset + 28 }} showsVerticalScrollIndicator={false}>
+         : <ScrollView contentContainerStyle={{ paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
              <View style={[styles.hero, { backgroundColor: colors.secondary }]}><Portrait portrait={profile.data.portrait} name={profile.data.name} /><View style={[styles.heroShade, { backgroundColor: colors.imageOverlay }]} />
                <View style={[styles.aiBadge, { backgroundColor: colors.imageBadge }, isRTL && styles.rowRTL]}><Text style={[styles.aiText, { color: colors.onImage }]}>AI</Text><Text style={{ color: colors.onImage, fontFamily: fonts.medium, fontSize: 10 }}>{copy.ai}</Text></View>
               <View style={[styles.heroIdentity, isRTL && { alignItems: 'flex-end' }]}>
@@ -56,9 +59,16 @@ export default function ProfileScreen() {
               <DetailRow label={copy.personality}>{profile.data.personality}</DetailRow>
               <DetailRow label={copy.relation}>{profile.data.relationshipStyle}</DetailRow>
               <DetailRow label={copy.conversation}>{profile.data.conversationStyle}</DetailRow>
-              <DetailRow label={copy.language}>{profile.data.language} · {profile.data.dialect}</DetailRow>
+              <DetailRow label={copy.language}>{`${profile.data.language} · ${profile.data.dialect}`}</DetailRow>
             </View>
           </ScrollView>}
+      {profile.data && <View style={[styles.cta, { backgroundColor: colors.card, borderColor: colors.border, paddingBottom: bottomInset + 12 }]}>
+        <Pressable testID="profile-start-chat" accessibilityRole="button" accessibilityLabel={`${hasChat ? copy.resume : copy.chat}, ${profile.data.name}`} onPress={() => router.push(`/chat/${profile.data.id}`)} style={[styles.ctaButton, { backgroundColor: colors.primary }, isRTL && styles.rowRTL]}>
+          <Ionicons name="chatbubble-ellipses-outline" size={19} color={colors.primaryForeground} />
+          <Text style={{ color: colors.primaryForeground, fontFamily: fonts.semibold, fontSize: 16 }}>{hasChat ? copy.resume : copy.chat}</Text>
+        </Pressable>
+        <Text style={{ color: colors.mutedForeground, fontFamily: fonts.regular, fontSize: 11, textAlign: 'center', marginTop: 7 }}>{copy.note}</Text>
+      </View>}
     </View>
   );
 }
@@ -78,7 +88,7 @@ const styles = StyleSheet.create({
   rowRTL: { flexDirection: 'row-reverse' },
   backButton: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 8 },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  hero: { height: 420, overflow: 'hidden' },
+  hero: { height: 360, overflow: 'hidden' },
   heroShade: { position: 'absolute', left: 0, right: 0, bottom: 0, top: '52%' },
   aiBadge: { position: 'absolute', left: 16, top: 16, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 20 },
   aiText: { fontWeight: '700', fontSize: 9 },
@@ -95,6 +105,8 @@ const styles = StyleSheet.create({
   rowValue: { flex: 1 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   tag: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 10, paddingVertical: 6 },
+  cta: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 18, paddingTop: 12 },
+  ctaButton: { minHeight: 52, borderRadius: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
   skeletonContent: { padding: 20 },
   skeletonHero: { height: 390, borderRadius: 20 },
 });

@@ -1,4 +1,5 @@
 import { QueryClient, type QueryFunctionContext } from '@tanstack/react-query';
+import { Platform } from 'react-native';
 import {
   aiCharacterSchema,
   authUserResponseSchema,
@@ -19,9 +20,14 @@ export class ApiError extends Error {
 export function getApiUrl(): URL {
   const configuredBase = process.env.EXPO_PUBLIC_API_BASE_URL?.trim();
   const previewDomain = process.env.EXPO_PUBLIC_DOMAIN?.trim();
-  const value =
-    configuredBase ||
-    (previewDomain ? `https://${previewDomain.replace(/^https?:\/\//, '')}/api/` : '');
+  // Browser previews must keep credentials same-origin. Metro proxies /api
+  // exclusively to the loopback mock server; no cross-site cookie/CORS bypass.
+  // On a native device there is no browser origin, so use the preview web host.
+  const value = previewDomain
+    ? Platform.OS === 'web' && typeof window !== 'undefined'
+      ? `${window.location.origin}/api/`
+      : `https://${previewDomain.replace(/^https?:\/\//, '')}/api/`
+    : configuredBase || '';
 
   if (!value) {
     throw new ApiError(

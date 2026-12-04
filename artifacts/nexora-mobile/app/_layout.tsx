@@ -8,6 +8,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { AuthProvider } from '@/contexts/AuthContext';
+import { ChatProvider } from '@/contexts/ChatContext';
 import { LocaleProvider } from '@/contexts/LocaleContext';
 import { queryClient } from '@/lib/query-client';
 
@@ -19,6 +20,7 @@ function RootLayoutNav() {
     <Stack screenOptions={{ headerShown: false, headerBackTitle: 'Back' }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="profile/[id]" />
+      <Stack.Screen name="chat/[id]" />
     </Stack>
   );
 }
@@ -40,11 +42,13 @@ export default function RootLayout() {
         <QueryClientProvider client={queryClient}>
           <LocaleProvider>
             <AuthProvider>
+              <ChatProvider>
               <GestureHandlerRootView style={{ flex: 1 }}>
                 <KeyboardProvider>
                   <RootLayoutNav />
                 </KeyboardProvider>
               </GestureHandlerRootView>
+              </ChatProvider>
             </AuthProvider>
           </LocaleProvider>
         </QueryClientProvider>
