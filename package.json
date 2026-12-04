@@ -9,6 +9,7 @@
   },
   "type": "module",
   "scripts": {
+    "dev:preview": "turbo run dev:preview",
     "dev": "turbo run dev",
     "dev:qa": "turbo run dev:qa",
     "qa:info": "tsx scripts/qa-info.ts",

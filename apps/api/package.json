@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev:preview": "tsx watch --clear-screen=false src/preview-server.ts",
     "dev": "tsx watch --clear-screen=false src/server.ts",
     "dev:qa": "tsx watch --clear-screen=false src/server.ts",
     "start": "tsx src/server.ts",

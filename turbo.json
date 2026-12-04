@@ -3,6 +3,10 @@
   "globalDependencies": [".nvmrc", "packages/tsconfig/*.json"],
   "globalPassThroughEnv": ["NODE_ENV"],
   "tasks": {
+    "dev:preview": {
+      "cache": false,
+      "persistent": true
+    },
     "build": {
       "dependsOn": ["^build", "db:generate"],
       "outputs": ["dist/**", "build/**"]

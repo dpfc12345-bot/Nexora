@@ -35,10 +35,16 @@ const ALLOWED_BIND_HOSTS =
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
+  // Replit은 프런트엔드 전용 모의 API만 사용한다. 사내 API 주소는 무시한다.
+  const replitPreview = mode === 'replit';
   // `vite --mode qa` (pnpm dev:qa) 이면 사내 QA용으로 0.0.0.0, 아니면 내 PC 전용 127.0.0.1
-  const host = env.ADMIN_DEV_HOST || (mode === 'qa' ? '0.0.0.0' : '127.0.0.1');
-  const port = Number(env.ADMIN_DEV_PORT || 5173);
-  const apiTarget = env.API_PROXY_TARGET || 'http://127.0.0.1:4000';
+  const host = replitPreview
+    ? '0.0.0.0'
+    : env.ADMIN_DEV_HOST || (mode === 'qa' ? '0.0.0.0' : '127.0.0.1');
+  const port = replitPreview ? 5000 : Number(env.ADMIN_DEV_PORT || 5173);
+  const apiTarget = replitPreview
+    ? 'http://127.0.0.1:4100'
+    : env.API_PROXY_TARGET || 'http://127.0.0.1:4000';
 
   if (!ALLOWED_BIND_HOSTS.test(host)) {
     throw new Error(
@@ -59,10 +65,15 @@ export default defineConfig(({ mode }) => {
   return {
     // 브라우저 번들에는 VITE_ 접두사 값만 포함 (기본값이지만 실수로 바뀌지 않도록 명시)
     envPrefix: 'VITE_',
-    plugins: [react(), internalNetworkOnly()],
+    plugins: [react(), ...(!replitPreview ? [internalNetworkOnly()] : [])],
+    // 클라이언트 설정도 고정해 .env의 사내 주소로 직접 요청하지 못하게 한다.
+    ...(replitPreview
+      ? { define: { 'import.meta.env.VITE_API_BASE_URL': JSON.stringify('/api') } }
+      : {}),
     server: {
       host,
       port,
+      allowedHosts: replitPreview ? true : undefined,
       strictPort: true,
       proxy,
       fs: {

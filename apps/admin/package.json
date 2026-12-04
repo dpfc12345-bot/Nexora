@@ -5,6 +5,7 @@
   "type": "module",
   "description": "NEXORA admin web (React + Vite)",
   "scripts": {
+    "dev:preview": "vite --mode replit",
     "dev": "vite",
     "dev:qa": "vite --mode qa",
     "build": "tsc --noEmit && vite build",
