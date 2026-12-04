@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { createLlmAdapter } from './ai';
 import { getEnv } from './config/env';
 import { createApp } from './http/app';
@@ -5,7 +6,11 @@ import { isLoopbackHost } from '@nexora/shared';
 
 const env = getEnv();
 const llm = createLlmAdapter(env);
-const app = createApp({ env, llm });
+const app = createApp({
+  env,
+  llm,
+  avatarUsageLogFile: fileURLToPath(new URL('../var/avatar-usage.jsonl', import.meta.url)),
+});
 
 const server = app.listen(env.PORT, env.HOST, () => {
   console.log(`[api] listening on http://${env.HOST}:${env.PORT} (${env.NODE_ENV})`);
@@ -13,7 +18,7 @@ const server = app.listen(env.PORT, env.HOST, () => {
     `[api] llm adapter=${llm.name} model=${llm.model} streaming=${llm.supportsStreaming}`,
   );
   console.log(
-    `[api] qa chat endpoint ${env.QA_CHAT_ENABLED ? 'ENABLED → /v1/qa/chat' : 'disabled'}`,
+    `[api] qa chat endpoint ${env.QA_CHAT_ENABLED ? 'ENABLED → /v1/qa/chat' : 'disabled'} · AI content level: ${env.AI_CONTENT_LEVEL}`,
   );
   if (!isLoopbackHost(env.HOST)) {
     console.warn(

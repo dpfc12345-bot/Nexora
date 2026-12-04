@@ -1,11 +1,17 @@
-import type { Locale } from '@nexora/i18n';
 import type {
   ApiErrorBody,
+  QaChatRequest,
   QaChatMessage,
   QaChatResponse,
   QaChatStreamEvent,
 } from '@nexora/shared';
 import { env } from '../config/env';
+
+/** 대화 설정 (언어·Companion 모드·성별) */
+export type ChatSettings = Pick<
+  QaChatRequest,
+  'locale' | 'mode' | 'companionGender' | 'userGender' | 'arabicDialect'
+>;
 
 const CHAT_URL = `${env.VITE_API_BASE_URL.replace(/\/+$/, '')}/v1/qa/chat`;
 
@@ -28,13 +34,13 @@ async function toApiError(res: Response): Promise<ApiError> {
 
 export async function sendChat(
   messages: QaChatMessage[],
-  locale: Locale,
+  settings: ChatSettings,
   signal?: AbortSignal,
 ): Promise<QaChatResponse> {
   const res = await fetch(CHAT_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messages, stream: false, locale }),
+    body: JSON.stringify({ messages, stream: false, ...settings }),
     signal,
   });
   if (!res.ok) throw await toApiError(res);
@@ -44,13 +50,13 @@ export async function sendChat(
 /** SSE 응답을 이벤트 단위로 읽는다. */
 export async function* streamChat(
   messages: QaChatMessage[],
-  locale: Locale,
+  settings: ChatSettings,
   signal?: AbortSignal,
 ): AsyncGenerator<QaChatStreamEvent> {
   const res = await fetch(CHAT_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-    body: JSON.stringify({ messages, stream: true, locale }),
+    body: JSON.stringify({ messages, stream: true, ...settings }),
     signal,
   });
   if (!res.ok || !res.body) throw await toApiError(res);

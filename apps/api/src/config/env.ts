@@ -1,6 +1,13 @@
 import { EnvValidationError, createEnv } from '@nexora/env';
 import type { z } from 'zod';
-import { apiEnvSchema, llmEnvSchema, type ApiEnv, type LlmEnv } from './env.schema';
+import {
+  apiEnvSchema,
+  conversationEnvSchema,
+  llmEnvSchema,
+  type ApiEnv,
+  type ConversationEnv,
+  type LlmEnv,
+} from './env.schema';
 import { loadApiEnvFile } from './load-env-file';
 import { installOutputRedaction } from './redact-output';
 
@@ -41,6 +48,13 @@ export function getEnv(): Readonly<ApiEnv> {
 /** LLM 관련 환경변수만 검증 (llm:ping 처럼 DB/JWT 없이 LLM만 점검할 때). */
 export function getLlmEnv(): Readonly<LlmEnv> {
   const env = loadOrExit('api:llm', llmEnvSchema);
+  installOutputRedaction(env);
+  return env;
+}
+
+/** LLM 설정 + AI_CONTENT_LEVEL (대화 테스트 스크립트용, 실제 서버와 같은 수위로 동작). */
+export function getConversationEnv(): Readonly<ConversationEnv> {
+  const env = loadOrExit('api:conversation', conversationEnvSchema);
   installOutputRedaction(env);
   return env;
 }

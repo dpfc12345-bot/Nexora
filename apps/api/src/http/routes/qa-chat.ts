@@ -1,7 +1,7 @@
 import { qaChatRequestSchema, type QaChatResponse, type QaChatStreamEvent } from '@nexora/shared';
 import { Router, type Response } from 'express';
 import { LlmError } from '../../ai';
-import { UnknownPersonaError, type ChatService } from '../../ai/chat-service';
+import type { ConversationOrchestrator } from '../../conversation/orchestrator';
 import { rateLimitPerMinute, sendError } from '../middleware';
 
 const LLM_ERROR_STATUS: Record<LlmError['kind'], number> = {
@@ -34,12 +34,12 @@ function writeEvent(res: Response, event: QaChatStreamEvent): void {
 }
 
 /**
- * 사내 QA용 AI 채팅 테스트 엔드포인트.
- * POST /v1/qa/chat  { messages, stream?, persona?, locale? }
- * - 시스템 프롬프트(NEXORA 정체성/대화 규칙/페르소나)는 서버가 항상 주입한다.
- * - stream=false: JSON 응답 / stream=true : text/event-stream (delta → done | error)
+ * 사내 QA용 AI Companion 채팅 테스트 엔드포인트.
+ * POST /v1/qa/chat  { messages, stream?, mode?, companionGender?, userGender?, locale? }
+ * - 시스템 프롬프트는 서버(Conversation Orchestrator)가 항상 조립한다.
+ * - stream=false: JSON 응답(+QA용 턴 메타) / stream=true : text/event-stream (delta → done | error)
  */
-export function qaChatRouter(chat: ChatService, ratePerMinute: number): Router {
+export function qaChatRouter(chat: ConversationOrchestrator, ratePerMinute: number): Router {
   const router = Router();
 
   router.post('/', rateLimitPerMinute(ratePerMinute), async (req, res) => {
@@ -52,8 +52,9 @@ export function qaChatRouter(chat: ChatService, ratePerMinute: number): Router {
         parsed.error.issues[0]?.message ?? 'Invalid request',
       );
     }
-    const { messages, stream, persona, locale } = parsed.data;
-    const options = { personaId: persona, context: locale ? { appLocale: locale } : undefined };
+    const { messages, stream, mode, companionGender, userGender, arabicDialect, locale } =
+      parsed.data;
+    const options = { mode, companionGender, userGender, arabicDialect, appLocale: locale };
     const started = performance.now();
     const abort = new AbortController();
     res.on('close', () => {
@@ -66,14 +67,12 @@ export function qaChatRouter(chat: ChatService, ratePerMinute: number): Router {
         const body: QaChatResponse = {
           reply: result.content,
           model: result.model,
-          persona: result.personaId,
+          mode: result.mode,
           latencyMs: Math.round(performance.now() - started),
+          meta: result.meta,
         };
         return res.json(body);
       } catch (err) {
-        if (err instanceof UnknownPersonaError) {
-          return sendError(res, 400, 'UNKNOWN_PERSONA', 'Unknown persona');
-        }
         if (!(err instanceof LlmError)) throw err;
         logLlmError(err);
         const { code, message } = publicLlmError(err);
@@ -81,7 +80,7 @@ export function qaChatRouter(chat: ChatService, ratePerMinute: number): Router {
       }
     }
 
-    // 스트리밍 시작 전에 페르소나를 검증해 400을 돌려줄 수 있게 한다.
+    // 첫 조각을 받은 뒤 헤더를 보내 LLM 오류 시 일반 HTTP 오류로 응답할 수 있게 한다.
     let iterator: AsyncGenerator<string>;
     try {
       iterator = chat.streamChat(messages, { ...options, signal: abort.signal });
@@ -95,9 +94,6 @@ export function qaChatRouter(chat: ChatService, ratePerMinute: number): Router {
       res.flushHeaders();
       if (!first.done) writeEvent(res, { type: 'delta', text: first.value });
     } catch (err) {
-      if (err instanceof UnknownPersonaError) {
-        return sendError(res, 400, 'UNKNOWN_PERSONA', 'Unknown persona');
-      }
       if (!(err instanceof LlmError)) throw err;
       logLlmError(err);
       const { code, message } = publicLlmError(err);

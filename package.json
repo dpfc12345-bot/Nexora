@@ -26,7 +26,10 @@
     "db:down": "docker compose -f infra/docker-compose.yml --env-file infra/.env down",
     "check:secrets": "tsx scripts/check-secrets.ts",
     "prepare": "node -e \"try{require('child_process').execSync('git config core.hooksPath .githooks',{stdio:'ignore'})}catch{}\"",
-    "ai:identity-test": "pnpm --filter @nexora/api ai:identity-test"
+    "ai:identity-test": "pnpm --filter @nexora/api ai:identity-test",
+    "ai:companion-test": "pnpm --filter @nexora/api ai:companion-test",
+    "ai:probe": "pnpm --filter @nexora/api ai:probe",
+    "ai:arabic-test": "pnpm --filter @nexora/api ai:arabic-test"
   },
   "devDependencies": {
     "@nexora/env": "workspace:*",

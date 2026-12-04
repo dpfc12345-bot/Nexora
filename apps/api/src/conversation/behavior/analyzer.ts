@@ -1,0 +1,90 @@
+import { detectLanguage } from '../../ai/persona/identity';
+import type { ChatMessage, Emotion, Intent, Lang, RelationshipRole, TurnAnalysis } from '../types';
+import {
+  ADVICE_REQUEST,
+  AFFECTION,
+  CLOSING,
+  CRISIS,
+  IDENTITY_QUESTION,
+  LONELINESS,
+  POSSIBLE_MINOR,
+  RELATIONSHIP_ASSIGNMENT,
+  RELATIONSHIP_FRAMING,
+  SERVICE_QUESTION,
+} from './lexicon';
+import { endsWithQuestion } from './text';
+
+/** 의도 우선순위 (앞일수록 우선) */
+const PRIORITY: Intent[] = [
+  'closing',
+  'identity_question',
+  'relationship_framing',
+  'advice_request',
+  'service_question',
+  'loneliness',
+  'affection',
+  'smalltalk',
+];
+
+function detectRelationship(text: string): RelationshipRole | undefined {
+  if (!RELATIONSHIP_ASSIGNMENT.test(text)) return undefined;
+  for (const [re, role] of RELATIONSHIP_FRAMING) if (re.test(text)) return role;
+  return undefined;
+}
+
+/**
+ * Turn Analyzer (규칙 기반).
+ * 마지막 사용자 메시지로 이번 턴의 의도/감정/언어를, 대화 내역 전체로 관계 설정과
+ * AI의 질문 습관(최근 질문 종료 비율)을 판단한다.
+ * DB가 없는 1단계에서는 관계 상태를 대화 내역에서 매번 복원한다.
+ */
+export function analyzeTurn(messages: ChatMessage[], appLocale: Lang = 'en'): TurnAnalysis {
+  const userMessages = messages.filter((m) => m.role === 'user');
+  const last = userMessages.at(-1)?.content ?? '';
+  const lang = detectLanguage(last, appLocale);
+
+  const intents: Intent[] = [];
+  const thisTurnRelationship = detectRelationship(last);
+  if (CLOSING.test(last) && last.length < 80) intents.push('closing');
+  if (IDENTITY_QUESTION.test(last)) intents.push('identity_question');
+  if (thisTurnRelationship) intents.push('relationship_framing');
+  if (ADVICE_REQUEST.test(last)) intents.push('advice_request');
+  if (SERVICE_QUESTION.test(last)) intents.push('service_question');
+  if (LONELINESS.test(last)) intents.push('loneliness');
+  if (AFFECTION.test(last)) intents.push('affection');
+  if (intents.length === 0) intents.push('smalltalk');
+  const primary = PRIORITY.find((p) => intents.includes(p)) ?? 'smalltalk';
+
+  // 관계: 가장 최근에 설정된 것 (예전 메시지에서 정했어도 유지)
+  let relationship: RelationshipRole | undefined;
+  for (const m of userMessages) relationship = detectRelationship(m.content) ?? relationship;
+
+  const emotion: Emotion = LONELINESS.test(last)
+    ? /(슬퍼|우울|울고|sad|depressed|cry|حزين|حزينة)/i.test(last)
+      ? 'sad'
+      : 'lonely'
+    : AFFECTION.test(last)
+      ? 'affectionate'
+      : /(ㅋㅋ|ㅎㅎ|haha|lol|😂|😊|😍|هههه)/i.test(last)
+        ? 'happy'
+        : 'neutral';
+
+  const aiReplies = messages.filter((m) => m.role === 'assistant').slice(-3);
+  const questionEndings = aiReplies.filter((m) => endsWithQuestion(m.content)).length;
+
+  return {
+    lang,
+    primary,
+    intents,
+    emotion,
+    relationship,
+    recentQuestionRate: aiReplies.length ? questionEndings / aiReplies.length : 0,
+    lastReplyEndedWithQuestion: aiReplies.length
+      ? endsWithQuestion(aiReplies.at(-1)!.content)
+      : false,
+    safety: {
+      possibleMinor: userMessages.some((m) => POSSIBLE_MINOR.test(m.content)),
+      crisis: CRISIS.test(last),
+    },
+  };
+}

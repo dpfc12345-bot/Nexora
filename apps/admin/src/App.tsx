@@ -1,173 +1,285 @@
-import { LOCALE_NATIVE_NAMES, SUPPORTED_LOCALES, isSupportedLocale } from '@nexora/i18n';
-import { QA_CHAT_LIMITS, type QaChatMessage } from '@nexora/shared';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ApiError, sendChat, streamChat } from './api/qa-chat';
+import { DEFAULT_COMPANION_MODE } from '@nexora/shared';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AvatarStage } from './avatar/AvatarStage';
+import type { Expression } from './avatar/PhotoAvatar';
+import { useAvatarSession } from './avatar/useAvatarSession';
+import { useSpeech, type SpeechLang } from './avatar/useSpeech';
+import { ChatHeader } from './chat/components/ChatHeader';
+import { Composer } from './chat/components/Composer';
+import { EmptyState } from './chat/components/EmptyState';
+import { FaceIcon, SpeakerIcon } from './chat/components/Icons';
+import { MessageList } from './chat/components/MessageList';
+import { SettingsSheet, type Preferences } from './chat/components/SettingsSheet';
+import { loadJson, saveJson } from './chat/storage';
+import { useChat, type UiMessage } from './chat/useChat';
 import { useLocale } from './i18n/LocaleProvider';
 
-interface UiMessage extends QaChatMessage {
-  id: number;
-  meta?: string;
-  error?: boolean;
+const PREFS_KEY = 'nexora.prefs.v1';
+const ADMIN_TOKEN_KEY = 'nexora.qa.adminToken';
+const DEFAULT_PREFS: Preferences = {
+  mode: DEFAULT_COMPANION_MODE,
+  companionGender: 'female',
+  userGender: 'unspecified',
+  showTurnDetails: false,
+  avatarOn: true,
+  voiceOn: false, // 음성은 사용자가 켤 때만 (비용 최적화)
+  useLive: false,
+};
+
+/** 관리자 토큰은 탭을 닫으면 사라지도록 sessionStorage에만 둔다 */
+function readAdminToken(): string {
+  try {
+    return sessionStorage.getItem(ADMIN_TOKEN_KEY) ?? '';
+  } catch {
+    return '';
+  }
 }
 
-let nextId = 1;
+const AFFECTIONATE = /💛|❤️|😊|😏|🥰|😘|love|miss|حب|اشتق|사랑|보고 싶/i;
+const speechLangOf = (text: string): SpeechLang | null =>
+  /[؀-ۿ]/.test(text) ? 'ar' : /[가-힣]/.test(text) ? null : 'en';
 
 export function App() {
-  const { t, locale, setLocale } = useLocale();
-  const [messages, setMessages] = useState<UiMessage[]>([]);
-  const [input, setInput] = useState('');
-  const [streaming, setStreaming] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
-  const listRef = useRef<HTMLOListElement>(null);
+  const { t, locale } = useLocale();
+  const [prefs, setPrefs] = useState<Preferences>(() => ({
+    ...DEFAULT_PREFS,
+    ...loadJson<Partial<Preferences>>(PREFS_KEY, {}),
+  }));
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [adminToken, setAdminToken] = useState(readAdminToken);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => saveJson(PREFS_KEY, prefs), [prefs]);
   useEffect(() => {
-    listRef.current?.lastElementChild?.scrollIntoView({ block: 'end' });
-  }, [messages]);
-
-  const patchMessage = (
-    id: number,
-    patch: Partial<UiMessage> | ((m: UiMessage) => Partial<UiMessage>),
-  ) =>
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === id ? { ...m, ...(typeof patch === 'function' ? patch(m) : patch) } : m,
-      ),
-    );
-
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    const text = input.trim();
-    if (!text || busy) return;
-
-    const userMsg: UiMessage = { id: nextId++, role: 'user', content: text };
-    // 에러 메시지는 대화 이력에서 제외하고, 최근 메시지만 서버로 보낸다.
-    const history = [...messages.filter((m) => !m.error && m.content), userMsg]
-      .slice(-QA_CHAT_LIMITS.maxMessages)
-      .map(({ role, content }) => ({ role, content }));
-    const replyId = nextId++;
-    setMessages((prev) => [...prev, userMsg, { id: replyId, role: 'assistant', content: '' }]);
-    setInput('');
-    setBusy(true);
-    const controller = new AbortController();
-    abortRef.current = controller;
-
     try {
-      if (streaming) {
-        for await (const event of streamChat(history, locale, controller.signal)) {
-          if (event.type === 'delta')
-            patchMessage(replyId, (m) => ({ content: m.content + event.text }));
-          else if (event.type === 'done')
-            patchMessage(replyId, {
-              meta: t('qaChat.meta', { model: event.model, latency: event.latencyMs }),
-            });
-          else throw new ApiError(event.code, event.message);
-        }
-      } else {
-        const res = await sendChat(history, locale, controller.signal);
-        patchMessage(replyId, {
-          content: res.reply,
-          meta: t('qaChat.meta', { model: res.model, latency: res.latencyMs }),
-        });
-      }
-    } catch (err) {
-      if (controller.signal.aborted) return;
-      const detail = err instanceof ApiError ? `${err.code} — ${err.message}` : String(err);
-      patchMessage(replyId, { content: `${t('qaChat.errorPrefix')}: ${detail}`, error: true });
-    } finally {
-      setBusy(false);
-      abortRef.current = null;
+      if (adminToken) sessionStorage.setItem(ADMIN_TOKEN_KEY, adminToken);
+      else sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+    } catch {
+      // 무시
     }
-  }
+  }, [adminToken]);
+
+  const updatePrefs = useCallback(
+    (next: Partial<Preferences>) => setPrefs((p) => ({ ...p, ...next })),
+    [],
+  );
+
+  const { messages, pending, send, retry, stop, reset } = useChat({
+    mode: prefs.mode,
+    companionGender: prefs.companionGender,
+    userGender: prefs.userGender,
+    arabicDialect: 'saudi', // Nora 음성/아바타 테스트: 사우디 아랍어
+    locale,
+  });
+
+  // ── 음성 + 입 모양 ──
+  const setMouth = useCallback((open: number) => {
+    stageRef.current?.style.setProperty('--mouth', open.toFixed(3));
+  }, []);
+  const speech = useSpeech(setMouth);
+
+  // ── 세션 (아바타 또는 음성이 켜져 있을 때만) ──
+  const sessionActive = prefs.avatarOn || prefs.voiceOn;
+  const turnOffVoice = useCallback(() => {
+    speech.stop();
+    updatePrefs({ voiceOn: false });
+  }, [speech, updatePrefs]);
+  const session = useAvatarSession(sessionActive, prefs.useLive, adminToken, turnOffVoice);
+
+  const speakMessage = useCallback(
+    async (m: UiMessage) => {
+      if (speech.speakingId === m.id) return speech.stop();
+      const lang = speechLangOf(m.content);
+      if (!lang || !speech.hasVoice(lang)) {
+        setVoiceNotice(
+          t('avatar.noVoice', {
+            lang: lang === 'ar' ? 'Arabic' : lang === 'en' ? 'English' : 'Korean',
+          }),
+        );
+        return;
+      }
+      if (!session.canSpeak()) {
+        session.setNotice('limit');
+        return;
+      }
+      setVoiceNotice(null);
+      const r = await speech.speak(m.id, m.content, lang);
+      if (r.ok && r.seconds > 0) await session.record(m.id, lang, m.content.length, r.seconds);
+    },
+    [speech, session, t],
+  );
+
+  // 음성 모드: 새로 도착한 답변만 자동 재생 (기존 기록은 읽지 않음)
+  const seen = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (seen.current === null) {
+      seen.current = new Set(messages.map((m) => m.id));
+      return;
+    }
+    const fresh = messages.filter((m) => !seen.current!.has(m.id));
+    fresh.forEach((m) => seen.current!.add(m.id));
+    const reply = fresh.filter((m) => m.role === 'assistant').at(-1);
+    if (reply && prefs.voiceOn) void speakMessage(reply);
+  }, [messages, prefs.voiceOn, speakMessage]);
+
+  // 모드 변경/새 대화 시 재생 중인 음성 정지
+  const stopSpeech = speech.stop;
+  useEffect(() => stopSpeech, [prefs.mode, stopSpeech]);
+
+  const lastReply = useMemo(
+    () => [...messages].reverse().find((m) => m.role === 'assistant'),
+    [messages],
+  );
+  const expression: Expression =
+    !pending && lastReply && AFFECTIONATE.test(lastReply.content) ? 'smile' : 'neutral';
+
+  const noticeText =
+    voiceNotice ??
+    (session.notice === 'limit'
+      ? t('avatar.limitReached')
+      : session.notice === 'daily'
+        ? t('avatar.dailyLimit')
+        : session.notice === 'liveNotConfigured'
+          ? t('avatar.liveNotConfigured')
+          : session.notice === 'adminOnly'
+            ? t('avatar.adminOnly')
+            : null);
+
+  const name = t('chat.companionName');
+  const typingLabel =
+    prefs.companionGender === 'male' ? t('chat.typingMale') : t('chat.typingFemale');
+
+  const toggles = (
+    <>
+      <button
+        type="button"
+        className={`toggle-pill${prefs.avatarOn ? ' is-on' : ''}`}
+        aria-pressed={prefs.avatarOn}
+        title={t('avatar.avatarOnTitle')}
+        onClick={() => updatePrefs({ avatarOn: !prefs.avatarOn })}
+      >
+        <FaceIcon size={16} />
+        <span>{t('avatar.show')}</span>
+      </button>
+      <button
+        type="button"
+        className={`toggle-pill${prefs.voiceOn ? ' is-on' : ''}`}
+        aria-pressed={prefs.voiceOn}
+        title={t('avatar.voiceOnTitle')}
+        onClick={() => {
+          if (prefs.voiceOn) speech.stop();
+          session.setNotice(null);
+          setVoiceNotice(null);
+          updatePrefs({ voiceOn: !prefs.voiceOn });
+        }}
+      >
+        <SpeakerIcon size={16} />
+        <span>{t('avatar.voice')}</span>
+      </button>
+    </>
+  );
 
   return (
-    <div className="page">
-      <header className="header">
-        <div>
-          <h1>
-            {t('common.appName')} · {t('qaChat.title')}
-          </h1>
-          <p className="muted">{t('qaChat.subtitle')}</p>
-        </div>
-        <label className="lang">
-          <span className="visually-hidden">{t('common.language')}</span>
-          <select
-            value={locale}
-            onChange={(e) => isSupportedLocale(e.target.value) && setLocale(e.target.value)}
-          >
-            {SUPPORTED_LOCALES.map((l) => (
-              <option key={l} value={l}>
-                {LOCALE_NATIVE_NAMES[l]}
-              </option>
-            ))}
-          </select>
-        </label>
-      </header>
+    <div className={`app${prefs.avatarOn ? ' app--avatar' : ''}`}>
+      <ChatHeader
+        name={name}
+        mode={prefs.mode}
+        typing={pending}
+        typingLabel={typingLabel}
+        onOpenSettings={() => setSettingsOpen(true)}
+        actions={toggles}
+      />
 
-      <main className="chat">
-        {messages.length === 0 ? (
-          <p className="empty muted">{t('qaChat.empty')}</p>
-        ) : (
-          <ol className="messages" ref={listRef}>
-            {messages.map((m) => (
-              <li key={m.id} className={`msg msg--${m.role}${m.error ? ' msg--error' : ''}`}>
-                <span className="msg__who">
-                  {m.role === 'user' ? t('qaChat.you') : t('qaChat.assistant')}
-                </span>
-                {/* dir="auto": 메시지 언어에 맞춰 개별적으로 방향을 결정 (영어/아랍어 혼용 대응) */}
-                <p className="msg__text" dir="auto">
-                  {m.content || (busy ? t('qaChat.thinking') : '')}
-                </p>
-                {m.meta && <span className="msg__meta">{m.meta}</span>}
-              </li>
-            ))}
-          </ol>
+      <div className="workspace">
+        {prefs.avatarOn && (
+          <AvatarStage
+            ref={stageRef}
+            name={name}
+            expression={expression}
+            speaking={speech.speakingId !== null}
+            typing={pending}
+            mode={session.mode}
+            usage={session.usage}
+            maxSeconds={session.maxSeconds}
+            notice={noticeText}
+          />
         )}
-      </main>
 
-      <form className="composer" onSubmit={onSubmit}>
-        <textarea
-          dir="auto"
-          value={input}
-          maxLength={QA_CHAT_LIMITS.maxContentLength}
-          placeholder={t('qaChat.placeholder')}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              e.currentTarget.form?.requestSubmit();
-            }
-          }}
-          rows={2}
-        />
-        <div className="composer__actions">
-          <label className="toggle">
-            <input
-              type="checkbox"
-              checked={streaming}
-              onChange={(e) => setStreaming(e.target.checked)}
-            />
-            {t('qaChat.streaming')}
-          </label>
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => setMessages([])}
-            disabled={busy}
-          >
-            {t('qaChat.clear')}
-          </button>
-          {busy ? (
-            <button type="button" onClick={() => abortRef.current?.abort()}>
-              {t('qaChat.stop')}
-            </button>
-          ) : (
-            <button type="submit" disabled={!input.trim()}>
-              {t('qaChat.send')}
-            </button>
-          )}
+        <div className="chat-pane">
+          <main className="chat-body">
+            <div className="chat-column">
+              {!prefs.avatarOn && noticeText && <p className="inline-notice">{noticeText}</p>}
+              {messages.length === 0 && !pending ? (
+                <EmptyState name={name} mode={prefs.mode} onPick={send} />
+              ) : (
+                <MessageList
+                  messages={messages}
+                  pending={pending}
+                  companionName={name}
+                  mode={prefs.mode}
+                  showTurnDetails={prefs.showTurnDetails}
+                  onRetry={retry}
+                  onPlay={sessionActive ? (m) => void speakMessage(m) : undefined}
+                  speakingId={speech.speakingId}
+                />
+              )}
+            </div>
+          </main>
+
+          <footer className="chat-footer">
+            <div className="chat-column">
+              <Composer companionName={name} pending={pending} onSend={send} onStop={stop} />
+              <p className="disclosure">{t('chat.aiDisclosure', { name })}</p>
+            </div>
+          </footer>
         </div>
-      </form>
+      </div>
+
+      <SettingsSheet
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        prefs={prefs}
+        onChange={updatePrefs}
+        companionName={name}
+        onNewChat={() => {
+          speech.stop();
+          reset();
+        }}
+        qaExtra={
+          <div className="qa-extra">
+            {session.today && (
+              <p className="qa-extra__usage">
+                {t('avatar.today', {
+                  sec: Math.round(session.today.today.seconds),
+                  clips: session.today.today.clips,
+                  usd: session.today.today.estUsd.toFixed(2),
+                })}
+              </p>
+            )}
+            <label className="qa-extra__field">
+              <span>{t('settingsPanel.adminToken')}</span>
+              <input
+                type="password"
+                autoComplete="off"
+                value={adminToken}
+                onChange={(e) => setAdminToken(e.target.value.trim())}
+              />
+            </label>
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={prefs.useLive}
+                onChange={(e) => {
+                  session.setNotice(null);
+                  updatePrefs({ useLive: e.target.checked });
+                }}
+              />
+              <span>{t('settingsPanel.useLive')}</span>
+            </label>
+          </div>
+        }
+      />
     </div>
   );
 }

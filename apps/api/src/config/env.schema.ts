@@ -1,3 +1,4 @@
+import { CONTENT_LEVELS } from '../ai/persona/content-policy';
 import { booleanString, commaList } from '@nexora/env';
 import { z } from 'zod';
 
@@ -56,6 +57,22 @@ export const apiEnvShape = {
   QA_CHAT_ENABLED: booleanString().default(false),
   /** 클라이언트 IP당 분당 최대 요청 수 */
   QA_CHAT_RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(20),
+
+  // ── AI 콘텐츠 정책 ──
+  /** 성인 콘텐츠 수위: standard | mature | explicit (explicit은 production 불가) */
+  AI_CONTENT_LEVEL: z.enum(CONTENT_LEVELS).default('standard'),
+
+  // ── AI Avatar (사내 QA, Nora 1명) ──
+  /** mock = 브라우저 음성/CSS 아바타 (비용 0) / live = 외부 유료 API (관리자만) */
+  AVATAR_MODE: z.enum(['mock', 'live']).default('mock'),
+  /** 외부 Avatar 업체. 승인 전에는 none (어떤 업체도 연동하지 않음) */
+  AVATAR_PROVIDER: z.enum(['none']).default('none'),
+  /** 세션(아바타/음성 ON ~ OFF)당 최대 음성·영상 재생 시간(초) */
+  AVATAR_SESSION_MAX_SECONDS: z.coerce.number().int().min(10).max(3600).default(300),
+  /** 하루 전체 최대 재생 시간(초). live 모드 비용 상한 */
+  AVATAR_DAILY_MAX_SECONDS: z.coerce.number().int().min(60).default(3600),
+  /** live 모드를 켤 수 있는 관리자 토큰 (비어 있으면 live 사용 불가) */
+  QA_ADMIN_TOKEN: z.string().min(24, '최소 24자 이상이어야 합니다.').optional(),
 } as const;
 
 /**
@@ -80,6 +97,12 @@ function checkLlmUrl(
 
 export const llmEnvSchema = z.object(llmEnvShape).superRefine(checkLlmUrl);
 export type LlmEnv = z.infer<typeof llmEnvSchema>;
+
+/** 대화 스크립트(llm:ping, ai:*-test)용: LLM 설정 + 콘텐츠 수위 (DB/JWT 불필요) */
+export const conversationEnvSchema = z
+  .object({ ...llmEnvShape, AI_CONTENT_LEVEL: z.enum(CONTENT_LEVELS).default('standard') })
+  .superRefine(checkLlmUrl);
+export type ConversationEnv = z.infer<typeof conversationEnvSchema>;
 
 export const apiEnvSchema = z.object(apiEnvShape).superRefine((env, ctx) => {
   checkLlmUrl(env, ctx);
@@ -117,6 +140,13 @@ export const apiEnvSchema = z.object(apiEnvShape).superRefine((env, ctx) => {
         code: 'custom',
         path: ['LLM_ADAPTER'],
         message: 'production에서는 mock 어댑터를 사용할 수 없습니다.',
+      });
+    }
+    if (env.AI_CONTENT_LEVEL === 'explicit') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AI_CONTENT_LEVEL'],
+        message: 'explicit 수위는 사내 테스트 전용이라 production에서는 사용할 수 없습니다.',
       });
     }
   }

@@ -13,7 +13,10 @@
     "env:check": "tsx src/config/check-env.ts",
     "env:check-example": "tsx src/config/check-env-example.ts",
     "llm:ping": "tsx src/ai/ping.ts",
-    "ai:identity-test": "tsx src/ai/identity-eval.ts"
+    "ai:companion-test": "tsx src/ai/companion-eval.ts",
+    "ai:identity-test": "tsx src/ai/companion-eval.ts identity",
+    "ai:probe": "tsx src/ai/capability-probe.ts",
+    "ai:arabic-test": "tsx src/ai/arabic-eval.ts"
   },
   "dependencies": {
     "@nexora/db": "workspace:*",

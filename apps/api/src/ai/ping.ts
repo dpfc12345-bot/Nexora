@@ -1,15 +1,15 @@
 /**
- * `pnpm llm:ping`            NEXORA 시스템 프롬프트를 적용해 연결/응답 확인
+ * `pnpm llm:ping`            Companion 대화 엔진을 거쳐 연결/응답 확인 (기본 romantic 모드)
  * `pnpm llm:ping "안녕"`      보낼 메시지 지정
- * `pnpm llm:ping --raw`      시스템 프롬프트 없이 원본 모델 응답 + 응답 JSON 출력 (스펙 확인용)
+ * `pnpm llm:ping --raw`      대화 엔진 없이 원본 모델 응답 + 응답 JSON 출력 (스펙 확인용)
  * `pnpm llm:ping --stream`   (LLM_STREAMING=true 일 때) 스트리밍 확인
  *
- * DB/JWT 설정 없이 LLM 관련 환경변수(LLM_*)만으로 사내 LLM 연결을 점검한다.
+ * DB/JWT 설정 없이 LLM 관련 환경변수(LLM_*, AI_CONTENT_LEVEL)만으로 사내 LLM 연결을 점검한다.
  * 출력에는 API Key가 포함되지 않는다 (마스킹 + 출력 방어선).
  */
 import { maskSecret } from '@nexora/env';
-import { getLlmEnv } from '../config/env';
-import { createChatService } from './chat-service';
+import { getConversationEnv } from '../config/env';
+import { createConversationOrchestrator } from '../conversation/orchestrator';
 import { LlmError, createLlmAdapter } from './index';
 
 const args = process.argv.slice(2);
@@ -17,9 +17,9 @@ const rawFlag = args.includes('--raw');
 const streamFlag = args.includes('--stream');
 const message = args.find((a) => !a.startsWith('--')) ?? 'Reply with exactly one word: pong';
 
-const env = getLlmEnv();
+const env = getConversationEnv();
 const adapter = createLlmAdapter(env);
-const chat = createChatService(adapter);
+const chat = createConversationOrchestrator(adapter, { contentLevel: env.AI_CONTENT_LEVEL });
 
 console.log('NEXORA LLM ping');
 console.log(`  adapter    ${env.LLM_ADAPTER}`);
@@ -27,7 +27,9 @@ console.log(`  POST       ${env.LLM_BASE_URL.replace(/\/+$/, '')}${env.LLM_CHAT_
 console.log(`  model      ${env.LLM_MODEL}`);
 console.log(`  auth       Bearer ${maskSecret(env.LLM_API_KEY)}`);
 console.log(`  streaming  ${env.LLM_STREAMING}`);
-console.log(`  persona    ${rawFlag ? '(none: --raw)' : 'nexora-default'}`);
+console.log(
+  `  engine     ${rawFlag ? '(none: --raw)' : `companion / romantic / content ${env.AI_CONTENT_LEVEL}`}`,
+);
 console.log(`  message    ${JSON.stringify(message)}\n`);
 
 if (streamFlag && !env.LLM_STREAMING) {
@@ -42,7 +44,7 @@ try {
   if (streamFlag && env.LLM_STREAMING && !rawFlag) {
     process.stdout.write('  reply      ');
     let chunks = 0;
-    for await (const text of chat.streamChat(messages, { maxOutputTokens: 512 })) {
+    for await (const text of chat.streamChat(messages)) {
       chunks++;
       process.stdout.write(text);
     }
@@ -55,10 +57,13 @@ try {
     console.log(`\n  raw response:\n${JSON.stringify(result.raw, null, 2).slice(0, 4000)}`);
     console.log(`\n✔ OK — ${elapsed()}`);
   } else {
-    const result = await chat.chat(messages, { maxOutputTokens: 512 });
+    const result = await chat.chat(messages);
     console.log(`  reply      ${result.content.trim()}`);
     console.log(`  model      ${result.model}`);
-    console.log(`  guard      ${result.identityGuard}`);
+    console.log(
+      `  turn       intent=${result.meta.intent} acts=${result.meta.acts.join('+')} repair=${result.meta.repair}` +
+        (result.meta.violations.length ? ` violations=${result.meta.violations.join(',')}` : ''),
+    );
     if (result.usage) console.log(`  usage      ${JSON.stringify(result.usage)}`);
     console.log(`\n✔ OK — ${elapsed()}`);
   }

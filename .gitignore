@@ -38,6 +38,9 @@ packages/db/generated/
 *.db
 *.db-journal
 
+# ── Local runtime data (사용량 로그, 미디어 캐시) ──
+apps/api/var/
+
 # ── Logs ─────────────────────────────────────
 logs/
 *.log

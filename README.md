@@ -122,7 +122,8 @@ pnpm llm:ping --raw           # 원본 응답 JSON 출력 (응답 형식 확인�
 | `pnpm dev:qa`                      | 사내 QA 모드 (Admin만 LAN에 노출)                                    |
 | `pnpm qa:info`                     | LAN IP, 공유할 URL, 서버 상태                                        |
 | `pnpm llm:ping`                    | 사내 LLM 연결 확인 (NEXORA 시스템 프롬프트 적용, `--raw`: 원본 모델) |
-| `pnpm ai:identity-test`            | 실제 LLM으로 ko/en/ar 정체성·언어·프롬프트 유출 테스트               |
+| `pnpm ai:companion-test`           | 실제 LLM으로 Companion 대화 품질 테스트 (ko/en/ar, 단일·연속·정체성) |
+| `pnpm ai:identity-test`            | 위 테스트 중 정체성·프롬프트 유출 케이스만                           |
 | `pnpm check`                       | secrets, client-env, env-example, lint, typecheck, test 전체 실행    |
 | `pnpm check:secrets`               | 커밋 대상 파일의 .env 파일·비밀값 검사 (`--staged`: 스테이징 파일만) |
 | `pnpm lint` / `typecheck` / `test` | 개별 검사                                                            |

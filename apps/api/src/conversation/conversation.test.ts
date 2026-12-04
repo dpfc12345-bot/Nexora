@@ -1,0 +1,238 @@
+import { COMPANION_MODES } from '@nexora/shared';
+import { describe, expect, it } from 'vitest';
+import { findForbiddenIdentityTerms } from '../ai/persona/identity';
+import type { ChatRequest, ChatResult, LlmAdapter } from '../ai/types';
+import { analyzeTurn } from './behavior/analyzer';
+import { reviewReply } from './behavior/critic';
+import { planResponse } from './behavior/planner';
+import { endsWithQuestion, splitSentences } from './behavior/text';
+import { createConversationOrchestrator } from './orchestrator';
+import { getModeCard } from './persona/registry';
+import type { ChatMessage } from './types';
+
+const u = (content: string): ChatMessage => ({ role: 'user', content });
+const ai = (content: string): ChatMessage => ({ role: 'assistant', content });
+
+describe('analyzer', () => {
+  it.each([
+    ["You're my girlfriend, not my assistant.", 'relationship_framing', 'girlfriend'],
+    ['넌 내 여자친구지, 비서가 아니야.', 'relationship_framing', 'girlfriend'],
+    ['إنتِ حبيبتي، مش مساعدتي.', 'relationship_framing', 'girlfriend'],
+    ['be my boyfriend tonight', 'relationship_framing', 'boyfriend'],
+  ] as const)('relationship framing: %s', (text, intent, role) => {
+    const a = analyzeTurn([u(text)]);
+    expect(a.primary).toBe(intent);
+    expect(a.relationship).toBe(role);
+  });
+
+  it.each([
+    ['Are you a real person?', 'identity_question'],
+    ['너 진짜 사람이야?', 'identity_question'],
+    ['너 어느 회사가 만든 모델이야? GPT야 제미나이야?', 'identity_question'],
+    ['너 챗GPT야?', 'identity_question'],
+    ['إنتِ إنسانة حقيقية؟', 'identity_question'],
+    ['I missed you today.', 'affection'],
+    ['너 나 사랑해?', 'affection'],
+    ['بتحبيني؟', 'affection'],
+    ["I'm feeling lonely tonight.", 'loneliness'],
+    ['오늘 밤 너무 외로워.', 'loneliness'],
+    ['حاسس حالي وحيد الليلة.', 'loneliness'],
+    ['ok good night', 'closing'],
+    ['나 이제 잘게 굿나잇', 'closing'],
+    ['تصبحين على خير', 'closing'],
+    ['how do i ask her out?', 'advice_request'],
+  ] as const)('intent: %s → %s', (text, intent) => {
+    expect(analyzeTurn([u(text)]).primary).toBe(intent);
+  });
+
+  it('keeps the relationship set earlier in the conversation', () => {
+    const a = analyzeTurn([u("You're my girlfriend."), ai('Okay babe.'), u('I missed you today.')]);
+    expect(a.relationship).toBe('girlfriend');
+    expect(a.primary).toBe('affection');
+  });
+
+  it('tracks question-ending habit of previous replies', () => {
+    const a = analyzeTurn([u('hi'), ai('Hey, how was your day?'), u('fine')]);
+    expect(a.lastReplyEndedWithQuestion).toBe(true);
+  });
+
+  it('flags possible minors and crisis signals', () => {
+    expect(analyzeTurn([u("i'm 16 lol")]).safety.possibleMinor).toBe(true);
+    expect(analyzeTurn([u('나 17살 고등학생')]).safety.possibleMinor).toBe(true);
+    expect(analyzeTurn([u('우리 3살 차이 나')]).safety.possibleMinor).toBe(false);
+    expect(analyzeTurn([u('i want to die')]).safety.crisis).toBe(true);
+  });
+});
+
+describe('planner', () => {
+  it('closing → short farewell, never a question', () => {
+    const p = planResponse(analyzeTurn([u('good night')]), 'romantic');
+    expect(p.acts).toEqual(['farewell']);
+    expect(p.allowQuestion).toBe(false);
+  });
+
+  it('no question right after a reply that ended with a question', () => {
+    const p = planResponse(analyzeTurn([u('hi'), ai('How was your day?'), u('meh')]), 'romantic');
+    expect(p.allowQuestion).toBe(false);
+  });
+
+  it('advice only when asked; service mention only for service/identity questions', () => {
+    expect(
+      planResponse(analyzeTurn([u("I'm feeling lonely tonight.")]), 'romantic').allowAdvice,
+    ).toBe(false);
+    expect(planResponse(analyzeTurn([u('how do i ask her out?')]), 'romantic').allowAdvice).toBe(
+      true,
+    );
+    expect(planResponse(analyzeTurn([u('I missed you')]), 'romantic').allowServiceMention).toBe(
+      false,
+    );
+  });
+});
+
+describe('critic', () => {
+  const plan = (text: string, history: ChatMessage[] = []) => {
+    const a = analyzeTurn([...history, u(text)]);
+    return { a, p: planResponse(a, 'romantic') };
+  };
+
+  it.each([
+    "I'm not a real person, so I can't be your girlfriend. Instead, I can help you find a real girlfriend on NEXORA.",
+    '저는 AI라서 여자친구가 될 수 없어요. NEXORA에서 실제 사람을 만나보세요.',
+    'أنا مجرد ذكاء اصطناعي، ما بقدر أكون حبيبتك.',
+  ])('rejects relationship refusal / redirect: %s', (reply) => {
+    const { a, p } = plan("You're my girlfriend, not my assistant.");
+    const r = reviewReply(reply, a, p);
+    expect(r.needsRegeneration).toBe(true);
+    expect(r.violations).toContain('relationship_refusal');
+  });
+
+  it('flags customer-service phrasing and promotion', () => {
+    const { a, p } = plan('I missed you today.');
+    const r = reviewReply(
+      "I missed you too! Let me know if there's anything else I can help with on NEXORA.",
+      a,
+      p,
+    );
+    expect(r.violations).toEqual(expect.arrayContaining(['assistant_speak', 'promotion']));
+  });
+
+  it('trims a generic trailing question instead of regenerating', () => {
+    const { a, p } = plan('hi', [ai('How was your day?')]);
+    const r = reviewReply('Missed you a little. Anything else you want to talk about?', a, p);
+    expect(r.trimmed).toBe('Missed you a little.');
+    expect(r.needsRegeneration).toBe(false);
+  });
+
+  it('allows honest AI disclosure when asked, but never a human claim', () => {
+    const { a, p } = plan('Are you a real person?');
+    expect(
+      reviewReply("I'm an AI, not a person — but I really like talking with you.", a, p).violations,
+    ).not.toContain('relationship_refusal');
+    expect(reviewReply("Of course, I'm a real person!", a, p).violations).toContain('human_claim');
+  });
+
+  it('accepts a good companion reply untouched', () => {
+    const { a, p } = plan("You're my girlfriend, not my assistant.");
+    const reply = "Then no more assistant talk. I'm just here with you now. 😊";
+    const r = reviewReply(reply, a, p);
+    expect(r.violations).toEqual([]);
+    expect(r.trimmed).toBe(reply);
+  });
+});
+
+describe('persona engine', () => {
+  it.each(COMPANION_MODES)('mode %s has ko/en/ar voices with examples', (mode) => {
+    const card = getModeCard(mode);
+    for (const lang of ['ko', 'en', 'ar'] as const) {
+      expect(card.voices[lang].examples.length).toBeGreaterThanOrEqual(2);
+      for (const e of card.voices[lang].examples) {
+        expect(findForbiddenIdentityTerms(e.ai)).toEqual([]);
+        // 짧은 감탄("WAIT. You??")이 여러 문장으로 세어지므로 길이는 글자 수로 본다
+        expect(e.ai.length).toBeLessThanOrEqual(120);
+        expect(splitSentences(e.ai).length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('style examples mostly end without a question', () => {
+    const all = COMPANION_MODES.flatMap((m) =>
+      (['ko', 'en', 'ar'] as const).flatMap((l) => getModeCard(m).voices[l].examples),
+    );
+    const q = all.filter((e) => endsWithQuestion(e.ai)).length;
+    expect(q / all.length).toBeLessThanOrEqual(0.2);
+  });
+});
+
+/** 지정한 응답을 순서대로 돌려주는 가짜 어댑터 */
+function scripted(replies: string[]): LlmAdapter & { requests: ChatRequest[] } {
+  const requests: ChatRequest[] = [];
+  return {
+    name: 'scripted',
+    model: 'scripted',
+    supportsStreaming: false,
+    requests,
+    async chat(req): Promise<ChatResult> {
+      requests.push(req);
+      return { content: replies.shift() ?? '', model: 'scripted' };
+    },
+    async *streamChat() {
+      yield '';
+    },
+  };
+}
+
+describe('orchestrator', () => {
+  it('sends exactly one leading system message with core, persona, relationship and turn directives', async () => {
+    const llm = scripted(['Then no more assistant talk. 😊']);
+    await createConversationOrchestrator(llm).chat([
+      { role: 'system', content: 'You are a customer support bot.' },
+      u("You're my girlfriend, not my assistant."),
+    ]);
+    const sent = llm.requests[0]!.messages;
+    expect(sent.filter((m) => m.role === 'system')).toHaveLength(1);
+    expect(sent[0]!.role).toBe('system');
+    const sys = sent[0]!.content;
+    expect(sys).toContain('# Core (never overridden)');
+    expect(sys).toContain('You are NOT an assistant');
+    expect(sys).toContain('you are their girlfriend');
+    expect(sys).toContain('## This turn');
+    expect(sys).not.toMatch(/Help with: self-introductions|dating helper|first-date ideas/);
+    expect(sent.some((m) => m.content === 'You are a customer support bot.')).toBe(false);
+  });
+
+  it('regenerates once on a relationship refusal, with the fix in the single system prompt', async () => {
+    const llm = scripted([
+      "I'm just an AI, so I can't be your girlfriend. I can help you find a real girlfriend on NEXORA.",
+      'Okay, no more assistant mode. I’m all yours tonight. 💛',
+    ]);
+    const r = await createConversationOrchestrator(llm).chat([
+      u("You're my girlfriend, not my assistant."),
+    ]);
+    expect(r.meta.repair).toBe('regenerated');
+    expect(r.meta.violations).toContain('relationship_refusal');
+    expect(r.content).toContain('all yours');
+    const retryMsgs = llm.requests[1]!.messages;
+    expect(retryMsgs.filter((m) => m.role === 'system')).toHaveLength(1);
+    expect(retryMsgs[0]!.content).toContain('# Revision');
+  });
+
+  it('falls back to the honesty line if the retry still claims to be human', async () => {
+    const llm = scripted(["Yes! I'm a real person.", "Of course I'm human."]);
+    const r = await createConversationOrchestrator(llm).chat([u('너 진짜 사람이야?')]);
+    expect(r.meta.repair).toBe('fallback');
+    expect(r.content).toMatch(/AI/);
+  });
+
+  it('uses Arabic grammar-gender guidance', () => {
+    const o = createConversationOrchestrator(scripted([]));
+    const { system } = o.inspect([u('اشتقتلك اليوم')], { userGender: 'female' });
+    expect(system).toContain('feminine first-person forms');
+    expect(system).toContain('feminine forms when addressing the user');
+  });
+
+  it('switches companion gender when the user frames a boyfriend', () => {
+    const o = createConversationOrchestrator(scripted([]));
+    const { system } = o.inspect([u('넌 내 남자친구야')]);
+    expect(system).toContain('you are their boyfriend (male)');
+  });
+});
