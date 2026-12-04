@@ -4,7 +4,10 @@ import type { ApiEnv } from '../config/env.schema';
 import { createConversationOrchestrator } from '../conversation/orchestrator';
 import { avatarRouter } from '../avatar/routes';
 import { UsageLedger } from '../avatar/usage-ledger';
+import type { AuthDependencies } from '../auth/dependencies';
 import { errorHandler, internalNetworkOnly, notFound, rateLimitPerMinute } from './middleware';
+import { authRouter } from './routes/auth';
+import { discoveryRouter, swipeRouter } from './routes/discovery';
 import { qaChatRouter } from './routes/qa-chat';
 
 export interface AppDeps {
@@ -21,11 +24,12 @@ export interface AppDeps {
       >
     >;
   llm: LlmAdapter;
+  auth?: AuthDependencies;
   /** Avatar 사용량 JSONL 로그 경로 (없으면 메모리만) */
   avatarUsageLogFile?: string;
 }
 
-export function createApp({ env, llm, avatarUsageLogFile }: AppDeps): Express {
+export function createApp({ env, llm, auth, avatarUsageLogFile }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   // X-Forwarded-* 헤더는 신뢰하지 않는다 (사내 전용, 프록시는 같은 PC의 Vite 뿐).
@@ -37,6 +41,12 @@ export function createApp({ env, llm, avatarUsageLogFile }: AppDeps): Express {
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', env: env.NODE_ENV, llm: { adapter: llm.name, model: llm.model } });
   });
+
+  if (auth) {
+    app.use('/v1/auth', authRouter(auth));
+    app.use('/v1/discovery', discoveryRouter(auth));
+    app.use('/v1/me/swipes', swipeRouter(auth));
+  }
 
   if (env.QA_CHAT_ENABLED) {
     // 모든 채팅은 Conversation Orchestrator(페르소나/행동/안전/Critic)를 거친다.

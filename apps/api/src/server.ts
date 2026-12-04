@@ -1,14 +1,23 @@
 import { fileURLToPath } from 'node:url';
 import { createLlmAdapter } from './ai';
+import { getAuthEnv } from './config/auth-env';
 import { getEnv } from './config/env';
 import { createApp } from './http/app';
 import { isLoopbackHost } from '@nexora/shared';
+import { createDbClient } from '@nexora/db';
+import { createAuthStore } from './auth/store';
 
 const env = getEnv();
+const authEnv = getAuthEnv();
+const prisma = createDbClient(authEnv.DATABASE_URL);
 const llm = createLlmAdapter(env);
 const app = createApp({
   env,
   llm,
+  auth: {
+    store: createAuthStore(prisma),
+    session: { secret: authEnv.SESSION_SECRET, secure: env.NODE_ENV === 'production' },
+  },
   avatarUsageLogFile: fileURLToPath(new URL('../var/avatar-usage.jsonl', import.meta.url)),
 });
 
@@ -36,7 +45,9 @@ server.on('error', (err: NodeJS.ErrnoException) => {
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
-    server.close(() => process.exit(0));
+    server.close(() => {
+      void prisma.$disconnect().finally(() => process.exit(0));
+    });
     setTimeout(() => process.exit(0), 3000).unref();
   });
 }

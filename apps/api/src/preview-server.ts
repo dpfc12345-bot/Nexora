@@ -1,10 +1,15 @@
 import { MockAdapter } from './ai/adapters/mock';
+import { getAuthEnv } from './config/auth-env';
+import { createDbClient } from '@nexora/db';
+import { createAuthStore } from './auth/store';
 import { createApp } from './http/app';
 
 /**
  * 프런트엔드 전용 미리보기. 실제 서버의 env 로더/LLM 팩토리를 사용하지 않는다.
- * DB, JWT, 사내 LLM 비밀값이 필요 없으며 외부 LLM으로 요청할 경로가 없다.
+ * Standard PostgreSQL is accessed through Prisma; the LLM remains mock-only.
  */
+const authEnv = getAuthEnv();
+const prisma = createDbClient(authEnv.DATABASE_URL);
 const app = createApp({
   env: {
     NODE_ENV: 'development',
@@ -15,10 +20,14 @@ const app = createApp({
     AVATAR_PROVIDER: 'none',
   },
   llm: new MockAdapter(),
+  auth: {
+    store: createAuthStore(prisma),
+    session: { secret: authEnv.SESSION_SECRET, secure: false },
+  },
 });
 
 const server = app.listen(4100, '127.0.0.1', () => {
-  console.log('[preview] Mock API on 127.0.0.1:4100 — no internal LLM or database connection');
+  console.log('[preview] Mock LLM + Prisma auth API on 127.0.0.1:4100');
 });
 
 server.on('error', (err: NodeJS.ErrnoException) => {
@@ -28,7 +37,9 @@ server.on('error', (err: NodeJS.ErrnoException) => {
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
-    server.close(() => process.exit(0));
+    server.close(() => {
+      void prisma.$disconnect().finally(() => process.exit(0));
+    });
     setTimeout(() => process.exit(0), 3000).unref();
   });
 }

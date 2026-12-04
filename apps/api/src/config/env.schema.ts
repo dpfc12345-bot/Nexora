@@ -42,6 +42,8 @@ export const apiEnvShape = {
   DATABASE_URL: z
     .string()
     .regex(/^postgres(ql)?:\/\//, 'postgresql:// 형식의 연결 문자열이어야 합니다.'),
+  // `getAuthConfig()` requires this when starting auth-enabled API routes.
+  SESSION_SECRET: z.string().min(32, '최소 32자 이상이어야 합니다.').optional(),
 
   // ── Auth ────────────────────────────────
   JWT_ACCESS_SECRET: z.string().min(32, '최소 32자 이상이어야 합니다.'),

@@ -9,3 +9,47 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum SwipeAction {
+  LIKE
+  PASS
+  SUPER_LIKE
+}
+
+model User {
+  id           String      @id @default(cuid())
+  email        String      @unique @db.VarChar(254)
+  passwordHash String      @db.VarChar(60)
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
+  sessions     Session[]
+  swipes       UserSwipe[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique @db.Char(64)
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("sessions")
+}
+
+model UserSwipe {
+  id          String      @id @default(cuid())
+  userId      String
+  characterId String      @db.VarChar(64)
+  action      SwipeAction
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @db.Timestamptz(3)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, characterId])
+  @@index([userId, action])
+  @@map("user_swipes")
+}

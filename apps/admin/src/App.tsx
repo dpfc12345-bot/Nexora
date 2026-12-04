@@ -1,5 +1,7 @@
-import { DEFAULT_COMPANION_MODE } from '@nexora/shared';
+import { DEFAULT_COMPANION_MODE, type AiCharacter } from '@nexora/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useAuthSession } from './api/auth';
+import { useDiscoveryData } from './api/discovery';
 import { AvatarStage } from './avatar/AvatarStage';
 import type { Expression } from './avatar/PhotoAvatar';
 import { useAvatarSession } from './avatar/useAvatarSession';
@@ -13,6 +15,7 @@ import { SettingsSheet, type Preferences } from './chat/components/SettingsSheet
 import { loadJson, saveJson } from './chat/storage';
 import { useChat, type UiMessage } from './chat/useChat';
 import { useLocale } from './i18n/LocaleProvider';
+import { AuthScreen, DiscoveryScreen } from './discovery-ui';
 
 const PREFS_KEY = 'nexora.prefs.v1';
 const ADMIN_TOKEN_KEY = 'nexora.qa.adminToken';
@@ -41,6 +44,11 @@ const speechLangOf = (text: string): SpeechLang | null =>
 
 export function App() {
   const { t, locale } = useLocale();
+  const auth = useAuthSession();
+  const discovery = useDiscoveryData(auth.user !== null);
+  const [currentScreen, setCurrentScreen] = useState<'discover' | 'chat'>('discover');
+  const [activeCharacter, setActiveCharacter] = useState<AiCharacter | null>(null);
+  const [accountError, setAccountError] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<Preferences>(() => ({
     ...DEFAULT_PREFS,
     ...loadJson<Partial<Preferences>>(PREFS_KEY, {}),
@@ -64,6 +72,25 @@ export function App() {
     (next: Partial<Preferences>) => setPrefs((p) => ({ ...p, ...next })),
     [],
   );
+
+  const openChat = useCallback((character: AiCharacter) => {
+    setActiveCharacter(character);
+    setCurrentScreen('chat');
+  }, []);
+
+  const goToDiscovery = useCallback(() => setCurrentScreen('discover'), []);
+
+  const signOut = useCallback(async () => {
+    setAccountError(null);
+    try {
+      await auth.logout();
+      setActiveCharacter(null);
+      setCurrentScreen('discover');
+    } catch {
+      setAccountError(t('common.signOutFailed'));
+      throw new Error(t('common.signOutFailed'));
+    }
+  }, [auth.logout, t]);
 
   const { messages, pending, send, retry, stop, reset } = useChat({
     mode: prefs.mode,
@@ -146,12 +173,28 @@ export function App() {
             ? t('avatar.adminOnly')
             : null);
 
-  const name = t('chat.companionName');
+  const name = activeCharacter?.name ?? t('chat.companionName');
   const typingLabel =
     prefs.companionGender === 'male' ? t('chat.typingMale') : t('chat.typingFemale');
 
   const toggles = (
     <>
+      <button
+        type="button"
+        className="toggle-pill"
+        title={t('common.discover')}
+        onClick={goToDiscovery}
+      >
+        <span>{t('common.discover')}</span>
+      </button>
+      <button
+        type="button"
+        className="toggle-pill"
+        title={t('common.signOut')}
+        onClick={() => void signOut().catch(() => undefined)}
+      >
+        <span>{t('common.signOut')}</span>
+      </button>
       <button
         type="button"
         className={`toggle-pill${prefs.avatarOn ? ' is-on' : ''}`}
@@ -180,8 +223,31 @@ export function App() {
     </>
   );
 
+  if (auth.loading) {
+    return (
+      <main className="nx-loading-shell" role="status">
+        <span className="nx-loading-shell__mark">N</span>
+        <span>{t('common.loading')}</span>
+      </main>
+    );
+  }
+
+  if (!auth.user) return <AuthScreen auth={auth} />;
+
+  if (currentScreen === 'discover') {
+    return (
+      <DiscoveryScreen
+        user={auth.user}
+        discovery={discovery}
+        onOpenChat={openChat}
+        onSignOut={signOut}
+      />
+    );
+  }
+
   return (
     <div className={`app${prefs.avatarOn ? ' app--avatar' : ''}`}>
+      {accountError && <p className="inline-notice" role="alert">{accountError}</p>}
       <ChatHeader
         name={name}
         mode={prefs.mode}
