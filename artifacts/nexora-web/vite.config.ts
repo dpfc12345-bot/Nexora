@@ -41,7 +41,7 @@ export default defineConfig(({ mode }) => {
   const host = replitPreview
     ? '0.0.0.0'
     : env.ADMIN_DEV_HOST || (mode === 'qa' ? '0.0.0.0' : '127.0.0.1');
-  const port = replitPreview ? 5000 : Number(env.ADMIN_DEV_PORT || 5173);
+  const port = replitPreview ? Number(process.env.PORT || 5000) : Number(env.ADMIN_DEV_PORT || 5173);
   const apiTarget = replitPreview
     ? 'http://127.0.0.1:4100'
     : env.API_PROXY_TARGET || 'http://127.0.0.1:4000';
@@ -63,6 +63,8 @@ export default defineConfig(({ mode }) => {
   const fromRoot = (p: string) => fileURLToPath(new URL(p, new URL('../../', import.meta.url)));
 
   return {
+    base: process.env.BASE_PATH || '/',
+    build: { outDir: 'dist/public' },
     // 브라우저 번들에는 VITE_ 접두사 값만 포함 (기본값이지만 실수로 바뀌지 않도록 명시)
     envPrefix: 'VITE_',
     plugins: [react(), ...(!replitPreview ? [internalNetworkOnly()] : [])],

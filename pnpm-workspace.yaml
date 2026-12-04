@@ -1,5 +1,6 @@
 packages:
   - 'apps/*'
+  - 'artifacts/*'
   - 'packages/*'
 
 # React Native(Metro)는 pnpm의 심볼릭 링크 node_modules 구조와 호환성이 낮다.

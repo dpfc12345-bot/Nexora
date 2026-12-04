@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "NEXORA"
+description = "NEXORA의 기존 웹 앱입니다. 기존 화면, 계정 관리, 대화 및 매칭 기능을 그대로 유지합니다."
+version = "1.0.0"
+id = "artifacts/nexora-web"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 21711
+
+[services.development]
+run = "pnpm --filter @nexora/admin run dev:preview"
+
+[services.production]
+build = [ "pnpm", "--filter", "@nexora/admin", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/nexora-web/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "21711"
+BASE_PATH = "/"

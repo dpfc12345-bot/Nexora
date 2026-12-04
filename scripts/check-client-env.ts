@@ -17,7 +17,7 @@ interface ClientApp {
 
 const CLIENT_APPS: ClientApp[] = [
   {
-    dir: 'apps/admin',
+    dir: 'artifacts/nexora-web',
     requiredPrefix: 'VITE_',
     devServerKeys: ['ADMIN_DEV_HOST', 'ADMIN_DEV_PORT', 'API_PROXY_TARGET'],
   },
