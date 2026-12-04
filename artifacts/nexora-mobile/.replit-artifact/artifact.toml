@@ -1,0 +1,24 @@
+kind = "mobile"
+previewPath = "/mobile/"
+title = "NEXORA Mobile"
+description = "The NEXORA native mobile companion app: adults can sign in, discover clearly identified fictional AI companions, view profiles, and save Like/Pass choices to their own account."
+version = "1.0.0"
+id = "artifacts/nexora-mobile"
+router = "expo-domain"
+
+[[services]]
+name = "expo"
+ensurePreviewReachable = "/status"
+paths = [ "/mobile/" ]
+localPort = 25158
+
+[services.development]
+run = "pnpm --filter @workspace/nexora-mobile run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/nexora-mobile", "run", "build" ]
+run = [ "pnpm", "--filter", "@workspace/nexora-mobile", "run", "serve" ]
+
+[services.env]
+PORT = "25158"
+BASE_PATH = "/mobile/"

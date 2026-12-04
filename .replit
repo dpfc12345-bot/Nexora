@@ -34,5 +34,10 @@ task = "shell.exec"
 args = "pnpm --filter @nexora/api dev:preview"
 
 [[ports]]
-localPort = 21711
+localPort = 5000
 externalPort = 80
+
+[[ports]]
+localPort = 5173
+externalPort = 5173
+exposeLocalhost = true

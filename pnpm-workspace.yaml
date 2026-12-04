@@ -3,6 +3,10 @@ packages:
   - 'artifacts/*'
   - 'packages/*'
 
+catalog:
+  '@tanstack/react-query': 5.108.4
+  zod: 4.6.7
+
 # React Native(Metro)는 pnpm의 심볼릭 링크 node_modules 구조와 호환성이 낮다.
 # 모노레포 전체에서 평탄한(hoisted) node_modules를 사용한다.
 nodeLinker: hoisted
