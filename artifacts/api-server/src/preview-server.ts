@@ -3,6 +3,8 @@ import { getAuthEnv } from './config/auth-env';
 import { createDbClient } from '@nexora/db';
 import { createAuthStore } from './auth/store';
 import { createApp } from './http/app';
+import { createGuestPreview } from './guest/dependencies';
+import { createPeopleStore } from './people/store';
 
 /**
  * 프런트엔드 전용 미리보기. 실제 서버의 env 로더/LLM 팩토리를 사용하지 않는다.
@@ -11,6 +13,8 @@ import { createApp } from './http/app';
 const authEnv = getAuthEnv();
 const prisma = createDbClient(authEnv.DATABASE_URL);
 const app = createApp({
+  people: createPeopleStore(prisma),
+  guestPreview: createGuestPreview(prisma, { secret: authEnv.SESSION_SECRET, secure: false }),
   env: {
     NODE_ENV: 'development',
     QA_CHAT_ENABLED: true,

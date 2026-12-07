@@ -27,13 +27,10 @@
 }
 
 .nx-loading-shell__mark {
-  display: grid;
+  display: block;
   inline-size: 34px;
   block-size: 34px;
-  place-items: center;
-  border: 1px solid #637d70;
-  border-radius: 50%;
-  color: #425a50;
+  object-fit: contain;
 }
 
 .nx-auth *,
@@ -102,16 +99,11 @@
 }
 
 .nx-brand__mark {
-  display: inline-grid;
-  inline-size: 34px;
-  block-size: 34px;
-  place-items: center;
-  border: 1px solid rgb(36 49 46 / 45%);
-  border-radius: 50%;
-  font-family: Georgia, serif;
-  font-size: 1.05rem;
-  font-weight: 500;
-  letter-spacing: 0;
+  display: block;
+  flex: none;
+  inline-size: 30px;
+  block-size: 30px;
+  object-fit: contain;
 }
 
 .nx-auth__intro {
@@ -356,13 +348,6 @@
   color: var(--nx-sage-dark);
   font-size: 0.82rem;
   cursor: pointer;
-}
-
-.nx-auth__adult {
-  margin: 43px 0 0;
-  color: #8b9089;
-  font-size: 0.73rem;
-  text-align: center;
 }
 
 .nx-button-skeleton {
@@ -778,6 +763,12 @@
   font-size: 1.2rem;
 }
 
+.nx-state__brand {
+  inline-size: 46px;
+  block-size: 46px;
+  object-fit: contain;
+}
+
 .nx-state h2 {
   margin: 20px 0 0;
   font-size: 1.4rem;
@@ -1037,10 +1028,6 @@
   .nx-auth__panel > .nx-language {
     inset-block-start: 14px;
     inset-inline-end: 18px;
-  }
-
-  .nx-auth__adult {
-    margin-block-start: 28px;
   }
 
   .nx-topbar {

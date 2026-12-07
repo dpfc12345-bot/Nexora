@@ -1,0 +1,76 @@
+import type { PrismaClient } from '@nexora/db';
+import { GUEST_TRIAL_LIMIT } from '@nexora/shared';
+
+export type TrialRecord = { id: string; used: number; expiresAt: Date };
+export type TrialRequest = { id: string; requestHash: string; reply: string | null };
+export type Reservation =
+  | { kind: 'reserved'; request: TrialRequest }
+  | { kind: 'existing'; request: TrialRequest }
+  | { kind: 'exhausted' };
+
+export interface GuestStore {
+  create(tokenHash: string, expiresAt: Date): Promise<TrialRecord>;
+  find(tokenHash: string): Promise<TrialRecord | null>;
+  reserve(trialId: string, requestId: string, requestHash: string): Promise<Reservation>;
+  complete(requestId: string, reply: string): Promise<void>;
+  release(requestId: string, trialId: string): Promise<void>;
+  recover(trialId: string): Promise<void>;
+}
+
+export function createGuestStore(db: PrismaClient): GuestStore {
+  return {
+    async create(tokenHash, expiresAt) {
+      // Bounded cleanup only touches expired anonymous previews, never accounts.
+      const expired = await db.guestTrial.findMany({
+        where: { expiresAt: { lt: new Date() } }, take: 100, select: { id: true },
+      });
+      if (expired.length) await db.guestTrial.deleteMany({ where: { id: { in: expired.map((row) => row.id) } } });
+      return db.guestTrial.create({ data: { tokenHash, expiresAt } });
+    },
+    find: (tokenHash) => db.guestTrial.findUnique({ where: { tokenHash } }),
+    async reserve(trialId, requestId, requestHash) {
+      const key = { trialId_requestId: { trialId, requestId } };
+      const previous = await db.guestTrialRequest.findUnique({ where: key });
+      if (previous) return { kind: 'existing', request: previous };
+      try {
+        return await db.$transaction(async (tx) => {
+          const reserved = await tx.guestTrial.updateMany({
+            where: { id: trialId, expiresAt: { gt: new Date() }, used: { lt: GUEST_TRIAL_LIMIT } },
+            data: { used: { increment: 1 } },
+          });
+          if (!reserved.count) {
+            const raced = await tx.guestTrialRequest.findUnique({ where: key });
+            return raced ? { kind: 'existing', request: raced } as const : { kind: 'exhausted' } as const;
+          }
+          const request = await tx.guestTrialRequest.create({ data: { trialId, requestId, requestHash } });
+          return { kind: 'reserved', request } as const;
+        });
+      } catch (error) {
+        // The unique key rolls back a simultaneous duplicate reservation.
+        if (typeof error === 'object' && error && 'code' in error && error.code === 'P2002') {
+          const request = await db.guestTrialRequest.findUnique({ where: key });
+          if (request) return { kind: 'existing', request };
+        }
+        throw error;
+      }
+    },
+    async complete(id, reply) {
+      await db.guestTrialRequest.update({ where: { id }, data: { reply } });
+    },
+    async release(id, trialId) {
+      await db.$transaction(async (tx) => {
+        const deleted = await tx.guestTrialRequest.deleteMany({ where: { id, trialId, reply: null } });
+        if (deleted.count) await tx.guestTrial.update({ where: { id: trialId }, data: { used: { decrement: deleted.count } } });
+      });
+    },
+    async recover(trialId) {
+      // A crashed process must not leave a reservation charged indefinitely.
+      await db.$transaction(async (tx) => {
+        const stale = await tx.guestTrialRequest.deleteMany({
+          where: { trialId, reply: null, createdAt: { lt: new Date(Date.now() - 120_000) } },
+        });
+        if (stale.count) await tx.guestTrial.update({ where: { id: trialId }, data: { used: { decrement: stale.count } } });
+      });
+    },
+  };
+}

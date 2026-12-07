@@ -4,6 +4,7 @@ import { useAuthSession } from './api/auth';
 import { useDiscoveryData } from './api/discovery';
 import { AvatarStage } from './avatar/AvatarStage';
 import type { Expression } from './avatar/PhotoAvatar';
+import { portraitForKey } from './avatar/portrait';
 import { useAvatarSession } from './avatar/useAvatarSession';
 import { useSpeech, type SpeechLang } from './avatar/useSpeech';
 import { ChatHeader } from './chat/components/ChatHeader';
@@ -226,7 +227,7 @@ export function App() {
   if (auth.loading) {
     return (
       <main className="nx-loading-shell" role="status">
-        <span className="nx-loading-shell__mark">N</span>
+        <img className="nx-loading-shell__mark" src={`${import.meta.env.BASE_URL}justu-mark.png`} alt="JUSTU" />
         <span>{t('common.loading')}</span>
       </main>
     );
@@ -269,6 +270,7 @@ export function App() {
             usage={session.usage}
             maxSeconds={session.maxSeconds}
             notice={noticeText}
+            portrait={portraitForKey(activeCharacter?.portrait)}
           />
         )}
 

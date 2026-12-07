@@ -24,6 +24,8 @@ export type AuthStatus =
 
 type AuthContextValue = {
   user: AuthUser | null;
+  /** Only an explicit sign-in/register may adopt this session's guest chat. */
+  handoffUserId: string | null;
   status: AuthStatus;
   busy: boolean;
   error: string | null;
@@ -51,6 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   });
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [handoffUserId, setHandoffUserId] = useState<string | null>(null);
 
   const authenticate = useCallback(
     async (
@@ -60,6 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setBusy(true);
       setActionError(null);
       try {
+        await queryClient.cancelQueries({ queryKey: authQueryKey });
         const payload = await apiRequest(`v1/auth/${mode}`, {
           method: 'POST',
           body: JSON.stringify({
@@ -68,6 +72,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }),
         });
         const user = authUserResponseSchema.parse(payload).user;
+        setHandoffUserId(user.id);
+        queryClient.removeQueries({ queryKey: ['/v1/discovery'] });
         queryClient.setQueryData(authQueryKey, user);
         return user;
       } catch (error) {
@@ -89,7 +95,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         method: 'POST',
         body: JSON.stringify({}),
       });
+      setHandoffUserId(null);
       queryClient.setQueryData(authQueryKey, null);
+      await queryClient.cancelQueries({ queryKey: ['people'] });
+      queryClient.removeQueries({ queryKey: ['people'] });
+      queryClient.removeQueries({ queryKey: ['/v1/me/preferences'] });
       queryClient.removeQueries({ queryKey: ['/v1/discovery'] });
     } catch (error) {
       const message = messageFor(error);
@@ -115,6 +125,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthContextValue>(
     () => ({
       user: sessionQuery.data ?? null,
+      handoffUserId,
       status,
       busy,
       error:
@@ -133,6 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       actionError,
       authenticate,
       busy,
+      handoffUserId,
       retrySession,
       sessionQuery.data,
       sessionQuery.error,

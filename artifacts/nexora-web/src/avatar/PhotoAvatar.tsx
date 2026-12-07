@@ -17,10 +17,11 @@ export const PhotoAvatar = forwardRef<
     expression: Expression;
     speaking: boolean;
     portrait?: Portrait;
+    name?: string;
     /** 검수용: 입·눈 값을 고정 (0~1) */
     freeze?: { mouth: number; blink: number };
   }
->(function PhotoAvatar({ expression, speaking, portrait = NORA_PORTRAIT, freeze }, ref) {
+>(function PhotoAvatar({ expression, speaking, portrait = NORA_PORTRAIT, name = 'Nora', freeze }, ref) {
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useImperativeHandle(ref, () => rootRef.current as HTMLDivElement);
@@ -93,8 +94,8 @@ export const PhotoAvatar = forwardRef<
       ctx.setTransform(scale, 0, 0, scale, ox, oy);
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, W, H);
-      if (mouth > 0.01) drawMouth(ctx, img, portrait, mouth);
-      if (blink > 0.01) for (const eye of portrait.eyes) drawLid(ctx, img, eye, blink);
+      if (portrait.animated !== false && mouth > 0.01) drawMouth(ctx, img, portrait, mouth);
+      if (portrait.animated !== false && blink > 0.01) for (const eye of portrait.eyes) drawLid(ctx, img, eye, blink);
     };
 
     const loop = (now: number) => {
@@ -130,7 +131,7 @@ export const PhotoAvatar = forwardRef<
       ref={rootRef}
       className={`photo-avatar photo-avatar--${expression}${speaking ? ' is-speaking' : ''}`}
       role="img"
-      aria-label="Nora"
+      aria-label={name}
     >
       <div className="photo-avatar__motion">
         <canvas ref={canvasRef} className="photo-avatar__canvas" />

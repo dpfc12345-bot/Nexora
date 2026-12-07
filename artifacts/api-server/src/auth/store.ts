@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@nexora/db';
-import type { SwipeAction } from '@nexora/shared';
+import type { AudienceMode, Gender, SwipeAction } from '@nexora/shared';
 
 export interface AuthUserRecord {
   id: string;
@@ -22,10 +22,30 @@ export interface AuthStore {
   deleteSessionByTokenHash(tokenHash: string): Promise<void>;
   listSwipedCharacterIds(userId: string): Promise<string[]>;
   upsertSwipe(userId: string, characterId: string, action: SwipeAction): Promise<Date>;
+  getGender(userId: string): Promise<Gender | null>;
+  setGender(userId: string, gender: Gender | null): Promise<Gender | null>;
+  getAudienceMode(userId: string): Promise<AudienceMode | null>;
+  setAudienceMode(userId: string, mode: AudienceMode | null): Promise<AudienceMode | null>;
 }
 
 export function createAuthStore(prisma: PrismaClient): AuthStore {
   return {
+    async getAudienceMode(id) {
+      const user = await prisma.user.findUniqueOrThrow({ where: { id }, select: { audienceMode: true } });
+      return user.audienceMode;
+    },
+    async setAudienceMode(id, audienceMode) {
+      const user = await prisma.user.update({ where: { id }, data: { audienceMode }, select: { audienceMode: true } });
+      return user.audienceMode;
+    },
+    async getGender(id) {
+      const user = await prisma.user.findUniqueOrThrow({ where: { id }, select: { gender: true } });
+      return user.gender;
+    },
+    async setGender(id, gender) {
+      const user = await prisma.user.update({ where: { id }, data: { gender }, select: { gender: true } });
+      return user.gender;
+    },
     async findUserByEmail(email) {
       return prisma.user.findUnique({
         where: { email },

@@ -5,20 +5,23 @@ import {
   type AiCharacter,
   type SwipeAction,
 } from '@nexora/shared';
+import { useAuth } from '@/contexts/AuthContext';
 import { apiRequest, queryClient } from '@/lib/query-client';
 
 export const discoveryQueryKey = ['/v1/discovery'] as const;
 
 export function useDiscoveryQuery(enabled: boolean) {
+  const { user } = useAuth();
   return useQuery<AiCharacter[]>({
-    queryKey: discoveryQueryKey,
+    queryKey: user ? discoveryQueryKey : ['/v1/guest/characters'],
     enabled,
   });
 }
 
 export function useCharacterQuery(characterId: string | undefined) {
+  const { user } = useAuth();
   return useQuery<AiCharacter>({
-    queryKey: ['/v1/discovery', characterId ?? ''],
+    queryKey: [user ? '/v1/discovery' : '/v1/guest/characters', characterId ?? ''],
     enabled: Boolean(characterId),
   });
 }

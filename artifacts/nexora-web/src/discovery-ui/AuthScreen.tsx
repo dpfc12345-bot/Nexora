@@ -31,7 +31,6 @@ export function AuthScreen({ auth }: AuthScreenProps) {
         switchLogin: 'لديك حساب؟ تسجيل الدخول',
         switchRegister: 'جديد هنا؟ إنشاء حساب',
         ai: 'كل شخصية هنا خيالية ومُنشأة بالذكاء الاصطناعي. لا يوجد أشخاص حقيقيون.',
-        adult: 'للبالغين فقط · يجب أن يكون عمرك 18 عامًا أو أكثر',
         language: 'English',
         minimum: 'يجب أن تتكوّن كلمة المرور من 12 حرفًا على الأقل.',
         unexpected: 'تعذّر إكمال الطلب. حاول مرة أخرى.',
@@ -47,9 +46,8 @@ export function AuthScreen({ auth }: AuthScreenProps) {
         submitLogin: 'Continue to your account',
         submitRegister: 'Create your account',
         switchLogin: 'Already have an account? Sign in',
-        switchRegister: 'New to NEXORA? Create an account',
+        switchRegister: 'New to JUSTU? Create an account',
         ai: 'Every companion is fictional and AI-generated. There are no real people here.',
-        adult: 'Adults only · You must be 18 or older',
         language: 'العربية',
         minimum: 'Password must be at least 12 characters.',
         unexpected: 'We couldn’t complete that request. Please try again.',
@@ -77,8 +75,8 @@ export function AuthScreen({ auth }: AuthScreenProps) {
     <main className="nx-auth" aria-labelledby="nx-auth-title">
       <section className="nx-auth__story">
         <header className="nx-brand">
-          <span className="nx-brand__mark" aria-hidden="true">N</span>
-          <span>NEXORA</span>
+          <img className="nx-brand__mark" src={`${import.meta.env.BASE_URL}justu-mark.png`} alt="" aria-hidden="true" />
+          <span>JUSTU</span>
         </header>
         <div className="nx-auth__intro">
           <p className="nx-kicker">{copy.eyebrow}</p>
@@ -170,7 +168,6 @@ export function AuthScreen({ auth }: AuthScreenProps) {
           >
             {mode === 'login' ? copy.switchRegister : copy.switchLogin}
           </button>
-          <p className="nx-auth__adult">{copy.adult}</p>
         </div>
       </section>
     </main>

@@ -1,5 +1,6 @@
 import { useColorScheme } from 'react-native';
 import colors from '@/constants/colors';
+import { useAudienceMode } from '@/contexts/AudienceContext';
 
 /**
  * Returns the design tokens for the current color scheme.
@@ -14,10 +15,19 @@ import colors from '@/constants/colors';
  * device's appearance setting.
  */
 export function useColors() {
+  const audience = useAudienceMode();
   const scheme = useColorScheme();
   const palette =
     scheme === 'dark' && 'dark' in colors
       ? (colors as Record<string, typeof colors.light>).dark
       : colors.light;
-  return { ...palette, radius: colors.radius };
+  return {
+    ...palette,
+    ...(audience === 'FOR_HIM' ? {
+      tint: '#6ea4ff', primary: '#6ea4ff', primaryForeground: '#08162d',
+      accent: '#a0c3ff', accentForeground: '#102b55',
+      primarySoft: 'rgba(110,164,255,0.14)', primaryLine: 'rgba(110,164,255,0.5)',
+    } : {}),
+    radius: colors.radius,
+  };
 }

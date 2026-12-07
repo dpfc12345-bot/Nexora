@@ -1,0 +1,26 @@
+import { Router } from 'express';
+import { preferencesSchema } from '@nexora/shared';
+import type { AuthDependencies } from '../../auth/dependencies';
+import { getAuthenticatedUser, requireSession } from '../../auth/session';
+import { sendError } from '../middleware';
+
+export function preferencesRouter({ store, session }: AuthDependencies): Router {
+  const router = Router();
+  router.use(requireSession(store, session));
+  router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+  router.get('/', async (_req, res) => {
+    const user = getAuthenticatedUser(res.locals);
+    return res.json({ gender: await store.getGender(user.id) });
+  });
+  router.put('/', async (req, res) => {
+    if (!req.is('application/json')) return sendError(res, 415, 'JSON_REQUIRED', 'Send your preference as JSON.');
+    if (['same-site', 'cross-site'].includes(req.get('sec-fetch-site') ?? '')) {
+      return sendError(res, 403, 'ORIGIN_REJECTED', 'Use the app’s same-origin API.');
+    }
+    const parsed = preferencesSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_PREFERENCE', 'Choose male, female, or clear the selection.');
+    const user = getAuthenticatedUser(res.locals);
+    return res.json({ gender: await store.setGender(user.id, parsed.data.gender) });
+  });
+  return router;
+}

@@ -8,15 +8,19 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   QA_CHAT_LIMITS,
+  GUEST_TRIAL_LIMIT,
+  guestChatResponseSchema,
+  type GuestTrial,
   type AiCharacter,
   type CompanionMode,
   type QaChatMessage,
   type QaChatRequest,
   type QaChatResponse,
 } from '@nexora/shared';
-import { apiRequest } from '@/lib/query-client';
+import { ApiError, apiRequest, queryClient } from '@/lib/query-client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLocale } from '@/contexts/LocaleContext';
 
@@ -30,6 +34,8 @@ export type ChatThread = {
   status: ChatStatus;
   error: string | null;
   updatedAt: number;
+  guestRequestId?: string;
+  requestLocale?: 'en' | 'ar';
 };
 
 type ChatContextValue = {
@@ -39,19 +45,33 @@ type ChatContextValue = {
   send: (characterId: string, text: string) => void;
   retry: (characterId: string) => void;
   cancel: (characterId: string) => void;
+  isGuest: boolean;
+  guestTrial: GuestTrial | null;
+  guestTrialLoading: boolean;
+  guestTrialError: string | null;
+  trialExhausted: boolean;
+  refreshGuestTrial: () => Promise<void>;
 };
 
 const ChatContext = createContext<ChatContextValue | null>(null);
 const CHAT_MODE: CompanionMode = 'caring';
+export const guestTrialQueryKey = ['/v1/guest/session'] as const;
 let seq = 0;
 const newId = () => `t${Date.now().toString(36)}${(seq++).toString(36)}`;
 
 export function ChatProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
+  const { user, status: authStatus, handoffUserId } = useAuth();
   const { locale } = useLocale();
-  const userId = user?.id ?? null;
+  const userId = user?.id ?? 'guest';
+  const isGuest = !user;
+  const trialQuery = useQuery<GuestTrial>({
+    queryKey: guestTrialQueryKey,
+    enabled: isGuest && authStatus !== 'loading',
+    retry: false,
+    refetchOnMount: 'always',
+  });
   // Memory only: keyed by user id, then character id. Never persisted.
-  const [store, setStore] = useState<{ owner: string | null; threads: Record<string, ChatThread> }>({ owner: null, threads: {} });
+  const [store, setStore] = useState<{ owner: string; threads: Record<string, ChatThread> }>({ owner: 'guest', threads: {} });
   const controllers = useRef<Record<string, AbortController>>({});
   const localeRef = useRef(locale);
   localeRef.current = locale;
@@ -59,11 +79,20 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   storeRef.current = store;
 
   useEffect(() => {
-    // Logout or account switch: drop everything and abort in-flight requests.
+    // Explicit guest sign-in adopts only this session's chats. Logout and
+    // account changes clear them; late responses cannot cross owners.
     Object.values(controllers.current).forEach((c) => c.abort());
     controllers.current = {};
-    setStore({ owner: userId, threads: {} });
-  }, [userId]);
+    setStore((prev) => {
+      if (prev.owner === userId) return prev;
+      if (prev.owner === 'guest' && userId !== 'guest' && handoffUserId === userId) {
+        return { owner: userId, threads: Object.fromEntries(Object.entries(prev.threads).map(([id, thread]) => [
+          id, { ...thread, status: thread.status === 'pending' ? 'cancelled' as const : thread.status },
+        ])) };
+      }
+      return { owner: userId, threads: {} };
+    });
+  }, [userId, handoffUserId]);
 
   const patch = useCallback((owner: string, characterId: string, fn: (t: ChatThread) => ChatThread) => {
     setStore((prev) => {
@@ -74,26 +103,47 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const request = useCallback(async (owner: string, characterId: string, turns: ChatTurn[]) => {
+  const request = useCallback(async (owner: string, characterId: string, turns: ChatTurn[], requestId?: string, requestLocale?: 'en' | 'ar') => {
     controllers.current[characterId]?.abort();
     const controller = new AbortController();
     controllers.current[characterId] = controller;
-    const ar = localeRef.current === 'ar';
+    const requestedLocale = requestLocale ?? localeRef.current;
+    const ar = requestedLocale === 'ar';
     const body: QaChatRequest = {
       messages: turns.slice(-QA_CHAT_LIMITS.maxMessages).map(({ role, content }) => ({ role, content })),
       stream: false,
-      locale: localeRef.current,
+      locale: requestedLocale,
       mode: CHAT_MODE,
       arabicDialect: 'white',
     };
     try {
-      const res = await apiRequest<QaChatResponse>('v1/qa/chat', { method: 'POST', body: JSON.stringify(body), signal: controller.signal });
+      let res: Pick<QaChatResponse, 'reply'>;
+      if (owner === 'guest') {
+        await queryClient.fetchQuery<GuestTrial>({ queryKey: guestTrialQueryKey, staleTime: 0 });
+        if (controller.signal.aborted) return;
+        const payload = await apiRequest('v1/guest/chat', {
+          method: 'POST',
+          body: JSON.stringify({ characterId, requestId, messages: body.messages, locale: body.locale }),
+          signal: controller.signal,
+        });
+        const parsed = guestChatResponseSchema.parse(payload);
+        await queryClient.cancelQueries({ queryKey: guestTrialQueryKey });
+        queryClient.setQueryData(guestTrialQueryKey, parsed.trial);
+        res = parsed;
+      } else {
+        res = await apiRequest<QaChatResponse>('v1/qa/chat', { method: 'POST', body: JSON.stringify(body), signal: controller.signal });
+      }
       if (controller.signal.aborted) return;
       const reply = typeof res?.reply === 'string' ? res.reply.trim() : '';
       if (!reply) throw new Error(ar ? 'وصل رد فارغ من خدمة المعاينة.' : 'The preview service returned an empty reply.');
       patch(owner, characterId, (t) => ({ ...t, status: 'idle', error: null, updatedAt: Date.now(), turns: [...t.turns, { id: newId(), role: 'assistant', content: reply, createdAt: Date.now() }] }));
     } catch (err) {
       if (controller.signal.aborted) return;
+      if (owner === 'guest' && err instanceof ApiError && err.code === 'TRIAL_LIMIT_REACHED') {
+        queryClient.setQueryData<GuestTrial>(guestTrialQueryKey, (previous) => previous ? {
+          ...previous, used: GUEST_TRIAL_LIMIT, remaining: 0,
+        } : previous);
+      }
       const raw = err instanceof Error ? err.message : '';
       const message = ar
         ? `لم يصل الرد. ${raw || 'تحقق من الاتصال وحاول مرة أخرى.'}`
@@ -105,7 +155,6 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   }, [patch]);
 
   const ensureThread = useCallback((character: ChatCharacterSnapshot) => {
-    if (!userId) return;
     setStore((prev) => {
       if (prev.owner !== userId) return prev;
       const existing = prev.threads[character.id];
@@ -123,8 +172,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     const thread = storeRef.current.threads[characterId];
     if (!userId || storeRef.current.owner !== userId || !content || !thread || thread.status === 'pending' || controllers.current[characterId]) return;
     const turns = [...thread.turns, { id: newId(), role: 'user' as const, content, createdAt: Date.now() }];
-    patch(userId, characterId, (t) => ({ ...t, turns, status: 'pending', error: null, updatedAt: Date.now() }));
-    void request(userId, characterId, turns);
+    const requestId = `trial_${newId()}_${Math.random().toString(36).slice(2, 10)}`;
+    const requestLocale = localeRef.current;
+    patch(userId, characterId, (t) => ({ ...t, turns, guestRequestId: requestId, requestLocale, status: 'pending', error: null, updatedAt: Date.now() }));
+    void request(userId, characterId, turns, requestId, requestLocale);
   }, [patch, request, userId]);
 
   const retry = useCallback((characterId: string) => {
@@ -132,7 +183,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     if (!userId || storeRef.current.owner !== userId || !thread || thread.status === 'pending' || controllers.current[characterId]) return;
     if (thread.turns[thread.turns.length - 1]?.role !== 'user') return;
     patch(userId, characterId, (t) => ({ ...t, status: 'pending', error: null }));
-    void request(userId, characterId, thread.turns);
+    void request(userId, characterId, thread.turns, thread.guestRequestId, thread.requestLocale);
   }, [patch, request, userId]);
 
   const cancel = useCallback((characterId: string) => {
@@ -147,8 +198,14 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       threads: Object.values(visible).filter((t) => t.turns.length > 0).sort((a, b) => b.updatedAt - a.updatedAt),
       getThread: (id) => visible[id],
       ensureThread, send, retry, cancel,
+      isGuest,
+      guestTrial: trialQuery.data ?? null,
+      guestTrialLoading: trialQuery.isPending,
+      guestTrialError: trialQuery.error instanceof Error ? trialQuery.error.message : null,
+      trialExhausted: isGuest && trialQuery.data?.remaining === 0,
+      refreshGuestTrial: async () => { await trialQuery.refetch(); },
     };
-  }, [store, userId, ensureThread, send, retry, cancel]);
+  }, [store, userId, ensureThread, send, retry, cancel, isGuest, trialQuery.data, trialQuery.isPending, trialQuery.error, trialQuery.refetch]);
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }

@@ -8,7 +8,13 @@ import type { AuthDependencies } from '../auth/dependencies';
 import { errorHandler, internalNetworkOnly, notFound, rateLimitPerMinute } from './middleware';
 import { authRouter } from './routes/auth';
 import { discoveryRouter, swipeRouter } from './routes/discovery';
+import { preferencesRouter } from './routes/preferences';
+import { audienceRouter } from './routes/audience';
 import { qaChatRouter } from './routes/qa-chat';
+import { guestRouter } from './routes/guest';
+import type { GuestDependencies } from '../guest/dependencies';
+import { peopleRouter } from './routes/people';
+import type { PeopleStore } from '../people/store';
 
 export interface AppDeps {
   env: Pick<ApiEnv, 'NODE_ENV' | 'QA_CHAT_ENABLED' | 'QA_CHAT_RATE_LIMIT_PER_MIN'> &
@@ -25,11 +31,13 @@ export interface AppDeps {
     >;
   llm: LlmAdapter;
   auth?: AuthDependencies;
+  guestPreview?: GuestDependencies;
+  people?: PeopleStore;
   /** Avatar 사용량 JSONL 로그 경로 (없으면 메모리만) */
   avatarUsageLogFile?: string;
 }
 
-export function createApp({ env, llm, auth, avatarUsageLogFile }: AppDeps): Express {
+export function createApp({ env, llm, auth, guestPreview, people, avatarUsageLogFile }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   // X-Forwarded-* 헤더는 신뢰하지 않는다 (사내 전용, 프록시는 같은 PC의 Vite 뿐).
@@ -37,6 +45,7 @@ export function createApp({ env, llm, auth, avatarUsageLogFile }: AppDeps): Expr
 
   app.use(internalNetworkOnly);
   app.use(express.json({ limit: '64kb' }));
+  if (guestPreview) app.use('/v1/guest', guestRouter(guestPreview));
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', env: env.NODE_ENV, llm: { adapter: llm.name, model: llm.model } });
@@ -46,6 +55,9 @@ export function createApp({ env, llm, auth, avatarUsageLogFile }: AppDeps): Expr
     app.use('/v1/auth', authRouter(auth));
     app.use('/v1/discovery', discoveryRouter(auth));
     app.use('/v1/me/swipes', swipeRouter(auth));
+    app.use('/v1/me/preferences', preferencesRouter(auth));
+    app.use('/v1/me/audience', audienceRouter(auth));
+    if (people) app.use('/v1/people', peopleRouter(auth, people));
   }
 
   if (env.QA_CHAT_ENABLED) {

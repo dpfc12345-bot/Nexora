@@ -1,9 +1,12 @@
 import { QueryClient, type QueryFunctionContext } from '@tanstack/react-query';
 import { Platform } from 'react-native';
+import { getQueryPath } from './query-path';
 import {
   aiCharacterSchema,
   authUserResponseSchema,
   discoveryResponseSchema,
+  guestTrialSchema,
+  preferencesSchema,
 } from '@nexora/shared';
 
 export class ApiError extends Error {
@@ -114,26 +117,26 @@ function readApiError(payload: unknown): { message?: string; code?: string } {
 
 async function apiQueryFn({
   queryKey,
+  signal,
 }: QueryFunctionContext<readonly unknown[]>): Promise<unknown> {
   const [resource, id] = queryKey;
   if (typeof resource !== 'string') {
     throw new ApiError('This query has no API route.', 0, 'INVALID_QUERY');
   }
 
-  const path =
-    resource === '/v1/discovery' && typeof id === 'string'
-      ? `${resource}/${encodeURIComponent(id)}`
-      : resource;
+  const path = getQueryPath(resource, id);
 
   try {
-    const payload = await apiRequest(path);
+    const payload = await apiRequest(path, { signal });
     if (path === '/v1/auth/me') {
       return authUserResponseSchema.parse(payload).user;
     }
-    if (path === '/v1/discovery') {
+    if (path === '/v1/guest/session') return guestTrialSchema.parse(payload);
+    if (path === '/v1/me/preferences') return preferencesSchema.parse(payload);
+    if (path === '/v1/discovery' || path === '/v1/guest/characters') {
       return discoveryResponseSchema.parse(payload).characters;
     }
-    if (path.startsWith('/v1/discovery/')) {
+    if (path.startsWith('/v1/discovery/') || path.startsWith('/v1/guest/characters/')) {
       if (!payload || typeof payload !== 'object' || !('character' in payload)) {
         throw new ApiError('The profile response was incomplete.', 502);
       }

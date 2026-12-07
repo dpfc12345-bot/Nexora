@@ -2,6 +2,7 @@ import { forwardRef } from 'react';
 import type { UsageTotals } from '../api/avatar';
 import { useLocale } from '../i18n/LocaleProvider';
 import { PhotoAvatar, type Expression } from './PhotoAvatar';
+import type { Portrait } from './portrait';
 
 const mmss = (sec: number) => {
   const s = Math.max(0, Math.round(sec));
@@ -20,16 +21,17 @@ export const AvatarStage = forwardRef<
     usage: UsageTotals | null;
     maxSeconds: number;
     notice: string | null;
+    portrait?: Portrait;
   }
 >(function AvatarStage(
-  { name, expression, speaking, typing, mode, usage, maxSeconds, notice },
+  { name, expression, speaking, typing, mode, usage, maxSeconds, notice, portrait },
   ref,
 ) {
   const { t } = useLocale();
   return (
     <section className="avatar-stage" aria-label={name}>
       <div className="avatar-stage__frame">
-        <PhotoAvatar ref={ref} expression={expression} speaking={speaking} />
+        <PhotoAvatar ref={ref} expression={expression} speaking={speaking} portrait={portrait} name={name} />
         <div className="avatar-stage__caption">
           <strong>{name}</strong>
           <span className={speaking || typing ? 'is-live' : ''}>

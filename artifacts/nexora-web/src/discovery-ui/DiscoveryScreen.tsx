@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as R
 import type { AiCharacter, AuthUser, SwipeAction } from '@nexora/shared';
 import type { DiscoveryController } from '../api/discovery';
 import { useLocale } from '../i18n/LocaleProvider';
-import noraPortrait from '../avatar/assets/nora-portrait.jpg';
+import { sceneForKey } from '../avatar/scenes';
 import './discovery-ui.css';
 
 export interface DiscoveryScreenProps {
@@ -12,7 +12,7 @@ export interface DiscoveryScreenProps {
   onSignOut: () => Promise<void>;
 }
 
-const portraitFor = (portrait: AiCharacter['portrait']) => portrait === 'nora' ? noraPortrait : null;
+const portraitFor = (portrait: AiCharacter['portrait']): string => sceneForKey(portrait);
 
 export function DiscoveryScreen({ user, discovery, onOpenChat, onSignOut }: DiscoveryScreenProps) {
   const { locale, setLocale } = useLocale();
@@ -162,7 +162,7 @@ export function DiscoveryScreen({ user, discovery, onOpenChat, onSignOut }: Disc
   return (
     <main className="nx-discovery">
       <header className="nx-topbar">
-        <div className="nx-brand"><span className="nx-brand__mark" aria-hidden="true">N</span><span>NEXORA</span></div>
+        <div className="nx-brand"><img className="nx-brand__mark" src={`${import.meta.env.BASE_URL}justu-mark.png`} alt="" aria-hidden="true" /><span>JUSTU</span></div>
         <div className="nx-topbar__account">
           <span className="nx-topbar__welcome">{copy.hello}, <b>{user.email}</b></span>
           <button className="nx-language nx-language--compact" type="button" onClick={() => setLocale(isArabic ? 'en' : 'ar')}>
@@ -198,7 +198,7 @@ export function DiscoveryScreen({ user, discovery, onOpenChat, onSignOut }: Disc
           </div>
         ) : !card ? (
           <div className="nx-state">
-            <span className="nx-state__index">N</span>
+            <img className="nx-state__brand" src={`${import.meta.env.BASE_URL}justu-mark.png`} alt="JUSTU" />
             <h2>{copy.allDone}</h2>
             <p>{copy.allDoneHint}</p>
             <button className="nx-primary-button nx-primary-button--small" type="button" onClick={() => void discovery.refresh()}>{copy.retry}</button>

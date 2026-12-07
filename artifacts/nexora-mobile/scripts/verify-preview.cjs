@@ -57,22 +57,41 @@ async function main() {
     });
     const evaluate = async (expression) => {
       const result = await command('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-      if (result.exceptionDetails) throw new Error(result.exceptionDetails.text);
+      if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
       return result.result.value;
     };
     const wait = async (expression, label, timeout = 60000) => {
       const end = Date.now() + timeout;
       while (Date.now() < end) {
+        if (errors.length) throw new Error(`Runtime failure during ${label}: ${errors.slice(-3).join('\\n').slice(0, 5000)}`);
         if (await evaluate(expression).catch(() => false)) return;
         await delay(250);
       }
       const text = await evaluate('document.body.innerText');
-      throw new Error(`Timed out: ${label}. Visible page: ${String(text).slice(0, 1600)}`);
+      throw new Error(`Timed out: ${label}. Visible page: ${String(text).slice(0, 1600)}. Runtime errors: ${errors.slice(-3).join('\\n').slice(0, 5000)}`);
     };
     const exists = (id) => `(() => { const e = document.querySelector('[data-testid="${id}"]'); return !!e && e.checkVisibility({ checkVisibilityCSS: true }); })()`;
     const click = async (id) => {
       await wait(exists(id), id);
-      await evaluate(`document.querySelector('[data-testid="${id}"]').click()`);
+      await evaluate(`document.querySelector('[data-testid="${id}"]').scrollIntoView({ block: 'center', inline: 'nearest' })`);
+      await delay(100);
+      await wait(`(() => {
+        const e = document.querySelector('[data-testid="${id}"]');
+        if (!e) return false;
+        // Expo serves actionable-looking SSR markup before React attaches handlers.
+        if (!Object.keys(e).some(key => key.startsWith('__reactProps$'))) return false;
+        const r = e.getBoundingClientRect();
+        const x = (Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2;
+        const y = (Math.max(0, r.top) + Math.min(innerHeight, r.bottom)) / 2;
+        return e.contains(document.elementFromPoint(x, y));
+      })()`, `${id} has an unobstructed touch target`);
+      const point = await evaluate(`(() => {
+        const e = document.querySelector('[data-testid="${id}"]');
+        const r = e.getBoundingClientRect();
+        return { x: (Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2, y: (Math.max(0, r.top) + Math.min(innerHeight, r.bottom)) / 2 };
+      })()`);
+      await command('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 });
+      await command('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
     };
     const fill = async (id, value) => {
       await wait(exists(id), id);
@@ -89,9 +108,19 @@ async function main() {
         if (responses.slice(since).some((r) => r.path.endsWith(path) && r.status === 200)) return;
         await delay(250);
       }
-      throw new Error(`No successful response for ${path}`);
+      throw new Error(`No successful response for ${path}. Responses: ${JSON.stringify(responses.slice(since))}. Page: ${String(await evaluate('document.body.innerText')).slice(0, 1000)}. Errors: ${errors.join('\\n').slice(0, 2000)}`);
     };
     const screenshot = async (name) => {
+      // Wait for the longest card entrance (420ms plus stagger) and local images.
+      await delay(650);
+      await wait(`[...document.images].filter(e => {
+        if (!e.checkVisibility({ checkVisibilityCSS: true })) return false;
+        const r = e.getBoundingClientRect();
+        // Offscreen lazy images need not load for this viewport's screenshot.
+        return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+      }).every(e => !e.currentSrc || (e.complete && e.naturalWidth > 0))`, 'loaded screen images', 15000);
+      const visibleCopy = await evaluate('document.body.innerText');
+      assert(!/NEXORA|Adults?\s+(?:18|only)|18\+|19\+|18 or older|للبالغين\s*(?:فقط|18|19)|19세|18세|19금/.test(visibleCopy), 'screens must use the new brand and have no adult-only notice');
       const { data } = await command('Page.captureScreenshot', { format: 'png' });
       const path = join(tmpdir(), `nexora-${name}.png`);
       await writeFile(path, Buffer.from(data, 'base64'));
@@ -100,20 +129,57 @@ async function main() {
     await command('Page.enable');
     await command('Runtime.enable');
     await command('Network.enable');
-    await command('Emulation.setDeviceMetricsOverride', { width: 402, height: 874, deviceScaleFactor: 1, mobile: true });
+    const width = Number(process.argv[3]) || 402;
+    const height = Number(process.argv[4]) || 874;
+    await command('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
     await command('Page.navigate', { url: base });
-    await wait(exists('auth-email'), 'working sign-in screen');
-    assert(!(await evaluate(`document.body.innerText.includes('Connection,')`)), 'old marketing block must be removed');
-    await screenshot('login');
-    console.log('PASS: sign-in form loads without session connection error');
-
+    if (process.env.JUSTU_ART_ONLY === '1') {
+      await require('./verify-character-art.cjs')({ base, command, evaluate, wait, exists, click, screenshot });
+      if (process.argv[5]) {
+        await require('./verify-regional-web.cjs')({
+          base: process.argv[5], command, evaluate, wait, screenshot,
+          email: `web-art-${randomBytes(8).toString('hex')}@example.test`, password: randomBytes(20).toString('base64url'),
+        });
+      }
+      assert.equal(errors.length, 0, `unexpected runtime exceptions: ${errors.join(', ')}`);
+      console.log('All character-art browser checks passed.');
+      return;
+    }
+    if (process.env.JUSTU_PEOPLE_ONLY === '1') {
+      await require('./verify-people-preview.cjs')({ base, command, evaluate, wait, exists, click, fill });
+      assert.equal(errors.length, 0, `unexpected runtime exceptions: ${errors.join(', ')}`);
+      console.log('All real-people browser checks passed; synthetic fixtures removed.');
+      return;
+    }
+    if (process.env.JUSTU_WORLDS_ONLY === '1') {
+      await require('./verify-worlds.cjs')({ base, command, evaluate, wait, exists, click, fill, screenshot });
+      assert.equal(errors.length, 0, `unexpected runtime exceptions: ${errors.join(', ')}`);
+      console.log('All original-world browser checks passed.');
+      return;
+    }
     const email = `mobile-${randomBytes(8).toString('hex')}@example.test`;
     const password = randomBytes(20).toString('base64url');
-    await click('auth-tab-register');
-    await fill('auth-email', email);
-    await fill('auth-password', password);
-    await click('auth-submit');
-    await wait(exists('discover-search'), 'registration and Discovery');
+    await require('./verify-audience.cjs')({
+      phase: 'guest', base, command, evaluate, wait, exists, click, fill, screenshot, responses, waitForResponse,
+    });
+    await require('./verify-gender-preferences.cjs')({
+      phase: 'guest', base, command, evaluate, wait, exists, click, fill, screenshot, responses, waitForResponse,
+    });
+    if (process.env.JUSTU_SKIP_WORLDS !== '1') {
+      await require('./verify-worlds.cjs')({ base, command, evaluate, wait, exists, click, fill, screenshot });
+    }
+    await require('./verify-guest-onboarding.cjs')({
+      base, email, password, command, evaluate, wait, exists, click, fill, firstId, screenshot, responses, waitForResponse,
+    });
+    await wait(exists('discover-search'), 'member Discovery after guest conversion');
+    const regionalProfiles = await evaluate(`fetch('/api/v1/discovery', { credentials: 'include' }).then(r => {
+      if (!r.ok) throw new Error('Catalog request failed');
+      return r.json();
+    }).then(r => r.characters.map(c => ({ id: c.id, city: c.city, country: c.country, language: c.language, dialect: c.dialect })))`);
+    assert(regionalProfiles.some((c) => c.id === 'nora' && c.city === 'New York' && c.country === 'United States' && c.dialect === 'American English'), 'US character profile must come from the API');
+    assert(regionalProfiles.some((c) => c.id === 'grace' && c.city === 'Boston' && c.dialect === 'American English'), 'new US profile must come from the API');
+    assert(regionalProfiles.some((c) => c.id === 'nova' && c.city === 'Neon Harbor'), 'original illustrated world profile must come from the API');
+    assert(!regionalProfiles.some((c) => ['sana', 'layla', 'omar', 'aisha'].includes(c.id)), 'archived Middle East profiles must not be recommended for US launch');
     const initialProfileId = await firstId('open-profile-');
     const characterId = initialProfileId.slice('open-profile-'.length);
     assert(responses.some((r) => r.path.endsWith('/auth/register') && r.status === 201));
@@ -151,6 +217,7 @@ async function main() {
 
     await click(initialProfileId);
     await wait(exists('profile-start-chat'), 'character profile');
+    await screenshot('profile');
     await click('profile-start-chat');
     await wait(exists('chat-input'), 'chat composer');
     await wait(`!document.querySelector('[data-testid="chat-input"]').disabled`, 'enabled chat composer');
@@ -204,21 +271,44 @@ async function main() {
     await click('tab-account');
     await wait(exists('account-email'), 'real Account screen');
     assert.equal(await evaluate(`document.querySelector('[data-testid="account-email"]').textContent`), email);
+    const verifyCreatorCenter = require('./verify-creator-center.cjs');
+    await verifyCreatorCenter({ ar: false, command, evaluate, wait, exists, click, screenshot });
     await click('account-lang-ar');
     await wait(`document.body.innerText.includes('الحساب')`, 'Arabic account and tabs');
     assert(await evaluate(`document.querySelector('[data-testid="tab-discover"]').getBoundingClientRect().x > document.querySelector('[data-testid="tab-account"]').getBoundingClientRect().x`), 'Arabic tab order must run right to left');
     await screenshot('account-arabic');
+    await verifyCreatorCenter({ ar: true, command, evaluate, wait, exists, click, screenshot });
     await click('account-lang-en');
+    await require('./verify-audience.cjs')({
+      phase: 'member', base, command, evaluate, wait, exists, click, fill, screenshot, responses, waitForResponse,
+    });
+    await require('./verify-gender-preferences.cjs')({
+      phase: 'member', base, command, evaluate, wait, exists, click, fill, screenshot, responses, waitForResponse,
+    });
     await click('sign-out');
-    await wait(exists('auth-email'), 'sign-out');
+    await wait(`location.pathname === '/' && (${exists('discover-search')})`, 'sign-out returns to guest browsing, not a login wall');
+    await wait(exists('brand-mark-pink'), 'logout restores separate unset guest logo, not previous account blue');
+    await click('tab-chats');
+    await wait(exists('chats-empty-discover'), 'logout clears member conversations before guest reuse');
+    await click('chats-empty-discover');
+    await click('guest-sign-in');
+    await wait(exists('auth-email'), 'voluntary sign-in');
     await fill('auth-email', email);
     await fill('auth-password', password);
     await click('auth-submit');
     await wait(exists('discover-search'), 'sign-in again');
+    await wait(exists('brand-mark-blue'), 'login restores own account logo');
     assert(responses.some((r) => r.path.endsWith('/auth/login') && r.status === 200));
     assert.equal(errors.length, 0, `unexpected runtime exceptions: ${errors.join(', ')}`);
     console.log('PASS: Account, Arabic language, logout and login work; no browser runtime exceptions');
-    console.log('All browser checks passed. One isolated test account was created in the development database.');
+    if (process.argv[5]) {
+      await require('./verify-regional-web.cjs')({
+        base: process.argv[5], command, evaluate, wait, screenshot,
+        email: `web-${randomBytes(8).toString('hex')}@example.test`, password,
+      });
+      assert.equal(errors.length, 0, `unexpected runtime exceptions: ${errors.join(', ')}`);
+    }
+    console.log(`All browser checks passed. ${process.argv[5] ? 'Two isolated test accounts were' : 'One isolated test account was'} created in the development database.`);
   } finally {
     ws?.close();
     chrome.kill('SIGTERM');

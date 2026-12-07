@@ -9,6 +9,8 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { ChatProvider } from '@/contexts/ChatContext';
+import { PreferencesProvider } from '@/contexts/PreferencesContext';
+import { AudienceProvider } from '@/contexts/AudienceContext';
 import { LocaleProvider } from '@/contexts/LocaleContext';
 import { queryClient } from '@/lib/query-client';
 
@@ -19,7 +21,12 @@ function RootLayoutNav() {
     <Stack screenOptions={{ headerShown: false, headerBackTitle: 'Back' }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="profile/[id]" />
+      <Stack.Screen name="world/[id]" />
       <Stack.Screen name="chat/[id]" />
+      <Stack.Screen name="people" />
+      <Stack.Screen name="person-chat/[id]" />
+      <Stack.Screen name="creator" options={{ headerShown: false }} />
+      <Stack.Screen name="auth" options={{ presentation: 'modal', headerShown: false }} />
     </Stack>
   );
 }
@@ -39,6 +46,8 @@ export default function RootLayout() {
         <QueryClientProvider client={queryClient}>
           <LocaleProvider>
             <AuthProvider>
+              <AudienceProvider>
+              <PreferencesProvider>
               <ChatProvider>
                 <GestureHandlerRootView style={{ flex: 1 }}>
                   <KeyboardProvider>
@@ -46,6 +55,8 @@ export default function RootLayout() {
                   </KeyboardProvider>
                 </GestureHandlerRootView>
               </ChatProvider>
+              </PreferencesProvider>
+              </AudienceProvider>
             </AuthProvider>
           </LocaleProvider>
         </QueryClientProvider>

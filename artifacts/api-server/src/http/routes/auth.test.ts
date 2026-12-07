@@ -1,7 +1,7 @@
 import { compare } from 'bcryptjs';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import type { SwipeAction } from '@nexora/shared';
+import type { AudienceMode, Gender, SwipeAction } from '@nexora/shared';
 import { MockAdapter } from '../../ai/adapters/mock';
 import { createApp } from '../app';
 import type { AuthSessionRecord, AuthStore, AuthUserRecord } from '../../auth/store';
@@ -10,6 +10,12 @@ class MemoryAuthStore implements AuthStore {
   users = new Map<string, AuthUserRecord>();
   sessions = new Map<string, AuthSessionRecord>();
   swipes = new Map<string, SwipeAction>();
+  genders = new Map<string, Gender | null>();
+  audiences = new Map<string, AudienceMode | null>();
+  async getAudienceMode(userId: string) { return this.audiences.get(userId) ?? null; }
+  async setAudienceMode(userId: string, mode: AudienceMode | null) { this.audiences.set(userId, mode); return mode; }
+  async getGender(userId: string) { return this.genders.get(userId) ?? null; }
+  async setGender(userId: string, gender: Gender | null) { this.genders.set(userId, gender); return gender; }
   private nextId = 1;
 
   async findUserByEmail(email: string) {
@@ -70,6 +76,81 @@ function createTestApp(store = new MemoryAuthStore()) {
 const credentials = { email: 'Mina@example.com', password: 'a-very-long-test-password' };
 
 describe('portable auth and discovery routes', () => {
+  it('persists content mode privately without changing gender or other accounts', async () => {
+    const { app } = createTestApp();
+    expect((await request(app).get('/v1/me/audience')).status).toBe(401);
+    expect((await request(app).put('/v1/me/audience').send({ mode: 'FOR_HIM' })).status).toBe(401);
+    const first = request.agent(app);
+    const registered = await first.post('/v1/auth/register').send(credentials);
+    expect(registered.body.user).not.toHaveProperty('audienceMode');
+    expect((await first.get('/v1/me/audience')).body).toEqual({ mode: null });
+    await first.put('/v1/me/preferences').send({ gender: 'FEMALE' });
+    const saved = await first.put('/v1/me/audience').send({ mode: 'FOR_HIM' });
+    expect(saved.status).toBe(200);
+    expect(saved.body).toEqual({ mode: 'FOR_HIM' });
+    expect(saved.headers['cache-control']).toBe('no-store');
+    expect((await first.get('/v1/me/preferences')).body.gender).toBe('FEMALE');
+    const second = request.agent(app);
+    await second.post('/v1/auth/register').send({ ...credentials, email: 'audience-second@example.com' });
+    expect((await second.get('/v1/me/audience')).body.mode).toBeNull();
+    await second.put('/v1/me/audience').send({ mode: 'FOR_HER' });
+    await first.post('/v1/auth/logout');
+    await first.post('/v1/auth/login').send(credentials);
+    expect((await first.get('/v1/me/audience')).body.mode).toBe('FOR_HIM');
+    await first.put('/v1/me/preferences').send({ gender: 'MALE' });
+    expect((await first.get('/v1/me/audience')).body.mode).toBe('FOR_HIM');
+    expect((await first.put('/v1/me/audience').send({ mode: null })).body.mode).toBeNull();
+    expect((await second.get('/v1/me/audience')).body.mode).toBe('FOR_HER');
+  });
+
+  it('rejects malformed and cross-origin content-mode updates', async () => {
+    const { app } = createTestApp();
+    const agent = request.agent(app);
+    await agent.post('/v1/auth/register').send(credentials);
+    for (const body of [{}, { mode: 'MALE' }, { mode: true }, { mode: 'FOR_HIM', userId: 'other' }, { mode: 'FOR_HER', gender: 'FEMALE' }]) {
+      expect((await agent.put('/v1/me/audience').send(body)).status).toBe(400);
+    }
+    for (const site of ['same-site', 'cross-site']) {
+      expect((await agent.put('/v1/me/audience').set('Sec-Fetch-Site', site).send({ mode: 'FOR_HIM' })).status).toBe(403);
+    }
+    expect((await agent.put('/v1/me/audience').type('text').send('FOR_HIM')).status).toBe(415);
+    expect((await agent.get('/v1/me/audience')).body.mode).toBeNull();
+  });
+  it('keeps optional viewer gender private, persistent and isolated per account', async () => {
+    const { app, store } = createTestApp();
+    expect((await request(app).get('/v1/me/preferences')).status).toBe(401);
+    expect((await request(app).put('/v1/me/preferences').send({ gender: 'MALE' })).status).toBe(401);
+    const first = request.agent(app);
+    const register = await first.post('/v1/auth/register').send(credentials);
+    expect(register.status).toBe(201);
+    expect(register.body.user).not.toHaveProperty('gender');
+    expect((await first.get('/v1/me/preferences')).body).toEqual({ gender: null });
+    const saved = await first.put('/v1/me/preferences').send({ gender: 'MALE' });
+    expect(saved.status).toBe(200);
+    expect(saved.headers['cache-control']).toBe('no-store');
+    expect(saved.body).toEqual({ gender: 'MALE' });
+    const second = request.agent(app);
+    await second.post('/v1/auth/register').send({ ...credentials, email: 'second@example.com' });
+    expect((await second.get('/v1/me/preferences')).body).toEqual({ gender: null });
+    await second.put('/v1/me/preferences').send({ gender: 'FEMALE' });
+    expect((await first.get('/v1/me/preferences')).body.gender).toBe('MALE');
+    await first.post('/v1/auth/logout');
+    await first.post('/v1/auth/login').send(credentials);
+    expect((await first.get('/v1/me/preferences')).body.gender).toBe('MALE');
+    expect((await first.put('/v1/me/preferences').send({ gender: null })).status).toBe(200);
+    expect((await first.get('/v1/me/preferences')).body.gender).toBeNull();
+    expect(store.genders.size).toBe(2);
+  });
+  it('rejects invalid or cross-site preference writes without changing the account', async () => {
+    const { app } = createTestApp();
+    const agent = request.agent(app);
+    await agent.post('/v1/auth/register').send(credentials);
+    for (const body of [{}, { gender: 'GUESS' }, { gender: 'MALE', userId: 'someone-else' }, { gender: 'FEMALE', passwordHash: 'override' }]) {
+      expect((await agent.put('/v1/me/preferences').send(body)).status).toBe(400);
+    }
+    expect((await agent.put('/v1/me/preferences').set('Sec-Fetch-Site', 'same-site').send({ gender: 'MALE' })).status).toBe(403);
+    expect((await agent.get('/v1/me/preferences')).body.gender).toBeNull();
+  });
   it('registers with a bcrypt hash and a HttpOnly cookie session', async () => {
     const { app, store } = createTestApp();
     const response = await request(app).post('/v1/auth/register').send(credentials);

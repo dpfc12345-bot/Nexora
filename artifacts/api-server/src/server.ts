@@ -3,6 +3,7 @@ import { createLlmAdapter } from './ai';
 import { getAuthEnv } from './config/auth-env';
 import { getEnv } from './config/env';
 import { createApp } from './http/app';
+import { createPeopleStore } from './people/store';
 import { isLoopbackHost } from '@nexora/shared';
 import { createDbClient } from '@nexora/db';
 import { createAuthStore } from './auth/store';
@@ -12,6 +13,7 @@ const authEnv = getAuthEnv();
 const prisma = createDbClient(authEnv.DATABASE_URL);
 const llm = createLlmAdapter(env);
 const app = createApp({
+  people: createPeopleStore(prisma),
   env,
   llm,
   auth: {
