@@ -40,7 +40,7 @@
 - Keep account, session, and Like/Pass persistence in the existing Prisma/PostgreSQL stack. Do not add another ORM or depend on Replit-specific database APIs.
 - Add authentication and Like/Pass behavior as new API route modules. Leave `artifacts/api-server/src/ai`, `artifacts/api-server/src/conversation`, and the existing `/v1/qa/chat` route implementation unchanged.
 - Do not add AI SDKs or AI credentials. Any new secret variable belongs in `.env.example` as a blank name only; never commit secret values.
-- Do not push changes unless the user explicitly asks. When asked to push, use the `replit-ui` branch.
+- Do not push changes unless the user explicitly asks. When asked to push, use the `replit-ui` branch in `dpfc12345-bot/Nexora`; never push to `main`. The consolidated API, database, environment and run handoff is in `docs/justu-handoff.md`.
 
 ## Checks
 
