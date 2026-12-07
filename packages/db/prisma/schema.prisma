@@ -9,3 +9,193 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum SwipeAction {
+  LIKE
+  PASS
+  SUPER_LIKE
+}
+
+enum UserGender {
+  MALE
+  FEMALE
+}
+
+enum AudienceMode {
+  FOR_HIM
+  FOR_HER
+}
+
+model User {
+  id           String      @id @default(cuid())
+  email        String      @unique @db.VarChar(254)
+  passwordHash String      @db.VarChar(60)
+  gender       UserGender?
+  audienceMode AudienceMode?
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
+  sessions     Session[]
+  swipes       UserSwipe[]
+  peopleProfile PeopleProfile?
+  peopleAge     PeopleAgeAssurance?
+
+  @@map("users")
+}
+
+enum PeopleAgeBand {
+  TEEN_13_15
+  TEEN_16_17
+  ADULT
+}
+
+enum PeoplePurpose {
+  FRIENDSHIP
+  DATING
+  BOTH
+}
+
+enum PeopleConnectionStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CLOSED
+}
+
+model PeopleAgeAssurance {
+  userId        String        @id
+  band          PeopleAgeBand
+  verifiedUntil DateTime      @db.Timestamptz(3)
+  reference     String        @db.VarChar(160)
+  updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("people_age_assurance")
+}
+
+model PeopleProfile {
+  userId          String        @id
+  displayName     String        @db.VarChar(40)
+  bio             String        @db.VarChar(300)
+  language        String        @db.VarChar(2)
+  availability    String        @db.VarChar(16)
+  purpose         PeoplePurpose @default(FRIENDSHIP)
+  topics          String[]
+  enabled         Boolean       @default(false)
+  analysisConsent Boolean       @default(false)
+  updatedAt       DateTime      @updatedAt @db.Timestamptz(3)
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([enabled, language])
+  @@map("people_profiles")
+}
+
+// Opaque account IDs deliberately have no public directory endpoint.
+model PeopleConnection {
+  id          String                 @id @default(cuid())
+  pairKey     String                 @unique
+  fromId      String
+  toId        String
+  intent      PeoplePurpose
+  status      PeopleConnectionStatus @default(PENDING)
+  createdAt   DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime               @updatedAt @db.Timestamptz(3)
+  messages    PeopleMessage[]
+
+  @@index([fromId, status])
+  @@index([toId, status])
+  @@map("people_connections")
+}
+
+model PeopleMessage {
+  id           String           @id @default(cuid())
+  sequence     Int              @unique @default(autoincrement())
+  connectionId String
+  senderId     String
+  clientId     String           @db.VarChar(96)
+  text         String           @db.VarChar(2000)
+  createdAt    DateTime         @default(now()) @db.Timestamptz(3)
+  connection   PeopleConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@unique([senderId, clientId])
+  @@index([connectionId, sequence])
+  @@map("people_messages")
+}
+
+model PeopleBlock {
+  id        String   @id @default(cuid())
+  ownerId   String
+  targetId  String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([ownerId, targetId])
+  @@map("people_blocks")
+}
+
+model PeopleReport {
+  id           String   @id @default(cuid())
+  reporterId   String
+  targetId     String
+  reason       String   @db.VarChar(32)
+  details      String   @db.VarChar(500)
+  messageId    String?
+  evidence     String?  @db.VarChar(2000)
+  status       String   @default("OPEN") @db.VarChar(16)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@map("people_reports")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique @db.Char(64)
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("sessions")
+}
+
+model UserSwipe {
+  id          String      @id @default(cuid())
+  userId      String
+  characterId String      @db.VarChar(64)
+  action      SwipeAction
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @db.Timestamptz(3)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, characterId])
+  @@index([userId, action])
+  @@map("user_swipes")
+}
+
+// Anonymous preview only. No email, raw session token or user message text.
+model GuestTrial {
+  id        String              @id @default(cuid())
+  tokenHash String              @unique @db.Char(64)
+  used      Int                 @default(0)
+  expiresAt DateTime            @db.Timestamptz(3)
+  createdAt DateTime            @default(now()) @db.Timestamptz(3)
+  requests  GuestTrialRequest[]
+
+  @@index([expiresAt])
+  @@map("guest_trials")
+}
+
+// A cached reply makes network retries idempotent without storing user prompts.
+model GuestTrialRequest {
+  id          String     @id @default(cuid())
+  trialId     String
+  requestId   String     @db.VarChar(96)
+  requestHash String     @db.Char(64)
+  reply       String?
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+  trial       GuestTrial @relation(fields: [trialId], references: [id], onDelete: Cascade)
+
+  @@unique([trialId, requestId])
+  @@index([trialId, createdAt])
+  @@map("guest_trial_requests")
+}

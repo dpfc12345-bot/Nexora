@@ -3,6 +3,13 @@
   "globalDependencies": [".nvmrc", "packages/tsconfig/*.json"],
   "globalPassThroughEnv": ["NODE_ENV"],
   "tasks": {
+    "dev:preview": {
+      "cache": false,
+      "persistent": true
+    },
+    "@nexora/api#dev:preview": {
+      "passThroughEnv": ["DATABASE_URL", "SESSION_SECRET"]
+    },
     "build": {
       "dependsOn": ["^build", "db:generate"],
       "outputs": ["dist/**", "build/**"]
@@ -11,6 +18,9 @@
       "dependsOn": ["db:generate"],
       "cache": false,
       "persistent": true
+    },
+    "@nexora/api#dev": {
+      "passThroughEnv": ["DATABASE_URL", "SESSION_SECRET"]
     },
     "lint": {
       "dependsOn": ["^lint"]
@@ -28,6 +38,9 @@
     "dev:qa": {
       "cache": false,
       "persistent": true
+    },
+    "@nexora/api#dev:qa": {
+      "passThroughEnv": ["DATABASE_URL", "SESSION_SECRET"]
     }
   }
 }

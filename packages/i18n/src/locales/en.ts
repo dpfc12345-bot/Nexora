@@ -6,6 +6,10 @@ export const en = {
     cancel: 'Cancel',
     retry: 'Try again',
     language: 'Language',
+    discover: 'Discover',
+    signOut: 'Sign out',
+    loading: 'Loading your account…',
+    signOutFailed: 'Could not sign out. Please try again.',
   },
   settings: {
     language: 'Language',

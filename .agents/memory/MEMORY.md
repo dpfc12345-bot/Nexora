@@ -1,0 +1,9 @@
+- [Turbo workflow environment](turbo-preview-env.md) — Strict mode can drop API secrets from workflows; pass them through only to the API tasks that need them.
+- [Loopback API workflows](loopback-api-workflows.md) — Keep the preview API private; console workflows must not wait for its loopback-only port.
+- [JUSTU product direction](mobile-product-direction.md) — 미국 우선 출시, 실사·만화와 세계관, 콘텐츠 취향별 강조색·추천 순서 및 브랜드·UX 기준.
+- [Mobile browser verification](mobile-browser-verification.md) — Retained routes and flex-shrunk labels require visibility checks, route waits, and visual inspection.
+- [Development restart port conflicts](expo-restart-port-conflicts.md) — Older Metro/tsx processes can survive; check startup logs and exact process ownership before trusting readiness.
+- [Creator compensation direction](creator-compensation-direction.md) — 제타보다 높은 보상 목표와 사용자가 선택한 배분·지원금 초안; 실제 지급 개시와 구분.
+- [Guest-first onboarding](guest-first-product-direction.md) — 먼저 캐릭터와 대화해 보고 나중에 가입·과금하며, 가입 후에도 같은 대화로 돌아오게 한다.
+- [Human connections](human-connections-direction.md) — 친구·연애 목적 선택, 13–17세는 친구만, 성인·미성년자 완전 분리와 대화 분석 동의.
+- [Prisma transaction locks](prisma-transaction-locks.md) — PostgreSQL advisory-lock 결과의 void 타입을 그대로 반환하면 Prisma 드라이버가 역직렬화하지 못한다.

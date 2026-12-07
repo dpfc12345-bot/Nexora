@@ -1,0 +1,47 @@
+modules = ["web", "nodejs-24", "python-base-3.13"]
+
+[nix]
+channel = "stable-25_05"
+
+[agent]
+expertMode = true
+
+[workflows]
+runButton = "Project"
+
+[[workflows.workflow]]
+name = "Project"
+mode = "parallel"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "NEXORA Preview"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "artifacts/nexora-web: web"
+
+[[workflows.workflow]]
+name = "NEXORA Preview"
+author = "agent"
+
+[workflows.workflow.metadata]
+outputType = "console"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "pnpm --filter @nexora/api dev:preview"
+
+[[ports]]
+localPort = 5000
+externalPort = 80
+
+[[ports]]
+localPort = 5173
+externalPort = 5173
+exposeLocalhost = true
+
+[[ports]]
+localPort = 21711
+externalPort = 3000

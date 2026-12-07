@@ -1,0 +1,44 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "H2o_8oAfXRgmyyEdvWTDN"
+uri = "file://generated-artifacts/nexora-mobile-review/discovery.png"
+type = "image"
+title = "바뀐 NEXORA 탐색 화면"
+description = "첨부 프로젝트를 참고해 다시 구성한 모바일 화면입니다. 테스트 계정으로 실행한 375px 화면 캡처입니다."
+logical_id = "4cea3569-89dc-4d22-bebf-69e5745d472a"
+content_hash = "sha256:6242d7a54b34a5d506602aad7804d8e9866fd9d5ed87d92c7bc239a0bb8451cd"
+size = 237805
+mtime_ms = 1796606168627
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:7afbca0a-dd2c-4139-a628-0f45f63b3c34/4cea3569-89dc-4d22-bebf-69e5745d472a/325d7e77-59b7-487b-918c-65756cf6f5ce"
+storage_version_token = "1796606193510310"
+content_type = "image/png"
+
+[[outputs]]
+id = "sdLOTPh5vYJpnBQy8G4d5"
+uri = "file://generated-artifacts/nexora-mobile-review/chat.png"
+type = "image"
+title = "바뀐 NEXORA 채팅 화면"
+description = "캐릭터 이미지와 대화 시작 제안, 입력창을 같은 시각적 기준으로 구성했습니다."
+logical_id = "f5daf87f-ec1d-4dd0-871a-7489ab88bdce"
+content_hash = "sha256:1cc469059836c4437d6af9596f8b8f6d60e96b18c929d76be3834cdc92690196"
+size = 148502
+mtime_ms = 1796606168642
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:7afbca0a-dd2c-4139-a628-0f45f63b3c34/f5daf87f-ec1d-4dd0-871a-7489ab88bdce/c8633da9-8836-4047-9a9c-009049999c5d"
+storage_version_token = "1796606194987681"
+content_type = "image/png"
+
+[[outputs]]
+id = "NlNvNINXR2k0F4htkgB34"
+uri = "file://artifacts/nexora-mobile/assets/images/justu-mark.png"
+type = "image"
+title = "JUSTU 심볼 로고"
+description = "알파벳 대신 두 가지 분홍색 꽃잎으로 구성한 심볼입니다. 앱과 웹에 같은 로고를 적용했습니다."
+logical_id = "436cffa9-abd2-45d3-9475-ab179449676b"
+content_hash = "sha256:7f46580bb774bb95ddffa09a17645b30a57b612084b94c2ee38ffec1fd068f15"
+size = 4617
+mtime_ms = 1796606479819
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:7afbca0a-dd2c-4139-a628-0f45f63b3c34/436cffa9-abd2-45d3-9475-ab179449676b/8e332c92-b985-4699-bda9-217e78e77cfd"
+storage_version_token = "1796606803326969"
+content_type = "image/png"
