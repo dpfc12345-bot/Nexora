@@ -1,17 +1,18 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
-import { GUEST_TRIAL_LIMIT, GUEST_TRIAL_TTL_MS, guestChatRequestSchema, type GuestTrial } from '@nexora/shared';
+import { CUSTOM_CHARACTER_PREFIX, GUEST_TRIAL_TTL_MS, chatMemoryRequestSchema, guestChatRequestSchema, publicCharacter, type GuestTrial } from '@nexora/shared';
 import { readCookie, sessionTokenHash } from '../../auth/session';
 import type { GuestDependencies } from '../../guest/dependencies';
 import type { TrialRecord } from '../../guest/store';
-import { characters, findCharacter } from '../../discovery/catalog';
+import { appSettings, findCharacter, publishedCharacters } from '../../content/state';
+import { characterPersona } from '../../conversation/persona/character';
 import { rateLimitPerMinute, sendError } from '../middleware';
 
 export const GUEST_COOKIE = 'justu_trial';
 const hashToken = (token: string, secret: string) => sessionTokenHash(`guest:${token}`, secret);
 const summary = (trial: TrialRecord): GuestTrial => ({
-  limit: GUEST_TRIAL_LIMIT, used: trial.used,
-  remaining: Math.max(0, GUEST_TRIAL_LIMIT - trial.used), expiresAt: trial.expiresAt.toISOString(),
+  limit: appSettings().operations.guestTrialLimit, used: trial.used,
+  remaining: Math.max(0, appSettings().operations.guestTrialLimit - trial.used), expiresAt: trial.expiresAt.toISOString(),
 });
 
 export function guestRouter({ store, session, chat }: GuestDependencies): Router {
@@ -23,10 +24,10 @@ export function guestRouter({ store, session, chat }: GuestDependencies): Router
     const trial = await store.find(hashToken(token, session.secret));
     return trial && trial.expiresAt.getTime() > Date.now() ? trial : null;
   };
-  router.get('/characters', (_req, res) => res.json({ characters }));
+  router.get('/characters', (_req, res) => res.json({ characters: publishedCharacters() }));
   router.get('/characters/:characterId', (req, res) => {
     const character = findCharacter(req.params.characterId);
-    return character ? res.json({ character }) : sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Character not found.');
+    return character ? res.json({ character: publicCharacter(character) }) : sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Character not found.');
   });
   router.get('/session', rateLimitPerMinute(120), async (req, res) => {
     let trial = await resolve(req);
@@ -41,6 +42,39 @@ export function guestRouter({ store, session, chat }: GuestDependencies): Router
     await store.recover(trial.id);
     const refreshed = await resolve(req);
     return res.json(summary(refreshed ?? trial));
+  });
+  /**
+   * 비회원 장기 기억 메모 갱신. 체험 세션이 있어야 하고, 체험 답장 횟수는 쓰지 않는다
+   * (분당 횟수 제한 + 앱은 대화가 길어질 때만 부른다).
+   */
+  router.post('/chat/memory', rateLimitPerMinute(10), async (req, res: Response) => {
+    if (!req.is('application/json')) return sendError(res, 415, 'JSON_REQUIRED', 'Send this request as JSON.');
+    if (['cross-site', 'same-site'].includes(req.get('sec-fetch-site') ?? '')) {
+      return sendError(res, 403, 'ORIGIN_REJECTED', 'Use the app’s same-origin API.');
+    }
+    const parsed = chatMemoryRequestSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_MEMORY_REQUEST', 'Send a valid character and messages.');
+    const trial = await resolve(req);
+    if (!trial) return sendError(res, 401, 'TRIAL_SESSION_REQUIRED', 'Start a guest preview session first.');
+    const body = parsed.data;
+    const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? body.customCharacter : undefined;
+    const persona = characterPersona(body.characterId, body.locale, custom);
+    const abort = new AbortController();
+    const timeout = setTimeout(() => abort.abort(), 30_000);
+    res.on('close', () => { if (!res.writableEnded) abort.abort(); });
+    try {
+      const memory = await chat.updateMemory({
+        ...(body.memory ? { previous: body.memory } : {}),
+        messages: body.messages,
+        characterName: persona?.name ?? 'the companion',
+        lang: body.locale ?? 'en',
+        ...(body.localTime ? { localTime: body.localTime } : {}),
+        signal: abort.signal,
+      });
+      return res.json({ memory: memory || body.memory || '' });
+    } catch {
+      if (!res.destroyed) return sendError(res, 502, 'MEMORY_UNAVAILABLE', 'Memory could not be updated right now.');
+    } finally { clearTimeout(timeout); }
   });
   router.post('/chat', rateLimitPerMinute(60), async (req, res: Response) => {
     if (!req.is('application/json')) return sendError(res, 415, 'JSON_REQUIRED', 'Send this request as JSON.');
@@ -58,14 +92,18 @@ export function guestRouter({ store, session, chat }: GuestDependencies): Router
     const parsed = guestChatRequestSchema.safeParse(req.body);
     if (!parsed.success) return sendError(res, 400, 'INVALID_TRIAL_MESSAGE', 'Send a valid character, request ID and conversation.');
     const body = parsed.data;
-    if (!findCharacter(body.characterId)) return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Character not found.');
+    // 카탈로그 캐릭터 또는 스튜디오에서 직접 만든 캐릭터('my-' + customCharacter)
+    const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? body.customCharacter : undefined;
+    const character = custom ? { id: body.characterId, gender: custom.gender } : findCharacter(body.characterId);
+    if (!character) return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Character not found.');
+    const persona = characterPersona(character.id, body.locale, custom);
     if (body.messages.at(-1)?.role !== 'user') {
       return sendError(res, 400, 'INVALID_TRIAL_MESSAGE', 'The last message must be yours. System messages are not accepted.');
     }
     let trial = await resolve(req);
     if (!trial) return sendError(res, 401, 'TRIAL_SESSION_REQUIRED', 'Start a guest preview session first.');
     await store.recover(trial.id);
-    const requestHash = createHash('sha256').update(JSON.stringify({ characterId: body.characterId, messages: body.messages, locale: body.locale })).digest('hex');
+    const requestHash = createHash('sha256').update(JSON.stringify({ characterId: body.characterId, messages: body.messages, locale: body.locale, customCharacter: body.customCharacter })).digest('hex');
     const reservation = await store.reserve(trial.id, body.requestId, requestHash);
     if (reservation.kind === 'exhausted') return sendError(res, 403, 'TRIAL_LIMIT_REACHED', 'Your free preview is complete. Create an account to continue.');
     if (reservation.kind === 'existing') {
@@ -80,6 +118,12 @@ export function guestRouter({ store, session, chat }: GuestDependencies): Router
     try {
       const result = await chat.chat(body.messages, {
         mode: 'caring', appLocale: body.locale, arabicDialect: 'white', signal: abort.signal,
+        companionGender: character.gender === 'MALE' ? 'male' : 'female',
+        // 캐릭터 카탈로그의 성격·세계관으로 대화한다.
+        ...(persona ? { character: persona } : {}),
+        // 장기 기억 메모와 시간 감각 (체험 요청 중복 확인 해시에는 넣지 않는다)
+        ...(body.memory ? { memory: body.memory } : {}),
+        ...(body.timing ? { timing: body.timing } : {}),
       });
       if (abort.signal.aborted || !result.content.trim()) throw new Error('No completed reply');
       await store.complete(reservation.request.id, result.content);

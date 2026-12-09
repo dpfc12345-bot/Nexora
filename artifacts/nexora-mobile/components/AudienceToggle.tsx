@@ -3,31 +3,44 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from '
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import type { AudienceMode } from '@nexora/shared';
 import { useAudience } from '@/contexts/AudienceContext';
-import { useLocale } from '@/contexts/LocaleContext';
+import { pick, useLocale } from '@/contexts/LocaleContext';
 import { useColors } from '@/hooks/useColors';
 import { W } from '@/components/NexoraUI';
 
-/** Content orientation preference. Not the viewer's identity; never hides characters. */
+/** Him / Her: 보고 싶은 캐릭터 성별 선택 (보는 사람의 정체성과 무관). 선택 시 그 성별만 보인다. */
 export function AudienceToggle({ compact = false }: { compact?: boolean }) {
   const { mode, loading, saving, setMode } = useAudience();
   const { locale, isRTL } = useLocale();
   const colors = useColors();
   const [pendingMode, setPendingMode] = useState<AudienceMode | null>(null);
-  const ar = locale === 'ar';
   const busy = loading || saving;
+  // Him / Her 순서. Him = 남자 캐릭터만(FOR_HER), Her = 여자 캐릭터만(FOR_HIM). 다시 누르면 전체 보기.
   const opts: { id: AudienceMode; key: string; label: string; a11y: string }[] = [
-    { id: 'FOR_HIM', key: 'audience-for-him', label: ar ? 'له' : 'For Him', a11y: ar ? 'وضع المحتوى: له، يعرض الشخصيات النسائية أولًا' : 'Content mode: For Him, shows women characters first' },
-    { id: 'FOR_HER', key: 'audience-for-her', label: ar ? 'لها' : 'For Her', a11y: ar ? 'وضع المحتوى: لها، يعرض الشخصيات الرجالية أولًا' : 'Content mode: For Her, shows men characters first' },
+    { id: 'FOR_HER', key: 'audience-for-her', ...pick(locale, {
+      ar: { label: 'هو', a11y: 'الشخصيات الرجالية فقط' },
+      ko: { label: 'Him', a11y: '남자 캐릭터만 보기' },
+      ja: { label: 'Him', a11y: '男性キャラだけ表示' },
+      zh: { label: 'Him', a11y: '只看男性角色' },
+      en: { label: 'Him', a11y: 'Show male characters only' },
+    }) },
+    { id: 'FOR_HIM', key: 'audience-for-him', ...pick(locale, {
+      ar: { label: 'هي', a11y: 'الشخصيات النسائية فقط' },
+      ko: { label: 'Her', a11y: '여자 캐릭터만 보기' },
+      ja: { label: 'Her', a11y: '女性キャラだけ表示' },
+      zh: { label: 'Her', a11y: '只看女性角色' },
+      en: { label: 'Her', a11y: 'Show female characters only' },
+    }) },
   ];
-  const pick = (id: AudienceMode) => {
-    if (busy || id === mode) return;
+  const choose = (id: AudienceMode) => {
+    if (busy) return;
+    const next = id === mode ? null : id;
     setPendingMode(id);
-    setMode(id).catch(() => undefined).finally(() => setPendingMode(null));
+    setMode(next).catch(() => undefined).finally(() => setPendingMode(null));
   };
   return (
     <View
       accessibilityRole="radiogroup"
-      accessibilityLabel={ar ? 'تفضيل المحتوى، ليس هويتك' : 'Content preference, not your identity'}
+      accessibilityLabel={pick(locale, { ar: 'تفضيل المحتوى، ليس هويتك', ko: '보고 싶은 콘텐츠 설정 (내 정체성과 무관해요)', ja: '見たいコンテンツの設定（あなた自身の属性とは無関係です）', zh: '想看的内容偏好（与你本人的身份无关）', en: 'Content preference, not your identity' })}
       style={[styles.wrap, { borderColor: colors.glassLine, backgroundColor: colors.glass, opacity: loading ? 0.55 : 1, flexDirection: isRTL ? 'row-reverse' : 'row' }]}
     >
       {opts.map((o) => {
@@ -42,7 +55,7 @@ export function AudienceToggle({ compact = false }: { compact?: boolean }) {
             accessibilityState={{ selected: sel, disabled: busy, busy: spinning }}
             {...(Platform.OS === 'web' ? { 'aria-pressed': sel } : {})}
             disabled={busy}
-            onPress={() => pick(o.id)}
+            onPress={() => choose(o.id)}
             hitSlop={4}
             style={({ pressed }) => [styles.item, compact && styles.itemCompact, {
               backgroundColor: sel ? colors.primarySoft : 'transparent',

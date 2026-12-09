@@ -5,64 +5,116 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Ionicons } from '@expo/vector-icons';
-import { QA_CHAT_LIMITS, GUEST_TRIAL_LIMIT } from '@nexora/shared';
+import { QA_CHAT_LIMITS, localizeCharacter } from '@nexora/shared';
 import { useCharacterQuery } from '@/lib/api-hooks';
 import { useChat } from '@/contexts/ChatContext';
-import { useLocale } from '@/contexts/LocaleContext';
+import { isMyCharacterId, mySnapshot, useMyCharacters } from '@/contexts/MyCharactersContext';
+import { pick, useLocale } from '@/contexts/LocaleContext';
 import { useColors } from '@/hooks/useColors';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Avatar, Chip, Portrait, StatePanel, W } from '@/components/NexoraUI';
+import { mediaUri } from '@/lib/media';
+import { useContent } from '@/contexts/ContentContext';
+import { langProps } from '@/lib/text-lang';
 
 export default function ChatScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const id = typeof params.id === 'string' ? params.id : undefined;
   const chat = useChat();
   const thread = id ? chat.getThread(id) : undefined;
-  const profile = useCharacterQuery(id);
+  // 스튜디오에서 직접 만든 캐릭터('my-…')는 서버 카탈로그가 아니라 이 기기에서 찾는다.
+  const mine = useMyCharacters();
+  const myChar = isMyCharacterId(id) ? mine.get(id) : undefined;
+  const profile = useCharacterQuery(isMyCharacterId(id) ? undefined : id);
   const router = useRouter();
+  const { features, guestTrialLimit } = useContent();
   const colors = useColors();
   const { locale, isRTL } = useLocale();
   const insets = useSafeAreaInsets();
-  const topInset = Platform.OS === 'web' ? Math.max(insets.top, 67) : insets.top;
-  const bottomInset = Platform.OS === 'web' ? Math.max(insets.bottom, 34) : insets.bottom;
+  const topInset = Platform.OS === 'web' ? Math.max(insets.top, 8) : insets.top;
+  const bottomInset = Platform.OS === 'web' ? Math.max(insets.bottom, 8) : insets.bottom;
   const [draft, setDraft] = useState('');
   const [infoOpen, setInfoOpen] = useState(false);
-  const ar = locale === 'ar';
+  const ko = locale === 'ko';
   const ta = isRTL ? 'right' as const : 'left' as const;
   const row = isRTL ? styles.rowRTL : styles.row;
-  const copy = ar ? {
+  const copy = pick(locale, { ar: {
     back: 'رجوع', profile: 'الملف الشخصي', placeholder: 'اكتب رسالة…', send: 'إرسال', stop: 'إيقاف الرد', retry: 'إعادة الإرسال',
     thinking: 'يكتب الرد…', cancelled: 'أوقفت هذا الرد. أعد الإرسال أو اكتب رسالة جديدة.',
-    status: 'ذكاء اصطناعي · معاينة تجريبية · للجلسة فقط', info: 'حدود المعاينة',
-    limits: ['محادثة معاينة: الردود عامة من خدمة تجريبية وليست مبنية على هذه الشخصية.', 'تُرسل الرسائل الأخيرة فقط كسياق للرد.', 'لا ذاكرة طويلة المدى ولا سجل محفوظ على الخادم.', 'تُمسح المحادثة عند إعادة تشغيل التطبيق أو تسجيل الخروج.'],
+    status: 'ذكاء اصطناعي · شخصية خيالية', info: 'ملاحظات المحادثة',
+    limits: ['الردود يكتبها الذكاء الاصطناعي. شخصيات كل شخصية ما زالت قيد الإعداد.', 'تُرسل الرسائل الأخيرة فقط كسياق للرد.', 'لا ذاكرة طويلة المدى ولا سجل محفوظ على الخادم.', 'تُمسح المحادثة عند إعادة تشغيل التطبيق أو تسجيل الخروج.'],
     error: 'تعذّر فتح المحادثة', unavailable: 'هذه الشخصية غير متاحة الآن.', signin: 'سجّل الدخول لبدء محادثة.', tryAgain: 'إعادة المحاولة', home: 'العودة للاكتشاف',
     ask: 'اقتراحات للبدء', about: (i: string) => `ما الذي يجذبك إلى ${i}؟`, tell: 'عرّفني بنفسك أكثر',
     trial: (r: number, l: number) => `معاينة مجانية بدون حساب · ${r} من ${l} ردود متبقية لكل الشخصيات`,
     trialLoading: 'جارٍ التحقق من رصيد المعاينة…', trialError: 'تعذّر التحقق من رصيد المعاينة.', trialRetry: 'إعادة التحقق',
     capTitle: 'انتهت ردود المعاينة المجانية', capBody: 'أنشئ حسابًا لمتابعة هذه المحادثة. تبقى رسائلك الحالية مفتوحة في هذه الجلسة من التطبيق، لكنها لا تُحفظ في حسابك.',
     register: 'إنشاء حساب للمتابعة', login: 'لدي حساب بالفعل',
-    guestLimits: [`معاينة الضيف: حتى ${chat.guestTrial?.limit ?? GUEST_TRIAL_LIMIT} ردود إجمالًا عبر كل الشخصيات خلال 24 ساعة.`, 'سجل محادثة الضيف في الذاكرة فقط وقد يُمسح عند إعادة التحميل. يحتفظ الخادم مؤقتًا بنص الرد فقط لإعادة المحاولة بأمان، ولا يحفظ رسائلك.', 'إنشاء حساب يُبقي هذه المحادثة مفتوحة في هذه الجلسة؛ ليست ذاكرة محفوظة في الحساب.'],
+    guestLimits: [`معاينة الضيف: حتى ${chat.guestTrial?.limit ?? guestTrialLimit} ردود إجمالًا عبر كل الشخصيات خلال 24 ساعة.`, 'سجل محادثة الضيف في الذاكرة فقط وقد يُمسح عند إعادة التحميل. يحتفظ الخادم مؤقتًا بنص الرد فقط لإعادة المحاولة بأمان، ولا يحفظ رسائلك.', 'إنشاء حساب يُبقي هذه المحادثة مفتوحة في هذه الجلسة؛ ليست ذاكرة محفوظة في الحساب.'],
     people: 'هذه شخصية خيالية. تعرّف على أشخاص حقيقيين باهتمامات مشتركة (اختياري)',
     limit: `حتى ${QA_CHAT_LIMITS.maxContentLength} حرف`,
-  } : {
+  }, ko: {
+    back: '뒤로', profile: '프로필', placeholder: '메시지 입력…', send: '메시지 보내기', stop: '답장 중지', retry: '다시 보내기',
+    thinking: '답장을 쓰는 중…', cancelled: '이 답장을 중지했어요. 다시 보내거나 새 메시지를 써 보세요.',
+    status: 'AI · 가상 캐릭터', info: '채팅 안내',
+    limits: ['답장은 AI가 작성해요. 캐릭터별 성격은 아직 준비 중이에요.', '최근 메시지만 대화 맥락으로 보내요.', '장기 기억이 없고, 대화 기록을 서버에 저장하지 않아요.', '앱을 다시 시작하거나 로그아웃하면 이 채팅은 초기화돼요.'],
+    error: '채팅을 열 수 없어요', unavailable: '지금은 이 캐릭터와 대화할 수 없어요.', signin: '대화를 시작하려면 로그인하세요.', tryAgain: '다시 시도', home: '발견으로 돌아가기',
+    ask: '이렇게 시작해 보세요', about: (i: string) => `${i}의 어떤 점이 좋아요?`, tell: '자기소개 좀 더 해 줄래요?',
+    trial: (r: number, l: number) => `계정 없이 무료 체험 중 · 전체 캐릭터 합산 ${l}개 중 ${r}개 답장 남음`,
+    trialLoading: '남은 체험 횟수를 확인하는 중…', trialError: '남은 체험 횟수를 확인하지 못했어요.', trialRetry: '다시 확인',
+    capTitle: '무료 체험 답장을 모두 사용했어요', capBody: '계정을 만들면 이 대화를 계속할 수 있어요. 지금까지의 메시지는 이번 앱 세션 동안 그대로 보이지만, 계정에 저장되지는 않아요.',
+    register: '계정 만들고 계속하기', login: '이미 계정이 있어요',
+    guestLimits: [`게스트 체험: 24시간 동안 전체 캐릭터 합산 최대 ${chat.guestTrial?.limit ?? guestTrialLimit}개 답장까지 받을 수 있어요.`, '채팅 기록은 이 기기(브라우저)에 저장돼요. 다른 기기나 브라우저에서는 보이지 않아요. 서버는 안전한 재시도를 위해 답장 내용만 잠시 보관해요.', '계정을 만들면 이번 세션 동안 이 채팅이 그대로 열려 있어요. 계정에 저장되는 기억은 아니에요.'],
+    people: '가상 캐릭터예요. 관심사가 같은 실제 사람도 만나 보세요 (선택)',
+    limit: `최대 ${QA_CHAT_LIMITS.maxContentLength}자`,
+  }, ja: {
+    back: '戻る', profile: 'プロフィール', placeholder: 'メッセージを入力…', send: 'メッセージを送信', stop: '返信を停止', retry: '再送信',
+    thinking: '返信を書いています…', cancelled: 'この返信を停止しました。再送信するか、新しいメッセージを送ってください。',
+    status: 'AI · 架空のキャラクター', info: 'チャットについて',
+    limits: ['返信はAIが書いています。キャラクターごとの性格はまだ準備中です。', '直近のメッセージだけを会話の文脈として送信します。', '長期的な記憶はなく、会話履歴はサーバーに保存されません。', 'アプリを再起動するかログアウトすると、このチャットはリセットされます。'],
+    error: 'チャットを開けませんでした', unavailable: '今はこのキャラクターと話せません。', signin: '会話を始めるにはログインしてください。', tryAgain: '再試行', home: '「見つける」に戻る',
+    ask: 'こんなふうに始めてみよう', about: (i: string) => `${i}のどんなところが好き？`, tell: 'もう少し自己紹介してくれる？',
+    trial: (r: number, l: number) => `アカウントなしで無料体験中 · 全キャラクター合計で返信残り ${l}回中${r}回`,
+    trialLoading: '体験の残り回数を確認中…', trialError: '体験の残り回数を確認できませんでした。', trialRetry: 'もう一度確認',
+    capTitle: '無料体験の返信を使い切りました', capBody: 'アカウントを作成すると、この会話を続けられます。これまでのメッセージはこのアプリのセッション中は表示されますが、アカウントには保存されません。',
+    register: 'アカウントを作成して続ける', login: 'アカウントをお持ちの方',
+    guestLimits: [`ゲスト体験: 24時間以内に全キャラクター合計で最大${chat.guestTrial?.limit ?? guestTrialLimit}回まで返信を受け取れます。`, 'チャット履歴はこの端末（ブラウザ）に保存されます。他の端末やブラウザでは表示されません。サーバーは安全に再試行できるよう、返信の内容だけを一時的に保管します。', 'アカウントを作成すると、このセッション中はこのチャットがそのまま開いたままになります。アカウントに保存される記憶ではありません。'],
+    people: 'これは架空のキャラクターです。趣味が合うリアルな人とも出会ってみよう（任意）',
+    limit: `最大${QA_CHAT_LIMITS.maxContentLength}文字`,
+  }, zh: {
+    back: '返回', profile: '资料', placeholder: '输入消息…', send: '发送消息', stop: '停止回复', retry: '重新发送',
+    thinking: '正在回复…', cancelled: '你已停止这条回复。可以重新发送，或者发一条新消息。',
+    status: 'AI · 虚构角色', info: '聊天说明',
+    limits: ['回复由 AI 生成。各角色的专属性格还在准备中。', '只会发送最近的消息作为对话上下文。', '没有长期记忆，聊天记录也不会保存到服务器。', '重启应用或退出登录后，此聊天会被重置。'],
+    error: '无法打开聊天', unavailable: '暂时无法与这个角色聊天。', signin: '登录后即可开始聊天。', tryAgain: '重试', home: '返回发现',
+    ask: '试试这样开场', about: (i: string) => `你喜欢${i}的哪一点？`, tell: '能再多介绍一下你自己吗？',
+    trial: (r: number, l: number) => `免账号免费体验中 · 所有角色合计剩余 ${r}/${l} 条回复`,
+    trialLoading: '正在查询剩余体验次数…', trialError: '无法查询剩余体验次数。', trialRetry: '重新查询',
+    capTitle: '免费体验回复已用完', capBody: '创建账号即可继续这段对话。目前的消息在本次应用会话中仍会显示，但不会保存到账号。',
+    register: '创建账号并继续', login: '我已有账号',
+    guestLimits: [`游客体验：24 小时内所有角色合计最多可收到 ${chat.guestTrial?.limit ?? guestTrialLimit} 条回复。`, '聊天记录保存在此设备（浏览器）上，其他设备或浏览器无法查看。为了安全重试，服务器只会临时保留回复内容。', '创建账号后，本次会话中此聊天会继续保持打开。这不是保存在账号中的记忆。'],
+    people: '这是虚构角色。也可以认识兴趣相投的真人（可选）',
+    limit: `最多 ${QA_CHAT_LIMITS.maxContentLength} 字`,
+  }, en: {
     back: 'Back', profile: 'Profile', placeholder: 'Message…', send: 'Send message', stop: 'Stop reply', retry: 'Resend',
     thinking: 'Writing a reply…', cancelled: 'You stopped this reply. Resend it or write something new.',
-    status: 'AI · Mock preview · Session only', info: 'Preview limits',
-    limits: ['Preview chat: replies are generic mock responses, not based on this character.', 'Only your recent messages are sent as context.', 'No long-term memory and no server-saved history.', 'This chat resets when the app restarts or you sign out.'],
+    status: 'AI · Fictional character', info: 'Chat notes',
+    limits: ['Replies are written by AI. Character-specific personalities are still being set up.', 'Only your recent messages are sent as context.', 'No long-term memory and no server-saved history.', 'This chat resets when the app restarts or you sign out.'],
     error: 'Chat could not open', unavailable: 'This character is not available right now.', signin: 'Sign in to start a conversation.', tryAgain: 'Try again', home: 'Back to Discover',
     ask: 'Ways to start', about: (i: string) => `What draws you to ${i.toLocaleLowerCase()}?`, tell: 'Tell me a bit more about yourself',
     trial: (r: number, l: number) => `Free preview, no account · ${r} of ${l} replies left across all characters`,
     trialLoading: 'Checking your preview allowance…', trialError: 'Couldn’t check your preview allowance.', trialRetry: 'Check again',
     capTitle: 'Your free preview replies are used up', capBody: 'Create an account to keep this conversation going. Your current messages stay open in this app session, but they are not saved to your account.',
     register: 'Create account to continue', login: 'I already have an account',
-    guestLimits: [`Guest preview: up to ${chat.guestTrial?.limit ?? GUEST_TRIAL_LIMIT} replies in total across all characters within 24 hours.`, 'Guest chat history lives in memory only and may reset on reload. The server briefly keeps reply text so a retry is safe; it does not store your messages.', 'Creating an account keeps this chat open in this session; it is not account-saved memory.'],
+    guestLimits: [`Guest preview: up to ${chat.guestTrial?.limit ?? guestTrialLimit} replies in total across all characters within 24 hours.`, 'Guest chat history lives in memory only and may reset on reload. The server briefly keeps reply text so a retry is safe; it does not store your messages.', 'Creating an account keeps this chat open in this session; it is not account-saved memory.'],
     people: 'This is a fictional character. Meet real people with shared interests (optional)',
     limit: `Up to ${QA_CHAT_LIMITS.maxContentLength} characters`,
-  };
+  } });
 
   const character = profile.data;
   const { ensureThread } = chat;
-  useEffect(() => { if (character && !thread) ensureThread(character); }, [character, thread, ensureThread]);
+  useEffect(() => { if (character) ensureThread(character); }, [character, ensureThread]);
+  // 내가 만든 캐릭터: 수정하면 스레드의 설정도 최신으로 맞춘다.
+  useEffect(() => { if (myChar) ensureThread(mySnapshot(myChar)); }, [myChar, ensureThread]);
   const pending = thread?.status === 'pending';
   const reversed = useMemo(() => (thread ? [...thread.turns].reverse() : []), [thread]);
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -80,12 +132,16 @@ export default function ChatScreen() {
   );
   if (!id) return shell(<StatePanel title={copy.error} body={copy.unavailable} action={copy.home} onAction={() => router.replace('/')} />);
 
-  const snapshot = character ?? thread?.character;
+  const snapshot = character ?? thread?.character ?? (myChar ? mySnapshot(myChar) : undefined);
   if (!snapshot) {
-    if (profile.isPending) return shell(<ActivityIndicator color={colors.primary} />);
+    if (isMyCharacterId(id) ? !mine.ready : profile.isPending) return shell(<ActivityIndicator color={colors.primary} />);
     return shell(<StatePanel title={copy.error} body={(profile.error as Error)?.message || copy.unavailable} action={copy.tryAgain} onAction={() => void profile.refetch()} testID="chat-retry-load" />);
   }
 
+  // Display copy only; `snapshot`/`character` stay raw for IDs and the chat thread.
+  const shown = character ? localizeCharacter(character, locale) : null;
+  const name = ko ? (snapshot.ko?.name ?? snapshot.name) : locale === 'ja' ? (snapshot.ja?.name ?? snapshot.name) : locale === 'zh' ? (snapshot.zh?.name ?? snapshot.name) : snapshot.name;
+  const occupation = ko ? (snapshot.ko?.occupation ?? snapshot.occupation) : locale === 'ja' ? (snapshot.ja?.occupation ?? snapshot.occupation) : locale === 'zh' ? (snapshot.zh?.occupation ?? snapshot.occupation) : snapshot.occupation;
   const turns = thread?.turns ?? [];
   const guest = chat.isGuest;
   const trial = chat.guestTrial;
@@ -94,7 +150,7 @@ export default function ChatScreen() {
   const canSend = !!thread && !pending && trialReady && draft.trim().length > 0;
   const authHref = (mode: 'register' | 'login') => `/auth?mode=${mode}&next=chat&characterId=${encodeURIComponent(snapshot!.id)}` as const;
   const lastIsUser = turns[turns.length - 1]?.role === 'user';
-  const prompts = character ? [...character.interests.slice(0, 2).map(copy.about), copy.tell] : [copy.tell];
+  const prompts = shown ? [...shown.interests.slice(0, 2).map(copy.about), copy.tell] : [copy.tell];
   function submit(text = draft) {
     if (!id || !thread || pending || !trialReady || !text.trim()) return;
     chat.send(id, text);
@@ -106,17 +162,17 @@ export default function ChatScreen() {
     <View style={styles.intro}>
       <View style={[styles.introCard, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
         <View style={styles.introArt}>
-          <Portrait portrait={snapshot.portrait} name={snapshot.name} />
+          <Portrait portrait={snapshot.portrait} name={name} uri={mediaUri(myChar?.imageUrl ?? snapshot.imageUrl)} />
           <LinearGradient pointerEvents="none" colors={[colors.scrimClear, colors.card]} locations={[0.35, 1]} style={StyleSheet.absoluteFill} />
           <View style={styles.introName}>
-            <Text style={{ color: colors.onImage, fontWeight: W.bold, fontSize: 22, letterSpacing: -0.4, textAlign: ta }}>{snapshot.name} <Text style={{ color: colors.onImageMuted, fontWeight: W.regular, fontSize: 17 }}>{snapshot.age}</Text></Text>
-            <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 13, fontWeight: W.medium, textAlign: ta }}>{snapshot.occupation}</Text>
+            <Text style={{ color: colors.onImage, fontWeight: W.bold, fontSize: 22, letterSpacing: -0.4, textAlign: ta }}>{name} <Text style={{ color: colors.onImageMuted, fontWeight: W.regular, fontSize: 17 }}>{snapshot.age}</Text></Text>
+            <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 13, fontWeight: W.medium, textAlign: ta }}>{occupation}</Text>
           </View>
         </View>
         <View style={{ paddingHorizontal: 14, paddingBottom: 14 }}>
-      {character ? <>
-        <Text numberOfLines={3} style={{ color: colors.secondaryForeground, fontSize: 14, lineHeight: 20, marginTop: 4, textAlign: ta }}>{character.bio}</Text>
-        <View style={[row, styles.tags]}>{character.interests.slice(0, 4).map((i) => <Chip key={i} label={i} />)}</View>
+      {shown ? <>
+        <Text numberOfLines={3} style={{ color: colors.secondaryForeground, fontSize: 14, lineHeight: 20, marginTop: 4, textAlign: ta }}>{shown.bio}</Text>
+        <View style={[row, styles.tags]}>{shown.interests.slice(0, 4).map((i) => <Chip key={i} label={i} />)}</View>
       </> : null}
         </View>
       </View>
@@ -142,16 +198,18 @@ export default function ChatScreen() {
           <Pressable testID="chat-back" accessibilityRole="button" accessibilityLabel={copy.back} onPress={goBack} style={styles.iconBtn}>
             <Ionicons name={isRTL ? 'chevron-forward' : 'chevron-back'} size={24} color={colors.foreground} />
           </Pressable>
-          <Pressable testID="chat-open-profile" accessibilityRole="button" accessibilityLabel={`${copy.profile}, ${snapshot.name}`} onPress={() => router.push(`/profile/${snapshot.id}`)} style={[styles.headerId, row]}>
-            <Avatar portrait={snapshot.portrait} name={snapshot.name} size={36} ring={pending} />
+          <Pressable testID="chat-open-profile" accessibilityRole="button" accessibilityLabel={`${copy.profile}, ${name}`} onPress={() => router.push(isMyCharacterId(snapshot.id) ? `/studio-create?id=${encodeURIComponent(snapshot.id)}` : `/profile/${snapshot.id}`)} style={[styles.headerId, row]}>
+            <Avatar portrait={snapshot.portrait} name={name} size={36} ring={pending} uri={mediaUri(myChar?.imageUrl ?? snapshot.imageUrl)} />
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text numberOfLines={1} style={{ color: colors.foreground, fontWeight: W.semibold, fontSize: 16, textAlign: ta }}>{snapshot.name}</Text>
+              <Text numberOfLines={1} style={{ color: colors.foreground, fontWeight: W.semibold, fontSize: 16, textAlign: ta }}>{name}</Text>
               <Text testID="chat-status-line" numberOfLines={1} style={{ color: colors.mutedForeground, fontSize: 11, textAlign: ta }}>{copy.status}</Text>
             </View>
           </Pressable>
-          <Pressable testID="chat-open-real-people" accessibilityRole="button" accessibilityLabel={copy.people} onPress={() => router.push(`/people?characterId=${encodeURIComponent(snapshot.id)}`)} style={styles.iconBtn}>
-            <Ionicons name="people-outline" size={22} color={colors.accent} />
-          </Pressable>
+          {features.people ? (
+            <Pressable testID="chat-open-real-people" accessibilityRole="button" accessibilityLabel={copy.people} onPress={() => router.push(`/people?characterId=${encodeURIComponent(snapshot.id)}`)} style={styles.iconBtn}>
+              <Ionicons name="people-outline" size={22} color={colors.accent} />
+            </Pressable>
+          ) : null}
           <Pressable testID="chat-info" accessibilityRole="button" accessibilityLabel={copy.info} accessibilityState={{ expanded: infoOpen }} onPress={() => setInfoOpen((v) => !v)} style={styles.iconBtn}>
             <Ionicons name={infoOpen ? 'information-circle' : 'information-circle-outline'} size={23} color={colors.primary} />
           </Pressable>
@@ -164,11 +222,11 @@ export default function ChatScreen() {
                 <Text style={{ flex: 1, color: colors.secondaryForeground, fontSize: 13, lineHeight: 19, textAlign: ta }}>{l}</Text>
               </View>
             ))}
-            <Pressable testID="chat-real-people" accessibilityRole="link" accessibilityLabel={copy.people} onPress={() => router.push(`/people?characterId=${encodeURIComponent(snapshot.id)}`)} style={[row, { gap: 8, alignItems: 'center', marginTop: 4, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border }]}>
+            {features.people ? <Pressable testID="chat-real-people" accessibilityRole="link" accessibilityLabel={copy.people} onPress={() => router.push(`/people?characterId=${encodeURIComponent(snapshot.id)}`)} style={[row, { gap: 8, alignItems: 'center', marginTop: 4, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border }]}>
               <Ionicons name="people-outline" size={15} color={colors.accent} />
               <Text style={{ flex: 1, color: colors.accent, fontSize: 13, fontWeight: W.medium, textAlign: ta }}>{copy.people}</Text>
               <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={15} color={colors.mutedForeground} />
-            </Pressable>
+            </Pressable> : null}
           </View>
         )}
         {guest && (
@@ -220,7 +278,7 @@ export default function ChatScreen() {
             return (
               <View testID={`chat-turn-${turn.id}`} style={[styles.bubbleRow, { justifyContent: alignEnd ? 'flex-end' : 'flex-start' }]}>
                 <View style={[styles.bubble, mine ? { backgroundColor: colors.primary } : { backgroundColor: colors.secondary }, alignEnd ? styles.tailEnd : styles.tailStart]}>
-                  <Text selectable style={[styles.bubbleText, { color: mine ? colors.primaryForeground : colors.foreground, writingDirection: 'auto' }]}>{turn.content}</Text>
+                  <Text selectable style={[styles.bubbleText, { color: mine ? colors.primaryForeground : colors.foreground, writingDirection: 'auto' }]} {...langProps(turn.content)}>{turn.content}</Text>
                 </View>
               </View>
             );
@@ -244,6 +302,16 @@ export default function ChatScreen() {
             testID="chat-input" accessibilityLabel={copy.placeholder} accessibilityHint={copy.limit}
             value={draft} onChangeText={setDraft} placeholder={copy.placeholder} placeholderTextColor={colors.mutedForeground}
             multiline maxLength={QA_CHAT_LIMITS.maxContentLength} editable={!!thread && !exhausted}
+            // 엔터 = 보내기. 휴대폰 키보드는 엔터 키가 '보내기'가 되고, 웹은 Shift+엔터로 줄바꿈.
+            returnKeyType="send" submitBehavior="submit" onSubmitEditing={() => submit()}
+            onKeyPress={(e) => {
+              if (Platform.OS !== 'web') return;
+              const ev = e.nativeEvent as unknown as { key: string; shiftKey?: boolean; isComposing?: boolean; keyCode?: number };
+              // 한글 등 IME 조합 중의 엔터는 글자 확정용이므로 무시한다.
+              if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing || ev.keyCode === 229) return;
+              (e as unknown as { preventDefault?: () => void }).preventDefault?.();
+              submit();
+            }}
             style={[styles.input, { backgroundColor: colors.glass, borderColor: colors.glassLine, color: colors.foreground, textAlign: ta }]} selectionColor={colors.primary}
           />
           {pending ? (

@@ -1,0 +1,235 @@
+import React, { useMemo } from 'react';
+import { FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import { localizeCharacter, charactersForAudience, worldCopy, type AiCharacter } from '@nexora/shared';
+import { useAudience } from '@/contexts/AudienceContext';
+import { useMyCharacters } from '@/contexts/MyCharactersContext';
+import { pick, useLocale } from '@/contexts/LocaleContext';
+import { useColors } from '@/hooks/useColors';
+import { useDiscoveryQuery } from '@/lib/api-hooks';
+import { WorldCover } from '@/components/WorldCover';
+import { useContent } from '@/contexts/ContentContext';
+import { FeatureOffScreen } from '@/components/FeatureOff';
+import { characterImageUri } from '@/lib/media';
+import { Avatar, Portrait, Shade, Skeleton, StatePanel, W, brandIcon, brandIconBlue } from '@/components/NexoraUI';
+import { mediaUri } from '@/components/AiLookMaker';
+
+/**
+ * 스튜디오: 운영자(JUSTU 스튜디오)가 직접 만든 오리지널 세계관과 캐릭터를 진열한다.
+ * 캐릭터·세계관은 카탈로그(discovery/catalog, shared/worlds)에 추가하면 여기에도 자동으로 나온다.
+ */
+const PAD = 16;
+const GAP = 12;
+const MAX = 640;
+const HANDLE = '@justu.studio';
+
+export default function StudioScreen() {
+  const { features } = useContent();
+  if (!features.studio) return <FeatureOffScreen testID="studio-off" />;
+  return <StudioInner />;
+}
+
+function StudioInner() {
+  const discovery = useDiscoveryQuery(true);
+  const audience = useAudience();
+  const mine = useMyCharacters();
+  const { worlds } = useContent();
+  const router = useRouter();
+  const colors = useColors();
+  const { locale, isRTL } = useLocale();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const topInset = Platform.OS === 'web' ? Math.max(insets.top, 8) : insets.top;
+  const ta = isRTL ? 'right' as const : 'left' as const;
+  const row = isRTL ? styles.rowRTL : styles.row;
+  const innerW = Math.min(width, MAX) - PAD * 2;
+  const cardW = (innerW - GAP) / 2;
+  const blue = audience.mode === 'FOR_HIM';
+
+  const copy = pick(locale, {
+    ko: { mine: '내가 만든 캐릭터', mineSub: '나만 볼 수 있어요', create: '새로 만들기', edit: '수정', private: '비공개', title: '스튜디오', studio: 'JUSTU 스튜디오', bio: 'JUSTU가 직접 만든 오리지널 세계관과 캐릭터예요.', works: '작품', chars: '캐릭터', worlds: '오리지널 세계관', worldsSub: '이야기 속으로 들어가 보세요', ranking: '스튜디오 캐릭터', rankingSub: '내 취향 순', error: '스튜디오를 불러오지 못했어요', retry: '다시 시도', open: '세계관 열기', profile: '프로필' },
+    ja: { mine: 'マイキャラクター', mineSub: '自分だけに表示されます', create: '新規作成', edit: '編集', private: '非公開', title: 'スタジオ', studio: 'JUSTU スタジオ', bio: 'JUSTUが手がけたオリジナルの世界観とキャラクター。', works: '作品', chars: 'キャラクター', worlds: 'オリジナル世界観', worldsSub: '物語の中へ飛び込もう', ranking: 'スタジオのキャラクター', rankingSub: 'あなた好み順', error: 'スタジオを読み込めませんでした', retry: '再試行', open: '世界観を開く', profile: 'プロフィール' },
+    zh: { mine: '我创建的角色', mineSub: '仅自己可见', create: '新建', edit: '编辑', private: '私密', title: '工作室', studio: 'JUSTU 工作室', bio: '由 JUSTU 亲自打造的原创世界观和角色。', works: '作品', chars: '角色', worlds: '原创世界观', worldsSub: '走进故事里吧', ranking: '工作室角色', rankingSub: '按你的喜好排序', error: '工作室加载失败', retry: '重试', open: '打开世界观', profile: '资料' },
+    ar: { mine: 'شخصياتي', mineSub: 'مرئية لك فقط', create: 'أنشئ جديدة', edit: 'تعديل', private: 'خاص', title: 'الاستوديو', studio: 'استوديو JUSTU', bio: 'عوالم وشخصيات أصلية صنعها فريق JUSTU.', works: 'أعمال', chars: 'شخصيات', worlds: 'عوالم أصلية', worldsSub: 'ادخل إلى القصة', ranking: 'شخصيات الاستوديو', rankingSub: 'حسب تفضيلك', error: 'تعذّر تحميل الاستوديو', retry: 'إعادة المحاولة', open: 'افتح العالم', profile: 'الملف' },
+    en: { mine: 'My characters', mineSub: 'Only you can see these', create: 'Create new', edit: 'Edit', private: 'Private', title: 'Studio', studio: 'JUSTU Studio', bio: 'Original worlds and characters made by JUSTU.', works: 'Works', chars: 'Characters', worlds: 'Original worlds', worldsSub: 'Step into the story', ranking: 'Studio characters', rankingSub: 'Picked for you', error: 'Studio could not load', retry: 'Try again', open: 'Open world', profile: 'Profile' },
+  });
+
+  const characters = useMemo(() => charactersForAudience(discovery.data ?? [], audience.mode), [discovery.data, audience.mode]);
+  const byWorld = (id: string) => characters.filter((c) => c.worldId === id);
+
+  const header = (
+    <View>
+      <Text accessibilityRole="header" style={[styles.title, { color: colors.foreground, textAlign: ta }]}>{copy.title}</Text>
+
+      <View style={[styles.profile, row, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
+        <View style={[styles.mark, { backgroundColor: colors.primarySoft, borderColor: colors.primaryLine }]}>
+          <Image source={blue ? brandIconBlue : brandIcon} style={{ width: 30, height: 30 }} contentFit="contain" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <View style={[row, { alignItems: 'center', gap: 5 }]}>
+            <Text style={{ color: colors.foreground, fontSize: 16, fontWeight: W.bold }}>{copy.studio}</Text>
+            <Ionicons name="checkmark-circle" size={15} color={colors.primary} />
+          </View>
+          <Text style={{ color: colors.mutedForeground, fontSize: 12, marginTop: 1, textAlign: ta }}>{HANDLE}</Text>
+          <Text style={{ color: colors.secondaryForeground, fontSize: 12.5, lineHeight: 17, marginTop: 5, textAlign: ta }}>{copy.bio}</Text>
+        </View>
+      </View>
+      <View style={[row, styles.stats]}>
+        {[[worlds.length, copy.works], [characters.length, copy.chars]].map(([n, l]) => (
+          <View key={String(l)} style={[styles.stat, { backgroundColor: colors.glass, borderColor: colors.glassLine }]}>
+            <Text style={{ color: colors.foreground, fontSize: 18, fontWeight: W.bold }}>{discovery.isPending && l === copy.chars ? '–' : n}</Text>
+            <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{l}</Text>
+          </View>
+        ))}
+      </View>
+
+      {/* 내가 만들기: 직접 만든 캐릭터 (이 기기에 저장, 나만 보기) */}
+      <View style={[row, styles.sectionHead]}>
+        <Text style={[styles.section, { color: colors.foreground }]}>{copy.mine}</Text>
+        <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{copy.mineSub}</Text>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[row, { gap: 10 }]}>
+        <Pressable testID="studio-create" accessibilityRole="button" accessibilityLabel={copy.create} onPress={() => router.push('/studio-create')}
+          style={({ pressed }) => [styles.mineCard, styles.createCard, { borderColor: colors.primaryLine, backgroundColor: colors.primarySoft, transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
+          <View style={[styles.plus, { backgroundColor: colors.primary }]}>
+            <Ionicons name="add" size={26} color={colors.primaryForeground} />
+          </View>
+          <Text style={{ color: colors.accent, fontSize: 13, fontWeight: W.bold, marginTop: 10, textAlign: 'center' }}>{copy.create}</Text>
+        </Pressable>
+        {mine.list.map((m) => (
+          <View key={m.id} style={[styles.mineCard, { backgroundColor: colors.card }]}>
+            <Pressable testID={`studio-mine-${m.id}`} accessibilityRole="button" accessibilityLabel={m.name} onPress={() => router.push(`/chat/${m.id}`)} style={StyleSheet.absoluteFill}>
+              <Portrait portrait={m.portrait ?? ''} name={m.name} uri={mediaUri(m.imageUrl)} />
+              <Shade />
+            </Pressable>
+            <Pressable testID={`studio-edit-${m.id}`} accessibilityRole="button" accessibilityLabel={copy.edit} hitSlop={6} onPress={() => router.push(`/studio-create?id=${encodeURIComponent(m.id)}`)}
+              style={[styles.editBtn, { backgroundColor: colors.imageBadge, borderColor: colors.glassLine }, isRTL ? { left: 6 } : { right: 6 }]}>
+              <Ionicons name="pencil" size={13} color={colors.onImage} />
+            </Pressable>
+            <View pointerEvents="none" style={{ position: 'absolute', left: 8, right: 8, bottom: 8 }}>
+              <Text numberOfLines={1} style={{ color: colors.onImage, fontSize: 13.5, fontWeight: W.bold, textAlign: ta }}>{m.name}</Text>
+              <Text numberOfLines={1} style={{ color: colors.onImageMuted, fontSize: 11, textAlign: ta }}>{m.occupation || copy.private}</Text>
+            </View>
+          </View>
+        ))}
+      </ScrollView>
+
+      <View style={[row, styles.sectionHead]}>
+        <Text style={[styles.section, { color: colors.foreground }]}>{copy.worlds}</Text>
+        <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{copy.worldsSub}</Text>
+      </View>
+      <View style={{ gap: GAP }}>
+        {worlds.map((w, i) => {
+          const t = worldCopy(w, locale);
+          const cast = byWorld(w.id);
+          return (
+            <Animated.View key={w.id} entering={FadeIn.delay(i * 60).duration(350)}>
+              <Pressable testID={`studio-world-${w.id}`} accessibilityRole="button" accessibilityLabel={`${copy.open}, ${t.name}`} onPress={() => router.push(`/world/${w.id}`)}
+                style={({ pressed }) => [styles.world, { height: innerW * 0.52, backgroundColor: colors.card, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
+                <WorldCover world={w} iconSize={40} />
+                <Shade strength={1.2} />
+                <View style={[styles.genre, { backgroundColor: colors.imageBadge, borderColor: colors.glassLine }, isRTL ? { right: 12 } : { left: 12 }]}>
+                  <Text style={{ color: colors.onImage, fontSize: 11.5, fontWeight: W.semibold }}>{t.genre}</Text>
+                </View>
+                <View style={styles.worldBody}>
+                  <Text numberOfLines={1} style={{ color: colors.onImage, fontSize: 20, fontWeight: W.bold, textAlign: ta }}>{t.name}</Text>
+                  <Text numberOfLines={2} style={{ color: colors.onImageMuted, fontSize: 12.5, lineHeight: 17, marginTop: 3, textAlign: ta }}>{t.tagline}</Text>
+                  {cast.length > 0 && (
+                    <View style={[row, { alignItems: 'center', gap: 6, marginTop: 8 }]}>
+                      {cast.map((c) => <Avatar key={c.id} portrait={c.portrait} name={localizeCharacter(c, locale).name} size={26} uri={characterImageUri(c)} />)}
+                      <Text style={{ color: colors.onImageMuted, fontSize: 12 }}>{cast.map((c) => localizeCharacter(c, locale).name.split(' ')[0]).join(' · ')}</Text>
+                    </View>
+                  )}
+                </View>
+              </Pressable>
+            </Animated.View>
+          );
+        })}
+      </View>
+
+      <View style={[row, styles.sectionHead, { marginTop: 22 }]}>
+        <Text style={[styles.section, { color: colors.foreground }]}>{copy.ranking}</Text>
+        <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{copy.rankingSub}</Text>
+      </View>
+    </View>
+  );
+
+  let empty: React.ReactNode = null;
+  if (discovery.isPending) {
+    empty = (
+      <View style={[row, { flexWrap: 'wrap', gap: GAP }]}>
+        {[0, 1, 2, 3].map((i) => <Skeleton key={i} style={{ width: cardW, height: cardW * 1.45, borderRadius: 16 }} />)}
+      </View>
+    );
+  } else if (discovery.isError) {
+    empty = <StatePanel icon={<Ionicons name="cloud-offline-outline" size={22} color={colors.primary} />} title={copy.error} body={(discovery.error as Error)?.message || copy.retry} action={copy.retry} onAction={() => void discovery.refetch()} testID="studio-retry" />;
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: topInset }}>
+      <StatusBar style="light" />
+      <FlatList
+        data={empty ? [] : characters}
+        keyExtractor={(c) => c.id}
+        numColumns={2}
+        columnWrapperStyle={[{ gap: GAP }, isRTL && { flexDirection: 'row-reverse' }]}
+        ItemSeparatorComponent={() => <View style={{ height: GAP }} />}
+        ListHeaderComponent={header}
+        ListEmptyComponent={empty ? <View>{empty}</View> : undefined}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.list}
+        renderItem={({ item, index }) => (
+          <RankCard character={item} rank={index + 1} width={cardW} label={copy.profile} onPress={() => router.push(`/profile/${item.id}`)} />
+        )}
+      />
+    </View>
+  );
+}
+
+function RankCard({ character: raw, rank, width, label, onPress }: { character: AiCharacter; rank: number; width: number; label: string; onPress: () => void }) {
+  const colors = useColors();
+  const { locale, isRTL } = useLocale();
+  const c = localizeCharacter(raw, locale);
+  const ta = isRTL ? 'right' as const : 'left' as const;
+  return (
+    <Pressable testID={`studio-character-${c.id}`} accessibilityRole="button" accessibilityLabel={`${rank}. ${label}, ${c.name}`} onPress={onPress}
+      style={({ pressed }) => [styles.card, { width, height: width * 1.45, backgroundColor: colors.card, transform: [{ scale: pressed ? 0.975 : 1 }] }]}>
+      <Portrait portrait={c.portrait} name={c.name} uri={characterImageUri(raw)} />
+      <Shade />
+      <Text style={[styles.rank, isRTL ? { right: 10 } : { left: 10 }]}>{rank}</Text>
+      <View style={styles.cardInfo}>
+        <Text numberOfLines={1} style={{ color: colors.onImage, fontSize: 15.5, fontWeight: W.bold, textAlign: ta }}>{c.name}</Text>
+        <Text numberOfLines={2} style={{ color: colors.onImageMuted, fontSize: 12, lineHeight: 16, marginTop: 3, textAlign: ta }}>{c.openingLine ?? c.bio}</Text>
+        <Text numberOfLines={1} style={{ color: colors.onImageMuted, opacity: 0.75, fontSize: 11, marginTop: 6, textAlign: ta }}>{HANDLE}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row' },
+  rowRTL: { flexDirection: 'row-reverse' },
+  list: { paddingHorizontal: PAD, paddingTop: 4, paddingBottom: 28, width: '100%', maxWidth: MAX, alignSelf: 'center' },
+  title: { fontSize: 26, fontWeight: W.bold, letterSpacing: -0.5, marginTop: 4, marginBottom: 12 },
+  profile: { borderWidth: 1, borderRadius: 20, padding: 14, gap: 12, alignItems: 'flex-start' },
+  mark: { width: 52, height: 52, borderRadius: 26, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  stats: { gap: 10, marginTop: 10 },
+  stat: { flex: 1, borderWidth: 1, borderRadius: 16, paddingVertical: 10, alignItems: 'center' },
+  sectionHead: { alignItems: 'baseline', justifyContent: 'space-between', marginTop: 20, marginBottom: 10 },
+  section: { fontSize: 17, fontWeight: W.bold },
+  world: { borderRadius: 20, overflow: 'hidden' },
+  genre: { position: 'absolute', top: 12, borderWidth: 1, borderRadius: 12, paddingHorizontal: 9, paddingVertical: 4 },
+  worldBody: { position: 'absolute', left: 14, right: 14, bottom: 12 },
+  card: { borderRadius: 16, overflow: 'hidden' },
+  mineCard: { width: 108, height: 144, borderRadius: 16, overflow: 'hidden' },
+  createCard: { borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', padding: 8 },
+  plus: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  editBtn: { position: 'absolute', top: 6, width: 26, height: 26, borderRadius: 13, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  rank: { position: 'absolute', top: 6, color: '#fff', fontSize: 34, fontWeight: W.bold, fontStyle: 'italic', textShadowColor: 'rgba(0,0,0,0.55)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },
+  cardInfo: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 11 },
+});

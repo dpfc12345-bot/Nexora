@@ -236,3 +236,33 @@ describe('orchestrator', () => {
     expect(system).toContain('you are their boyfriend (male)');
   });
 });
+
+describe('less robotic replies', () => {
+  it('varies reply length across turns instead of always two sentences', () => {
+    const history: ChatMessage[] = [];
+    const shapes: string[] = [];
+    for (const line of ['오늘 피곤하다', '팀장님이 또 일 몰아줬어', '배고파', '아 몰라 자고 싶어', '내일 출근하기 싫다', '그래도 주말이다']) {
+      history.push(u(line));
+      shapes.push(planResponse(analyzeTurn(history), 'caring').shape ?? 'none');
+      history.push(ai('응 그렇구나.'));
+    }
+    expect(new Set(shapes).size).toBeGreaterThanOrEqual(3);
+  });
+
+  it('asks a specific follow-up when the user shares something, but not twice in a row', () => {
+    const shared = planResponse(analyzeTurn([ai('왔어요. 커피 식겠다.'), u('팀장님이 또 나한테 일 몰아줬어')]), 'caring');
+    expect(shared.askFollowUp).toBe(true);
+    const afterQuestion = planResponse(analyzeTurn([ai('무슨 일인데요?'), u('팀장님이 또 나한테 일 몰아줬어')]), 'caring');
+    expect(afterQuestion.askFollowUp).toBe(false);
+  });
+
+  it('tells the model how its recent replies started and flags repeated sentences', () => {
+    const a = analyzeTurn([ai('고생 많았어요. 여기 기대서 숨 좀 돌려요.'), u('오늘 진짜 피곤하다')]);
+    expect(a.recentOpeners).toEqual(['고생']);
+    const plan = planResponse(a, 'caring');
+    const orchestrator = createConversationOrchestrator({ name: 't', model: 't', supportsStreaming: false, async chat() { return { content: 'ok', model: 't' }; }, async *streamChat() { yield 'ok'; } });
+    expect(orchestrator.inspect([ai('고생 많았어요. 여기 기대서 숨 좀 돌려요.'), u('오늘 진짜 피곤하다')], { mode: 'caring' }).system).toContain('Start this one differently');
+    expect(reviewReply('여기 기대서 숨 좀 돌려요. 오늘은 내가 커피 살게요.', a, plan).violations).toContain('repetitive');
+    expect(reviewReply('헐 오늘도요? 진짜 고생했네요.', a, plan).violations).not.toContain('repetitive');
+  });
+});

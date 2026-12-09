@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@nexora/db';
-import { GUEST_TRIAL_LIMIT } from '@nexora/shared';
+import { appSettings } from '../content/state';
 
 export type TrialRecord = { id: string; used: number; expiresAt: Date };
 export type TrialRequest = { id: string; requestHash: string; reply: string | null };
@@ -35,7 +35,7 @@ export function createGuestStore(db: PrismaClient): GuestStore {
       try {
         return await db.$transaction(async (tx) => {
           const reserved = await tx.guestTrial.updateMany({
-            where: { id: trialId, expiresAt: { gt: new Date() }, used: { lt: GUEST_TRIAL_LIMIT } },
+            where: { id: trialId, expiresAt: { gt: new Date() }, used: { lt: appSettings().operations.guestTrialLimit } },
             data: { used: { increment: 1 } },
           });
           if (!reserved.count) {

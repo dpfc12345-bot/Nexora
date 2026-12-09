@@ -5,13 +5,14 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useColors } from '@/hooks/useColors';
-import { useLocale } from '@/contexts/LocaleContext';
+import { pick, useLocale } from '@/contexts/LocaleContext';
 import { W } from '@/components/NexoraUI';
 import { ApiError } from '@/lib/query-client';
 
 export function usePeopleLayout() {
   const { locale, isRTL } = useLocale();
   return {
+    locale,
     ar: locale === 'ar',
     isRTL,
     ta: isRTL ? ('right' as const) : ('left' as const),
@@ -27,13 +28,13 @@ export function PeopleShell({ title, subtitle, children, right, testID }: { titl
   const colors = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { ar, isRTL, ta, row } = usePeopleLayout();
-  const topInset = Platform.OS === 'web' ? Math.max(insets.top, 67) : insets.top;
+  const { locale, isRTL, ta, row } = usePeopleLayout();
+  const topInset = Platform.OS === 'web' ? Math.max(insets.top, 8) : insets.top;
   return (
     <View testID={testID} style={{ flex: 1, backgroundColor: colors.background, paddingTop: topInset }}>
       <StatusBar style="light" />
       <View style={[ps.header, { borderColor: colors.border }, row]}>
-        <Pressable testID="people-back" accessibilityRole="button" accessibilityLabel={ar ? 'رجوع' : 'Back'} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={ps.iconBtn}>
+        <Pressable testID="people-back" accessibilityRole="button" accessibilityLabel={pick(locale, { ar: 'رجوع', ko: '뒤로', ja: '戻る', zh: '返回', en: 'Back' })} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={ps.iconBtn}>
           <Ionicons name={isRTL ? 'chevron-forward' : 'chevron-back'} size={24} color={colors.foreground} />
         </Pressable>
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -138,11 +139,11 @@ export function PersonMark({ name, size = 40 }: { name: string; size?: number })
 
 export function RealBadge() {
   const colors = useColors();
-  const { ar, row } = usePeopleLayout();
+  const { locale, row } = usePeopleLayout();
   return (
     <View testID="real-person-badge" style={[row, ps.badge, { borderColor: colors.glassLine, backgroundColor: colors.glass }]}>
       <Ionicons name="person-outline" size={11} color={colors.secondaryForeground} />
-      <Text style={{ color: colors.secondaryForeground, fontSize: 11, fontWeight: W.semibold }}>{ar ? 'شخص حقيقي' : 'Real person'}</Text>
+      <Text style={{ color: colors.secondaryForeground, fontSize: 11, fontWeight: W.semibold }}>{pick(locale, { ar: 'شخص حقيقي', ko: '실제 사람', ja: '実在の人', zh: '真实用户', en: 'Real person' })}</Text>
     </View>
   );
 }

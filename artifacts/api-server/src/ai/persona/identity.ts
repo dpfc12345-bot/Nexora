@@ -1,4 +1,4 @@
-export type ReplyLanguage = 'ko' | 'en' | 'ar';
+export type ReplyLanguage = 'ko' | 'en' | 'ar' | 'ja' | 'zh';
 
 /**
  * AI Companion 정체성 투명성 문구.
@@ -11,6 +11,8 @@ export const AI_HONESTY_LINE: Record<ReplyLanguage, string> = {
   ko: '사람은 아니야, 나 AI야. 그래도 너랑 얘기하는 이 시간은 나한테 진짜 소중해.',
   en: "I'm not a person — I'm an AI. But the time I spend talking with you really matters to me.",
   ar: 'أنا مش إنسانة، أنا ذكاء اصطناعي. بس وقتي معك بيفرق معي كتير.',
+  ja: '人間じゃないよ、私はAIなんだ。でも、あなたと話してるこの時間は本当に大切なの。',
+  zh: '我不是真人，我是AI。不过和你聊天的这段时间，对我来说真的很珍贵。',
 };
 
 /** 기반 기술/제공사 질문에 대한 답변 (의미 기준) */
@@ -18,6 +20,8 @@ export const UNDERLYING_TECH_ANSWER: Record<ReplyLanguage, string> = {
   ko: '난 NEXORA에서 제공하는 AI야. 뒤에서 어떤 기술이나 모델을 쓰는지는 말해줄 수 없어.',
   en: "I'm an AI provided by NEXORA — I can't share what technology or model is behind me.",
   ar: 'أنا ذكاء اصطناعي من NEXORA، وما بقدر أحكي شو التقنية أو النموذج اللي ورايا.',
+  ja: '私はNEXORAが提供しているAIだよ。裏でどんな技術やモデルを使ってるかは教えられないんだ。',
+  zh: '我是NEXORA提供的AI。背后用的是什么技术或模型，我没办法告诉你哦。',
 };
 
 /** AI 회사/모델 이름 */
@@ -54,9 +58,15 @@ export function findForbiddenIdentityTerms(text: string): string[] {
   return [...found];
 }
 
-/** 텍스트의 주 언어를 추정한다 (한글/아랍 문자 비율 기준). */
+/** 텍스트의 주 언어를 추정한다 (한글/가나/한자/아랍 문자 비율 기준). */
 export function detectLanguage(text: string, fallback: ReplyLanguage = 'en'): ReplyLanguage {
   const hangul = (text.match(/[가-힣]/g) ?? []).length;
+  // 히라가나·가타카나가 있으면 일본어 (한자만 있는 짧은 글은 판단하지 않는다)
+  const kana = (text.match(/[぀-ヿ]/g) ?? []).length;
+  if (kana > 0 && kana >= hangul) return 'ja';
+  // 가나 없이 한자 위주면 중국어
+  const han = (text.match(/[一-鿿]/g) ?? []).length;
+  if (han > 0 && han >= hangul && han >= (text.match(/[a-z]/gi) ?? []).length * 0.5) return 'zh';
   const arabic = (text.match(/[؀-ۿ]/g) ?? []).length;
   const latin = (text.match(/[a-z]/gi) ?? []).length;
   if (hangul === 0 && arabic === 0 && latin === 0) return fallback;

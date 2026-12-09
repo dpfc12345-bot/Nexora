@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useLocale } from '@/contexts/LocaleContext';
+import { pick, useLocale } from '@/contexts/LocaleContext';
 import { useColors } from '@/hooks/useColors';
 import { Brand, W } from '@/components/NexoraUI';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
@@ -17,7 +17,7 @@ export default function CreatorScreen() {
   const colors = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const topInset = Platform.OS === 'web' ? Math.max(insets.top, 67) : insets.top;
+  const topInset = Platform.OS === 'web' ? Math.max(insets.top, 8) : insets.top;
   const c = CREATOR_COPY[locale];
   const ta = isRTL ? 'right' as const : 'left' as const;
   const row = isRTL ? styles.rowRTL : styles.row;
@@ -25,9 +25,10 @@ export default function CreatorScreen() {
   const [channel, setChannel] = useState<CreatorRevenueChannel>('chat');
   const [amount, setAmount] = useState('100.00');
 
-  const usd = useMemo(() => new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US', { style: 'currency', currency: 'USD' }), [locale]);
-  const usd0 = useMemo(() => new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }), [locale]);
-  const pct = (bp: number) => new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US', { style: 'percent', maximumFractionDigits: 2 }).format(bp / 10000);
+  const nf = pick(locale, { ar: 'ar-EG', ko: 'ko-KR', ja: 'ja-JP', zh: 'zh-CN', en: 'en-US' });
+  const usd = useMemo(() => new Intl.NumberFormat(nf, { style: 'currency', currency: 'USD' }), [nf]);
+  const usd0 = useMemo(() => new Intl.NumberFormat(nf, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }), [nf]);
+  const pct = (bp: number) => new Intl.NumberFormat(nf, { style: 'percent', maximumFractionDigits: 2 }).format(bp / 10000);
 
   const active = CREATOR_POLICY.channels.find((ch) => ch.id === channel)!;
   const cents = parseUsdCents(amount);

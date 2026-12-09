@@ -4,44 +4,60 @@ import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
-import { findCharacterWorld } from '@nexora/shared';
+import { localizeCharacter, worldCopy } from '@nexora/shared';
 import { useDiscoveryQuery } from '@/lib/api-hooks';
-import { useLocale } from '@/contexts/LocaleContext';
+import { pick, useLocale } from '@/contexts/LocaleContext';
 import { useColors } from '@/hooks/useColors';
 import { Avatar, Skeleton, StatePanel, W } from '@/components/NexoraUI';
-import { WORLD_COVERS } from '@/components/WorldArt';
+import { WorldCover } from '@/components/WorldCover';
+import { useContent } from '@/contexts/ContentContext';
+import { characterImageUri } from '@/lib/media';
 
 export default function WorldScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const id = typeof params.id === 'string' ? params.id : undefined;
-  const world = findCharacterWorld(id);
+  const { findWorld } = useContent();
+  const world = findWorld(id);
   const discovery = useDiscoveryQuery(!!world);
   const router = useRouter();
   const colors = useColors();
   const { locale, isRTL } = useLocale();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const topInset = Platform.OS === 'web' ? Math.max(insets.top, 67) : insets.top;
-  const bottomInset = Platform.OS === 'web' ? Math.max(insets.bottom, 34) : insets.bottom;
-  const ar = locale === 'ar';
+  const topInset = Platform.OS === 'web' ? Math.max(insets.top, 8) : insets.top;
+  const bottomInset = Platform.OS === 'web' ? Math.max(insets.bottom, 8) : insets.bottom;
   const ta = isRTL ? 'right' as const : 'left' as const;
   const row = { flexDirection: isRTL ? 'row-reverse' as const : 'row' as const };
-  const copy = ar ? {
+  const copy = pick(locale, { ar: {
     back: 'رجوع', notFound: 'العالم غير موجود', notFoundBody: 'لا يوجد عالم بهذا الرابط في JUSTU.', home: 'العودة للاكتشاف',
     setting: 'المكان', premise: 'القصة', rules: 'قواعد العالم', people: 'سكان هذا العالم', chat: 'محادثة', profile: 'الملف',
     original: 'عالم أصلي من JUSTU · خيال', none: 'لا توجد شخصيات متاحة من هذا العالم الآن في الاكتشاف.', error: 'تعذّر تحميل السكان', retry: 'إعادة المحاولة',
-    note: 'خلفية قصصية مكتوبة. الردود الحالية تجريبية ولا تتبع أحداث العالم.',
-  } : {
+    note: 'خلفية قصصية مكتوبة. الردود الحالية تجريبية ولا تتبع أحداث العالم.', art: (n: string) => `رسم ${n}`,
+  }, ko: {
+    back: '뒤로', notFound: '세계관을 찾을 수 없어요', notFoundBody: '이 링크에 해당하는 JUSTU 세계관이 없어요.', home: '발견으로 돌아가기',
+    setting: '배경', premise: '줄거리', rules: '세계관 규칙', people: '이곳의 주민들', chat: '채팅', profile: '프로필',
+    original: 'JUSTU 오리지널 세계관 · 픽션', none: '지금은 발견 화면에서 만날 수 있는 이 세계관 캐릭터가 없어요.', error: '주민 정보를 불러오지 못했어요', retry: '다시 시도',
+    note: '미리 작성된 스토리 배경이에요. 지금의 답장은 미리보기용이라 세계관 속 사건을 따르지 않아요.', art: (n: string) => `${n} 일러스트`,
+  }, ja: {
+    back: '戻る', notFound: '世界観が見つかりません', notFoundBody: 'このリンクに該当するJUSTUの世界観はありません。', home: '「見つける」に戻る',
+    setting: '舞台', premise: 'あらすじ', rules: '世界のルール', people: 'ここに住む人たち', chat: 'チャット', profile: 'プロフィール',
+    original: 'JUSTUオリジナル世界観 · フィクション', none: '今は「見つける」で会えるこの世界観のキャラクターがいません。', error: '住人の情報を読み込めませんでした', retry: '再試行',
+    note: 'あらかじめ書かれたストーリー背景です。現在の返信はプレビュー用のため、世界観の出来事には沿っていません。', art: (n: string) => `${n}のイラスト`,
+  }, zh: {
+    back: '返回', notFound: '找不到世界观', notFoundBody: '此链接没有对应的 JUSTU 世界观。', home: '返回发现',
+    setting: '背景', premise: '剧情', rules: '世界规则', people: '这里的居民', chat: '聊天', profile: '资料',
+    original: 'JUSTU 原创世界观 · 虚构', none: '目前「发现」中暂无这个世界观的角色。', error: '居民信息加载失败', retry: '重试',
+    note: '这是预先写好的故事背景。目前的回复仅为预览，不会跟随世界观中的事件。', art: (n: string) => `${n} 插画`,
+  }, en: {
     back: 'Back', notFound: 'World not found', notFoundBody: 'There’s no JUSTU world at this link.', home: 'Back to Discover',
     setting: 'Setting', premise: 'Premise', rules: 'House rules', people: 'Who lives here', chat: 'Chat', profile: 'Profile',
     original: 'Original JUSTU world · Fiction', none: 'No characters from this world are available in Discover right now.', error: 'Couldn’t load residents', retry: 'Try again',
-    note: 'Authored story background. Current replies are mock previews and don’t follow world events.',
-  };
+    note: 'Authored story background. Current replies are mock previews and don’t follow world events.', art: (n: string) => `${n} artwork`,
+  } });
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
-  const residents = useMemo(() => (discovery.data ?? []).filter((c) => world && c.worldId === world.id), [discovery.data, world]);
+  const residents = useMemo(() => (discovery.data ?? []).filter((c) => world && c.worldId === world.id).map((c) => localizeCharacter(c, locale)), [discovery.data, world, locale]);
 
   const backBtn = (
     <Pressable testID="world-back" accessibilityRole="button" accessibilityLabel={copy.back} onPress={goBack} hitSlop={6} style={({ pressed }) => [styles.roundBtn, { top: topInset + 8, backgroundColor: colors.imageBadge, borderColor: colors.glassLine, transform: [{ scale: pressed ? 0.92 : 1 }] }, isRTL ? { right: 14 } : { left: 14 }]}>
@@ -58,7 +74,7 @@ export default function WorldScreen() {
       </View>
     );
   }
-  const t = ar ? world.ar : world;
+  const t = worldCopy(world, locale);
   const heroH = Math.min(Math.max(height * 0.42, 280), 440);
 
   return (
@@ -66,7 +82,7 @@ export default function WorldScreen() {
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={{ paddingBottom: 32 + bottomInset }} showsVerticalScrollIndicator={false}>
         <Animated.View entering={FadeIn.duration(380)} style={{ height: heroH }}>
-          <Image source={WORLD_COVERS[world.id]} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} accessibilityLabel={`${t.name} artwork`} />
+          <WorldCover world={world} transition={250} iconSize={56} accessibilityLabel={copy.art(t.name)} />
           <LinearGradient pointerEvents="none" colors={[colors.imageBadge, colors.scrimClear, colors.scrimMid, colors.background]} locations={[0, 0.3, 0.7, 1]} style={StyleSheet.absoluteFill} />
           <View style={styles.heroText}>
             <Text style={{ color: colors.accent, fontSize: 12.5, fontWeight: W.semibold, textAlign: ta }}>{t.genre}</Text>
@@ -102,7 +118,7 @@ export default function WorldScreen() {
             ) : residents.map((c) => (
               <View key={c.id} style={[styles.resident, { backgroundColor: colors.card, borderColor: colors.glassLine }, row]}>
                 <Pressable testID={`world-resident-${c.id}`} accessibilityRole="button" accessibilityLabel={`${copy.profile}, ${c.name}`} onPress={() => router.push(`/profile/${c.id}`)} style={[row, { flex: 1, gap: 12, alignItems: 'center', minWidth: 0 }]}>
-                  <Avatar portrait={c.portrait} name={c.name} size={48} />
+                  <Avatar portrait={c.portrait} name={c.name} size={48} uri={characterImageUri(c)} />
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text numberOfLines={1} style={{ color: colors.foreground, fontWeight: W.semibold, fontSize: 15, textAlign: ta }}>{c.name} <Text style={{ color: colors.mutedForeground, fontWeight: W.regular }}>{c.age}</Text></Text>
                     <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 12.5, marginTop: 2, textAlign: ta }}>{c.occupation}</Text>

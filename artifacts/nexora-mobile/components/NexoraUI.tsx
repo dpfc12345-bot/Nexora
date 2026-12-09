@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from 'react-native-reanimated';
 import type { AiCharacter } from '@nexora/shared';
 import { useColors } from '@/hooks/useColors';
-import { useLocale } from '@/contexts/LocaleContext';
+import { pick, useLocale, type AppLocale } from '@/contexts/LocaleContext';
 import { useAudienceMode } from '@/contexts/AudienceContext';
 import { portraitScenes } from './portrait-scenes';
 
@@ -17,7 +17,7 @@ export const nightArt = require('../assets/images/justu-new-york-evening.webp');
  * Preview artwork for all catalog portrait keys. Fictional
  * illustrations only; mapped once so discover, profile, avatar and chat agree.
  */
-const PORTRAITS: Record<AiCharacter['portrait'], number> = {
+const PORTRAITS: Partial<Record<AiCharacter['portrait'], number>> = {
   nora: require('../assets/images/justu-nora-new-york.webp'),
   violet: require('../assets/images/justu-sana-amman.webp'),
   teal: require('../assets/images/justu-layla-dubai.webp'),
@@ -52,6 +52,17 @@ const PORTRAITS: Record<AiCharacter['portrait'], number> = {
   orion: require('../assets/images/justu-orion.webp'),
   echo: require('../assets/images/justu-echo.webp'),
   atlas: require('../assets/images/justu-atlas.webp'),
+  // 웹툰풍 로맨스 캐릭터: 임시 실루엣 이미지 (정식 일러스트로 교체 예정)
+  lucien: require('../assets/images/justu-lucien.png'),
+  kaien: require('../assets/images/justu-kaien.png'),
+  dante: require('../assets/images/justu-dante.png'),
+  ezra: require('../assets/images/justu-ezra.png'),
+  rian: require('../assets/images/justu-rian.png'),
+  yuna: require('../assets/images/justu-yuna.png'),
+  seren: require('../assets/images/justu-seren.png'),
+  mira: require('../assets/images/justu-mira.png'),
+  vega: require('../assets/images/justu-vega.png'),
+  rhea: require('../assets/images/justu-rhea.png'),
 };
 /** Focal point per artwork so small crops keep the face. */
 const FOCUS: Partial<Record<AiCharacter['portrait'], { x: number; y: number }>> = {
@@ -61,9 +72,10 @@ const FOCUS: Partial<Record<AiCharacter['portrait'], { x: number; y: number }>> 
   elias: { x: 0.5, y: 0.3 },
   omar: { x: 0.5, y: 0.3 },
 };
-export const portraitSource = (p: string, variant: 'scene' | 'avatar' = 'scene') =>
+/** 앱에 포함된 이미지. 모르는 키(어드민이 만든 캐릭터 등)는 undefined → 이름 첫 글자로 표시한다. */
+export const portraitSource = (p: string, variant: 'scene' | 'avatar' = 'scene'): number | undefined =>
   (variant === 'scene' ? portraitScenes[p as AiCharacter['portrait']] : undefined)
-  ?? PORTRAITS[p as AiCharacter['portrait']] ?? PORTRAITS.nora;
+  ?? PORTRAITS[p as AiCharacter['portrait']];
 const focusOf = (p: string) => FOCUS[p as AiCharacter['portrait']] ?? { x: 0.5, y: 0.3 };
 
 /** System fonts have no named weights, so weight must be applied explicitly. */
@@ -74,7 +86,13 @@ export function Brand({ compact = false }: { compact?: boolean }) {
   const mode = useAudienceMode();
   const { locale } = useLocale();
   const blue = mode === 'FOR_HIM';
-  const label = locale === 'ar' ? (blue ? 'شعار JUSTU، باللون الأزرق' : 'شعار JUSTU، باللون الوردي') : (blue ? 'JUSTU logo, blue' : 'JUSTU logo, pink');
+  const label = pick(locale, {
+    ar: blue ? 'شعار JUSTU، باللون الأزرق' : 'شعار JUSTU، باللون الوردي',
+    ko: blue ? 'JUSTU 로고, 파란색' : 'JUSTU 로고, 분홍색',
+    ja: blue ? 'JUSTU ロゴ（青）' : 'JUSTU ロゴ（ピンク）',
+    zh: blue ? 'JUSTU 标志（蓝色）' : 'JUSTU 标志（粉色）',
+    en: blue ? 'JUSTU logo, blue' : 'JUSTU logo, pink',
+  });
   return (
     <View style={styles.brand} accessible accessibilityRole="image" accessibilityLabel={label}>
       <Image testID={blue ? 'brand-mark-blue' : 'brand-mark-pink'} source={blue ? brandIconBlue : brandIcon} style={[styles.brandMark, compact && styles.brandMarkSmall]} contentFit="contain" accessible={false} />
@@ -84,27 +102,45 @@ export function Brand({ compact = false }: { compact?: boolean }) {
 }
 
 /** Fills its container. Use inside a sized, overflow-hidden box. */
-export function Portrait({ portrait, name, style, focus, variant = 'scene' }: { portrait: string; name: string; style?: object; focus?: { x: number; y: number }; variant?: 'scene' | 'avatar' }) {
+export function Portrait({ portrait, name, style, focus, variant = 'scene', uri }: { portrait: string; name: string; style?: object; focus?: { x: number; y: number }; variant?: 'scene' | 'avatar'; /** AI로 생성한 이미지 주소 (있으면 기본 이미지 대신 사용) */ uri?: string }) {
   const colors = useColors();
+  const { locale } = useLocale();
   const f = focus ?? focusOf(portrait);
+  const scene = variant === 'scene';
+  const a11y = pick(locale, {
+    ar: `${name}، ${scene ? 'مشهد' : 'صورة'} لشخصية خيالية بالذكاء الاصطناعي`,
+    ko: `${name}, AI 가상 캐릭터 ${scene ? '장면' : '프로필 사진'}`,
+    ja: `${name}、AI架空キャラクターの${scene ? 'シーン' : 'プロフィール写真'}`,
+    zh: `${name}，AI 虚构角色${scene ? '场景' : '头像'}`,
+    en: `${name}, fictional AI character ${scene ? 'scene' : 'portrait'}`,
+  });
+  // 이미지가 없는 캐릭터 (외모 미설정 내 캐릭터, 앱에 없는 이미지 키): 이름 첫 글자로 표시
+  const bundled = uri ? undefined : portraitSource(portrait, variant);
+  if (!uri && !bundled) {
+    return (
+      <View accessible accessibilityRole="image" accessibilityLabel={a11y} style={[styles.portrait, { backgroundColor: colors.primarySoft ?? colors.skeleton, alignItems: 'center', justifyContent: 'center' }, style]}>
+        <Text style={{ color: colors.accent, fontSize: 28, fontWeight: W.bold }}>{name.trim().charAt(0) || '?'}</Text>
+      </View>
+    );
+  }
   return (
     <Image
-      source={portraitSource(portrait, variant)}
+      source={uri ? { uri } : bundled}
       style={[styles.portrait, { backgroundColor: colors.skeleton }, style]}
       contentFit="cover"
       contentPosition={{ left: `${f.x * 100}%`, top: `${f.y * 100}%` }}
       transition={220}
-      accessibilityLabel={`${name}, fictional AI character ${variant === 'scene' ? 'scene' : 'portrait'}`}
+      accessibilityLabel={a11y}
     />
   );
 }
 
-export function Avatar({ portrait, name, size, radius, style, ring }: { portrait: string; name: string; size: number; radius?: number; style?: StyleProp<ViewStyle>; ring?: boolean }) {
+export function Avatar({ portrait, name, size, radius, style, ring, uri }: { portrait: string; name: string; size: number; radius?: number; style?: StyleProp<ViewStyle>; ring?: boolean; uri?: string }) {
   const colors = useColors();
   const r = radius ?? size / 2;
   const img = (
     <View style={{ width: size, height: size, borderRadius: r, overflow: 'hidden' }}>
-      <Portrait portrait={portrait} name={name} focus={focusOf(portrait)} variant="avatar" />
+      <Portrait portrait={portrait} name={name} focus={focusOf(portrait)} variant="avatar" uri={uri} />
     </View>
   );
   if (!ring) return <View style={style}>{img}</View>;
@@ -154,12 +190,21 @@ export function StatePanel({ title, body, action, onAction, testID = 'state-acti
   );
 }
 
+const NEXT_LOCALE: Record<AppLocale, { next: AppLocale; short: string; label: string }> = {
+  en: { next: 'ko', short: '한국어', label: 'Switch to Korean' },
+  ko: { next: 'ja', short: '日本語', label: '일본어로 전환' },
+  ja: { next: 'zh', short: '中文', label: '中国語に切り替え' },
+  zh: { next: 'ar', short: 'عربي', label: '切换到阿拉伯语' },
+  ar: { next: 'en', short: 'EN', label: 'التبديل إلى الإنجليزية' },
+};
+
 export function LocaleToggle() {
   const { locale, setLocale } = useLocale();
   const colors = useColors();
   return (
-    <Pressable testID="locale-toggle" accessibilityRole="button" accessibilityLabel={locale === 'en' ? 'Switch to Arabic' : 'Switch to English'} onPress={() => setLocale(locale === 'en' ? 'ar' : 'en')} style={[styles.localeButton, { borderColor: colors.glassLine, backgroundColor: colors.imageBadge }]}>
-      <Text style={{ color: colors.onImage, fontWeight: W.semibold, fontSize: 13 }}>{locale === 'en' ? 'عربي' : 'EN'}</Text>
+    // EN → 한국어 → 日本語 → عربي → EN 순서로 전환. 버튼에는 다음 언어를 보여 준다.
+    <Pressable testID="locale-toggle" accessibilityRole="button" accessibilityLabel={NEXT_LOCALE[locale].label} onPress={() => setLocale(NEXT_LOCALE[locale].next)} style={[styles.localeButton, { borderColor: colors.glassLine, backgroundColor: colors.imageBadge }]}>
+      <Text style={{ color: colors.onImage, fontWeight: W.semibold, fontSize: 13 }}>{NEXT_LOCALE[locale].short}</Text>
     </Pressable>
   );
 }
@@ -191,14 +236,19 @@ export function Chip({ label, selected, onPress, testID }: { label: string; sele
   );
 }
 
-export function relativeTime(ts: number, ar: boolean): string {
+/** BCP 47 tag for Date/Intl formatting in the current app language. */
+export function dateLocale(locale: AppLocale): string {
+  return pick(locale, { en: 'en', ar: 'ar', ko: 'ko-KR', ja: 'ja-JP', zh: 'zh-CN' });
+}
+
+export function relativeTime(ts: number, locale: AppLocale): string {
   const diff = Math.max(0, Date.now() - ts);
   const m = Math.floor(diff / 60000);
-  if (m < 1) return ar ? 'الآن' : 'now';
-  if (m < 60) return ar ? `قبل ${m} د` : `${m}m`;
+  if (m < 1) return pick(locale, { ar: 'الآن', ko: '방금', ja: 'たった今', zh: '刚刚', en: 'now' });
+  if (m < 60) return pick(locale, { ar: `قبل ${m} د`, ko: `${m}분 전`, ja: `${m}分前`, zh: `${m}分钟前`, en: `${m}m` });
   const h = Math.floor(m / 60);
-  if (h < 24) return ar ? `قبل ${h} س` : `${h}h`;
-  return new Date(ts).toLocaleDateString(ar ? 'ar' : 'en', { month: 'short', day: 'numeric' });
+  if (h < 24) return pick(locale, { ar: `قبل ${h} س`, ko: `${h}시간 전`, ja: `${h}時間前`, zh: `${h}小时前`, en: `${h}h` });
+  return new Date(ts).toLocaleDateString(dateLocale(locale), { month: 'short', day: 'numeric' });
 }
 
 const styles = StyleSheet.create({

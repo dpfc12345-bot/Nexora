@@ -9,3 +9,6 @@ export * from './guest';
 export * from './preferences';
 export * from './audience';
 export * from './people';
+export * from './media';
+export * from './content';
+export * from './admin';

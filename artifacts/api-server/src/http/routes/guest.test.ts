@@ -1,3 +1,4 @@
+import { GUEST_TRIAL_LIMIT } from '@nexora/shared';
 import { describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { MockAdapter } from '../../ai/adapters/mock';
@@ -17,7 +18,7 @@ function setup(secure = false) {
       const previous = requests.get(key);
       if (previous) return { kind: 'existing', request: previous };
       const trial = [...trials.values()].find((row) => row.id === trialId)!;
-      if (trial.used >= 10) return { kind: 'exhausted' };
+      if (trial.used >= GUEST_TRIAL_LIMIT) return { kind: 'exhausted' };
       trial.used++;
       const row = { id: key, trialId, requestHash, reply: null };
       requests.set(key, row);
@@ -56,11 +57,11 @@ describe('opt-in anonymous mock preview', () => {
     const { agent, trials } = setup();
     const list = await agent.get('/v1/guest/characters');
     expect(list.status).toBe(200);
-    expect(list.body.characters).toHaveLength(30);
+    expect(list.body.characters).toHaveLength(40);
     expect(list.body.characters.map((c: { id: string }) => c.id)).toEqual(expect.arrayContaining(['nora', 'elias', 'ava', 'liam', 'zoe', 'noah', 'nova', 'jax', 'grace', 'ruby']));
     expect(list.body.characters.some((c: { id: string }) => ['sana', 'layla', 'omar', 'aisha'].includes(c.id))).toBe(false);
-    expect(list.body.characters.filter((c: { gender: string }) => c.gender === 'FEMALE')).toHaveLength(15);
-    expect(list.body.characters.filter((c: { gender: string }) => c.gender === 'MALE')).toHaveLength(15);
+    expect(list.body.characters.filter((c: { gender: string }) => c.gender === 'FEMALE')).toHaveLength(20);
+    expect(list.body.characters.filter((c: { gender: string }) => c.gender === 'MALE')).toHaveLength(20);
     expect((await agent.get('/v1/guest/characters/omar')).body.character).toMatchObject({ gender: 'MALE', city: 'Dubai' });
     expect((await agent.get('/v1/guest/characters/sana')).body.character.city).toBe('Amman');
     expect((await agent.get('/v1/guest/characters/no-such-character')).status).toBe(404);
@@ -83,24 +84,24 @@ describe('opt-in anonymous mock preview', () => {
     expect([...trials.keys()][0]).not.toContain(rawToken);
     await agent.post('/v1/guest/chat').send(message('restore'));
     const restored = await agent.get('/v1/guest/session');
-    expect(restored.body).toMatchObject({ limit: 10, used: 1, remaining: 9 });
+    expect(restored.body).toMatchObject({ limit: GUEST_TRIAL_LIMIT, used: 1, remaining: GUEST_TRIAL_LIMIT - 1 });
     expect(trials.size).toBe(1);
     expect(restored.headers['set-cookie']).toBeUndefined();
     const secure = await setup(true).agent.get('/v1/guest/session');
     expect(secure.headers['set-cookie']![0]).toContain('Secure');
   });
-  it('counts ten replies across characters and replays the last reply even at the cap', async () => {
+  it('counts the reply limit across characters and replays the last reply even at the cap', async () => {
     const { agent } = setup();
     await agent.get('/v1/guest/session');
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < GUEST_TRIAL_LIMIT; i++) {
       const res = await agent.post('/v1/guest/chat').send(message(`limit_${i}`, i % 2 ? 'sana' : 'nora'));
       expect(res.status).toBe(200);
       expect(res.body.reply).toBeTruthy();
-      expect(res.body.trial.remaining).toBe(9 - i);
+      expect(res.body.trial.remaining).toBe(GUEST_TRIAL_LIMIT - 1 - i);
     }
-    const retry = await agent.post('/v1/guest/chat').send(message('limit_9', 'sana'));
+    const retry = await agent.post('/v1/guest/chat').send(message(`limit_${GUEST_TRIAL_LIMIT - 1}`, 'sana'));
     expect(retry.status).toBe(200);
-    expect(retry.body.trial.used).toBe(10);
+    expect(retry.body.trial.used).toBe(GUEST_TRIAL_LIMIT);
     expect((await agent.post('/v1/guest/chat').send(message('extra', 'layla'))).body.error.code).toBe('TRIAL_LIMIT_REACHED');
     expect((await agent.get('/v1/guest/session')).body.remaining).toBe(0);
   });
@@ -148,5 +149,23 @@ describe('opt-in anonymous mock preview', () => {
     expect((await agent.post('/v1/guest/chat').send(message('expired'))).status).toBe(401);
     expect((await agent.get('/v1/guest/session')).body.used).toBe(0);
     expect(trials.size).toBe(3);
+  });
+});
+
+describe('guest chat memory', () => {
+  it('needs a trial session, does not spend a trial reply, and returns bullet notes', async () => {
+    const { agent, trials } = setup();
+    const body = { characterId: 'nora', locale: 'en', messages: [{ role: 'user', content: 'My name is Jisoo and I love cats.' }, { role: 'assistant', content: 'Cats? Tell me more.' }] };
+    expect((await agent.post('/v1/guest/chat/memory').send(body)).status).toBe(401);
+    await agent.get('/v1/guest/session');
+    const res = await agent.post('/v1/guest/chat/memory').send(body);
+    expect(res.status).toBe(200);
+    expect(typeof res.body.memory).toBe('string');
+    expect(res.body.memory.length).toBeGreaterThan(0);
+    expect(res.body.memory.split(String.fromCharCode(10)).every((l: string) => l.startsWith('- '))).toBe(true);
+    expect([...trials.values()][0]!.used).toBe(0);
+    // 메모·시간 정보를 함께 보내도 답장이 온다
+    const reply = await agent.post('/v1/guest/chat').send({ ...message('with_memory'), memory: '- The user is Jisoo.', timing: { gapMinutes: 10080, localTime: '2026-12-16 21:00 Wed' } });
+    expect(reply.status).toBe(200);
   });
 });

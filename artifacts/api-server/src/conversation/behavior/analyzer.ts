@@ -10,14 +10,16 @@ import {
   POSSIBLE_MINOR,
   RELATIONSHIP_ASSIGNMENT,
   RELATIONSHIP_FRAMING,
+  SELF_QUESTION,
   SERVICE_QUESTION,
 } from './lexicon';
-import { endsWithQuestion } from './text';
+import { endsWithQuestion, splitSentences } from './text';
 
 /** 의도 우선순위 (앞일수록 우선) */
 const PRIORITY: Intent[] = [
   'closing',
   'identity_question',
+  'self_question',
   'relationship_framing',
   'advice_request',
   'service_question',
@@ -47,6 +49,7 @@ export function analyzeTurn(messages: ChatMessage[], appLocale: Lang = 'en'): Tu
   const thisTurnRelationship = detectRelationship(last);
   if (CLOSING.test(last) && last.length < 80) intents.push('closing');
   if (IDENTITY_QUESTION.test(last)) intents.push('identity_question');
+  if (SELF_QUESTION.test(last)) intents.push('self_question');
   if (thisTurnRelationship) intents.push('relationship_framing');
   if (ADVICE_REQUEST.test(last)) intents.push('advice_request');
   if (SERVICE_QUESTION.test(last)) intents.push('service_question');
@@ -71,6 +74,8 @@ export function analyzeTurn(messages: ChatMessage[], appLocale: Lang = 'en'): Tu
 
   const aiReplies = messages.filter((m) => m.role === 'assistant').slice(-3);
   const questionEndings = aiReplies.filter((m) => endsWithQuestion(m.content)).length;
+  const userAskedYou = endsWithQuestion(last);
+  const substance = last.replace(/[\s\p{P}\p{S}ㅋㅎㅠㅜ]+/gu, '');
 
   return {
     lang,
@@ -82,9 +87,21 @@ export function analyzeTurn(messages: ChatMessage[], appLocale: Lang = 'en'): Tu
     lastReplyEndedWithQuestion: aiReplies.length
       ? endsWithQuestion(aiReplies.at(-1)!.content)
       : false,
+    turnIndex: userMessages.length,
+    userShared: !userAskedYou && substance.length >= 6,
+    userAskedYou,
+    recentOpeners: aiReplies.map((m) => openerOf(m.content)).filter(Boolean),
+    recentSentences: aiReplies.flatMap((m) => splitSentences(m.content)),
     safety: {
       possibleMinor: userMessages.some((m) => POSSIBLE_MINOR.test(m.content)),
       crisis: CRISIS.test(last),
     },
   };
+}
+
+/** 답장의 첫 마디 (따옴표·말줄임 제외, 최대 8글자) */
+export function openerOf(text: string): string {
+  const t = text.trim().replace(/^[\s"'“”‘’(*…\.~-]+/u, '');
+  const word = t.split(/[\s,.!?…~]/u)[0] ?? '';
+  return word.slice(0, 8);
 }

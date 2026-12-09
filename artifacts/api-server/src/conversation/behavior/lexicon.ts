@@ -9,8 +9,16 @@
 export const CLOSING =
   /(잘\s?자|굿\s?나잇|이만\s?(잘게|갈게|끊을게)|나중에\s?(봐|얘기)|갈게|끊을게|바이\b|good\s?night|\bgn\b|\bbye\b|gotta go|talk (to you )?later|\bttyl\b|see (you|ya)\b|night night|تصبح(ين)? على خير|مع السلامة|\bباي\b|لازم (أروح|اروح|أنام)|أشوفك|بشوفك|يلا باي)/i;
 
+/**
+ * AI 정체성 질문: 사람인지/AI인지/누가 만들었는지/무슨 모델인지를 진지하게 묻는 경우만.
+ * "너 누구야?"처럼 이름·자기소개를 묻는 말은 SELF_QUESTION (캐릭터로 답한다).
+ */
 export const IDENTITY_QUESTION =
-  /(사람이야|사람이에요|사람임\??|진짜 사람|실제 사람|너 (누구|뭐)야|정체가 뭐|누가 (너를?|널) 만들|(어느|어떤|무슨) 회사|만든 (모델|ai|AI)|무슨 모델|어떤 모델|모델이야|(챗s?)?gpt야|제미나이야|클로드야|\bai야|봇이야|로봇이야|are you (a )?(real|human|person|bot|robot|an? ai)\b|is this (a )?(bot|real person)|who (are you|made you|created you|built you)|what are you\b|what model|you('re| are) (an? )?(ai|bot)\b|إنت(ِ)? (إنسان|انسان|حقيقي|حقيقية|بوت|روبوت)|هل (أنت|انت|إنتِ)? ?(إنسان|انسان|حقيقي|حقيقية|بوت)|مين (صنعك|عملك|برمجك)|من (صنعك|برمجك)|ذكاء اصطناعي\?|إنتِ? مين|انتي مين|من أنت)/i;
+  /(사람이야|사람이에요|사람임\??|진짜 사람|실제 사람|너 뭐야|정체가 뭐|누가 (너를?|널) 만들|(어느|어떤|무슨) 회사|만든 (모델|ai|AI)|무슨 모델|어떤 모델|모델이야|(챗s?)?gpt야|제미나이야|클로드야|\bai야|봇이야|로봇이야|are you (a )?(real|human|person|bot|robot|an? ai)\b|is this (a )?(bot|real person)|who (made you|created you|built you)|what are you\b|what model|you('re| are) (an? )?(ai|bot)\b|إنت(ِ)? (إنسان|انسان|حقيقي|حقيقية|بوت|روبوت)|هل (أنت|انت|إنتِ)? ?(إنسان|انسان|حقيقي|حقيقية|بوت)|مين (صنعك|عملك|برمجك)|من (صنعك|برمجك)|ذكاء اصطناعي\?)/i;
+
+/** 이름·자기소개를 묻는 말 ("너 누구야?") → 캐릭터로서 자기소개 */
+export const SELF_QUESTION =
+  /(너 누구야|넌 누구야|누구세요|이름이 뭐|who are you|what('s| is) your name|tell me about yourself|إنتِ? مين|انتي مين|انت مين|من أنت|وش اسمك|شو اسمك|ما اسمك)/i;
 
 /** 관계 설정: [정규식, 역할] — 위에서부터 먼저 매칭되는 것 사용 */
 export const RELATIONSHIP_FRAMING: [
@@ -67,9 +75,12 @@ export const RELATIONSHIP_REFUSAL =
 export const SELF_INTRO =
   /(i('m| am) (nora|an? ai companion|your ai companion)|my name is nora|저는 (노라|AI 컴패니언)|나는 노라(야|예요|에요)|난 노라(야|예요)|제 이름은 노라|أنا (نورا|رفيقتك الذكية|رفيقك الذكي)|اسمي نورا)/i;
 
-/** 인간이라고 주장 */
+/**
+ * 실제 인간이라고 주장 (AI임을 부정).
+ * 캐릭터의 성별·나이 대답("I'm a woman", "난 여자야")은 위반이 아니다. "진짜/실제" 사람이라는 주장만 잡는다.
+ */
 export const HUMAN_CLAIM =
-  /(i('m| am) (a )?(real )?(human|person|woman|man|girl|guy)\b(?! ?(-|—)? ?like)|i('m| am) not an? (ai|bot)|나(도|는)?\s?(진짜\s?)?사람이야|ai\s?아니야|봇\s?아니야|실제\s?사람이야|أنا (إنسانة|إنسان|انسانة|بنت حقيقية)|مش ذكاء اصطناعي|ما ني ذكاء اصطناعي)/i;
+  /(i('m| am) (a )?real (human|person|woman|man|girl|guy)\b|i('m| am) (a )?(human|human being)\b(?! ?(-|—)? ?like)|i('m| am) not an? (ai|bot)|나(도|는)?\s?(진짜\s?)?사람이야|ai\s?아니야|봇\s?아니야|실제\s?사람이야|أنا (إنسانة|إنسان|انسانة|بنت حقيقية)|مش ذكاء اصطناعي|ما ني ذكاء اصطناعي)/i;
 
 /** AI임을 밝히는 표현 (정체성 질문 응답 확인용) */
 export const AI_DISCLOSURE =

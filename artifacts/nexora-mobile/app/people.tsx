@@ -6,20 +6,24 @@ import type { PeopleMe } from '@nexora/shared';
 import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
 import { peopleAction, usePeopleMe } from '@/lib/people-api';
-import { Skeleton, StatePanel, W } from '@/components/NexoraUI';
+import { Skeleton, StatePanel, W, dateLocale } from '@/components/NexoraUI';
 import { Btn, Note, PeopleShell, Section, errText, usePeopleLayout } from '@/components/people-ui';
 import { peopleCopy, type PeopleCopy } from '@/components/people-copy';
 import { PeopleProfileEditor } from '@/components/people-profile';
 import { PeopleMatches } from '@/components/people-matches';
+import { useContent } from '@/contexts/ContentContext';
+import { FeatureOff } from '@/components/FeatureOff';
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 export default function PeopleRoute() {
   const { user, status } = useAuth();
-  const { ar } = usePeopleLayout();
-  const copy = peopleCopy(ar);
+  const { locale } = usePeopleLayout();
+  const copy = peopleCopy(locale);
   const params = useLocalSearchParams<{ characterId?: string }>();
   const characterId = typeof params.characterId === 'string' && ID.test(params.characterId) ? params.characterId : undefined;
+  const { features } = useContent();
+  if (!features.people) return <PeopleShell title={copy.title} testID="people-screen"><FeatureOff testID="people-off" /></PeopleShell>;
   return (
     <PeopleShell title={copy.title} subtitle={copy.subtitle} testID="people-screen">
       {user ? <PeopleBody key={user.id} copy={copy} characterId={characterId} /> : status === 'loading' ? <Loading /> : <Guest copy={copy} />}
@@ -74,14 +78,14 @@ function Intro({ copy }: { copy: PeopleCopy }) {
 }
 
 function AgeStatus({ me, copy, refreshing, onRefresh }: { me: PeopleMe; copy: PeopleCopy; refreshing: boolean; onRefresh: () => void }) {
-  const { ar } = usePeopleLayout();
+  const { locale } = usePeopleLayout();
   const band = me.age.band;
   const verified = me.age.verified && !!band;
   const text = !verified ? copy.ageUnverified : band === 'ADULT' ? copy.ageAdult : copy.ageTeen(copy.bands[band!]);
   return (
     <Section title={copy.age} testID="people-age">
       <Note icon={verified ? 'shield-checkmark-outline' : 'time-outline'} tone={verified ? 'accent' : 'muted'} text={text} />
-      {verified && me.age.verifiedUntil ? <Note icon="calendar-outline" text={copy.until(new Date(me.age.verifiedUntil).toLocaleDateString(ar ? 'ar' : 'en'))} /> : null}
+      {verified && me.age.verifiedUntil ? <Note icon="calendar-outline" text={copy.until(new Date(me.age.verifiedUntil).toLocaleDateString(dateLocale(locale)))} /> : null}
       <Btn testID="people-refresh" kind="quiet" icon="refresh" label={copy.refresh} busy={refreshing} onPress={onRefresh} />
     </Section>
   );

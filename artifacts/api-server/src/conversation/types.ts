@@ -2,7 +2,7 @@ import type { CompanionMode } from '@nexora/shared';
 import type { ContentLevel } from '../ai/persona/content-policy';
 import type { ChatMessage } from '../ai/types';
 
-export type Lang = 'ko' | 'en' | 'ar';
+export type Lang = 'ko' | 'en' | 'ar' | 'ja' | 'zh';
 export type CompanionGender = 'female' | 'male' | 'neutral';
 export type UserGender = 'female' | 'male' | 'unspecified';
 
@@ -13,6 +13,7 @@ export type RelationshipRole = 'girlfriend' | 'boyfriend' | 'partner' | 'best-fr
 export type Intent =
   | 'closing'
   | 'identity_question'
+  | 'self_question'
   | 'relationship_framing'
   | 'advice_request'
   | 'service_question'
@@ -34,6 +35,16 @@ export interface TurnAnalysis {
   recentQuestionRate: number;
   /** 직전 AI 응답이 질문으로 끝났는지 */
   lastReplyEndedWithQuestion: boolean;
+  /** 사용자 메시지 수 (말 길이 리듬을 돌리는 데 쓴다) */
+  turnIndex: number;
+  /** 사용자가 자기 이야기를 했는지 (질문이 아닌, 내용 있는 문장) */
+  userShared: boolean;
+  /** 사용자가 AI에게 질문했는지 */
+  userAskedYou: boolean;
+  /** 최근 AI 응답 3개의 첫 마디 (같은 시작 반복 방지) */
+  recentOpeners: string[];
+  /** 최근 AI 응답 3개의 문장들 (같은 문장 반복 감지) */
+  recentSentences: string[];
   safety: { possibleMinor: boolean; crisis: boolean };
 }
 
@@ -41,6 +52,7 @@ export interface TurnAnalysis {
 export type Act =
   | 'farewell'
   | 'honest_ai_answer'
+  | 'introduce'
   | 'accept_role'
   | 'reciprocate_affection'
   | 'be_present'
@@ -50,7 +62,13 @@ export type Act =
   | 'help'
   | 'inform';
 
+export type ReplyShape = 'tiny' | 'normal' | 'longer';
+
 export interface ResponsePlan {
+  /** 이번 답장 길이 (매번 같은 모양이 되지 않게 돌린다) */
+  shape?: ReplyShape;
+  /** 사용자가 한 이야기에 구체적으로 되묻기 */
+  askFollowUp?: boolean;
   acts: Act[];
   /** 권장 최대 문장 수 */
   maxSentences: number;
@@ -63,20 +81,68 @@ export interface ResponsePlan {
   allowSelfIntro: boolean;
 }
 
+/**
+ * 캐릭터 페르소나 (캐릭터 카탈로그에서 만든다). 있으면 이 캐릭터로서 대화한다.
+ * 클라이언트가 보낸 텍스트가 아니라 서버 카탈로그에서만 만든다 (프롬프트 주입 방지).
+ */
+export interface CharacterPersona {
+  id: string;
+  name: string;
+  /** 아랍어 표기 (없으면 name) */
+  nameAr?: string;
+  gender: CompanionGender;
+  age: number;
+  occupation: string;
+  home: string;
+  bio: string;
+  personality: string;
+  relationshipStyle: string;
+  conversationStyle: string;
+  interests: string[];
+  /** 대화를 여는 캐릭터의 첫 대사 (장면·말투의 기준) */
+  openingLine?: string;
+  /** AI 전용 상세 배경 (앱 카드 소개보다 자세하게) */
+  backstory?: string;
+  /** 말투 예시 (그대로 반복하지 않고 목소리만 따라 한다) */
+  sampleLines?: string[];
+  /** 절대 하지 않는 것 */
+  neverDo?: string[];
+  world?: {
+    name: string;
+    genre: string;
+    setting: string;
+    premise: string;
+    rules: string[];
+  };
+}
+
 export interface ConversationOptions {
   mode?: CompanionMode;
+  /** 이 캐릭터로서 대화 (없으면 모드 카드의 기본 동반자) */
+  character?: CharacterPersona;
   companionGender?: CompanionGender;
   userGender?: UserGender;
   /** 아랍어 방언 (기본 white) */
   arabicDialect?: 'white' | 'saudi';
   /** 앱 언어 (메시지로 언어 판단이 어려울 때) */
   appLocale?: Lang;
+  /** 이 대화의 오래된 부분을 요약한 기억 메모 */
+  memory?: string;
+  /** 시간 감각: 직전 메시지 이후 지난 시간, 사용자 현지 시각 */
+  timing?: ChatTiming;
   maxOutputTokens?: number;
   signal?: AbortSignal;
 }
 
+export interface ChatTiming {
+  gapMinutes?: number;
+  localTime?: string;
+}
+
 export interface OrchestratorConfig {
   contentLevel?: ContentLevel;
+  /** 대화 답장 temperature (없으면 LLM 서버 기본값) */
+  temperature?: number;
 }
 
 export type { ChatMessage };

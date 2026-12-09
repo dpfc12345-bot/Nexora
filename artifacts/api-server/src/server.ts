@@ -7,19 +7,57 @@ import { createPeopleStore } from './people/store';
 import { isLoopbackHost } from '@nexora/shared';
 import { createDbClient } from '@nexora/db';
 import { createAuthStore } from './auth/store';
+import { createGoogleUserStore, googleConfigFromEnv } from './auth/google';
+import { createGuestPreview } from './guest/dependencies';
+import { createMediaProvider } from './media/provider';
+import { createCreditStore } from './media/store';
+import { createAdminDataStore } from './admin/store';
+import { createContentStore, initContent, startAutoReload } from './content/store';
+import { appSettings } from './content/state';
 
 const env = getEnv();
 const authEnv = getAuthEnv();
 const prisma = createDbClient(authEnv.DATABASE_URL);
 const llm = createLlmAdapter(env);
+const sessionOptions = { secret: authEnv.SESSION_SECRET, secure: env.NODE_ENV === 'production' };
+// 사내 QA: 가입 없이 바로 시작. 비회원 둘러보기·체험 대화를 켜고, 체험 대화도 사내 LLM으로 답한다
+// (24시간 횟수 제한은 guest store가 관리). production에서는 켜지지 않는다.
+const guestPreviewEnabled = env.NODE_ENV !== 'production' && env.QA_CHAT_ENABLED;
+// 어드민에서 관리하는 콘텐츠: DB가 비어 있으면 코드의 기본값과 기본 영상으로 채운다.
+const uploadsDir = fileURLToPath(new URL('../var/uploads', import.meta.url));
+const content = createContentStore(prisma);
+const mobileVideos = fileURLToPath(new URL('../../nexora-mobile/public/videos/', import.meta.url));
+await initContent(prisma, content, {
+  uploadsDir,
+  videos: Object.fromEntries(['yuna', 'lucien', 'rian', 'mira'].map((id) => [id, `${mobileVideos}justu-${id}.mp4`])),
+  operationsDefaults: { mediaImageCredits: env.MEDIA_IMAGE_CREDITS, mediaVideoCredits: env.MEDIA_VIDEO_CREDITS },
+});
+startAutoReload(content);
+const adminData = createAdminDataStore(prisma);
+const promoted = await adminData.promoteAdmins(env.ADMIN_EMAILS);
+if (promoted) console.log(`[admin] ADMIN_EMAILS: ${promoted} account(s) promoted to admin`);
+
 const app = createApp({
   people: createPeopleStore(prisma),
+  media: {
+    credits: createCreditStore(prisma),
+    provider: createMediaProvider(env),
+    // 단가는 어드민 > 설정에서 바꾼다 (요청마다 현재 값을 읽는다)
+    costs: {
+      get image() { return appSettings().operations.mediaImageCredits; },
+      get video() { return appSettings().operations.mediaVideoCredits; },
+    },
+    allowDevGrant: env.NODE_ENV !== 'production',
+  },
+  ...(guestPreviewEnabled ? { guestPreview: createGuestPreview(prisma, sessionOptions, llm, env.AI_CHAT_TEMPERATURE) } : {}),
   env,
   llm,
   auth: {
     store: createAuthStore(prisma),
-    session: { secret: authEnv.SESSION_SECRET, secure: env.NODE_ENV === 'production' },
+    session: sessionOptions,
   },
+  google: { config: googleConfigFromEnv(env), users: createGoogleUserStore(prisma) },
+  admin: { content, data: adminData, uploadsDir, adminEmails: env.ADMIN_EMAILS, llm },
   avatarUsageLogFile: fileURLToPath(new URL('../var/avatar-usage.jsonl', import.meta.url)),
 });
 

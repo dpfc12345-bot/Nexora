@@ -9,12 +9,16 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
 import { apiRequest } from '@/lib/query-client';
 import { peopleAction, usePeopleConnections, usePeopleMessages } from '@/lib/people-api';
-import { Skeleton, StatePanel, W } from '@/components/NexoraUI';
+import { Skeleton, StatePanel, W, dateLocale } from '@/components/NexoraUI';
+import type { AppLocale } from '@/contexts/LocaleContext';
+import { useContent } from '@/contexts/ContentContext';
+import { FeatureOff } from '@/components/FeatureOff';
 import { Btn, Note, PeopleShell, PersonMark, RealBadge, errText, isAccessError, newClientId, ps, usePeopleLayout } from '@/components/people-ui';
+import { langProps } from '@/lib/text-lang';
 
 type Reason = 'HARASSMENT' | 'SEXUAL_CONTENT' | 'UNDERAGE' | 'OTHER';
 
-const C = (ar: boolean) => ar ? {
+const C = (locale: AppLocale) => locale === 'ko' ? C_KO : locale === 'ja' ? C_JA : locale === 'zh' ? C_ZH : locale === 'ar' ? {
   title: 'محادثة مع شخص حقيقي', back: 'رجوع', unavailable: 'المحادثة غير متاحة', unavailableBody: 'قد يكون الاتصال انتهى أو تم الحظر أو لم يعد لديك صلاحية. لم تعد الرسائل معروضة.', toPeople: 'العودة إلى الأشخاص',
   signin: 'سجّل الدخول لفتح هذه المحادثة.', signinBtn: 'تسجيل الدخول', loadErr: 'تعذّر تحميل الرسائل', retry: 'إعادة المحاولة',
   poll: 'تُحدّث الرسائل كل 3 ثوانٍ أثناء فتح الشاشة. لا إشعارات فورية ولا حالة اتصال.', earlier: 'تحميل رسائل أقدم',
@@ -38,14 +42,55 @@ const C = (ar: boolean) => ar ? {
   submit: 'Submit report', cancel: 'Cancel', you: 'You',
 };
 
+const C_KO = {
+  title: '실제 사람과 채팅', back: '뒤로', unavailable: '대화를 열 수 없어요', unavailableBody: '연결이 끝났거나, 차단됐거나, 더 이상 접근 권한이 없을 수 있어요. 메시지는 더 이상 표시되지 않아요.', toPeople: '사람 목록으로 돌아가기',
+  signin: '이 대화를 열려면 로그인하세요.', signinBtn: '로그인', loadErr: '메시지를 불러오지 못했어요', retry: '다시 시도',
+  poll: '이 화면이 열려 있는 동안 3초마다 메시지를 새로고침해요. 푸시 알림이나 접속 상태 표시는 없어요.', earlier: '이전 메시지 불러오기',
+  empty: '아직 메시지가 없어요. 공통 관심사로 먼저 인사해 보세요. 연락처나 위치는 공유하지 마세요.', placeholder: '메시지 입력…', send: '보내기',
+  failed: '메시지를 보내지 못했어요. 작성한 내용은 남아 있으니 다시 시도해 주세요.', safety: '안전', block: '차단', report: '신고',
+  blockBody: '이 사람과 대화가 바로 숨겨지고, 서로 다시 연락할 수 없어요. 차단은 되돌릴 수 없어요.', blockConfirm: '차단하기',
+  reportBody: '신고하면 이 사람도 함께 차단돼요. 채팅을 자동으로 모니터링하지 않으며, 담당자의 즉시 검토는 보장되지 않아요.', reason: '사유',
+  reasons: { HARASSMENT: '괴롭힘 또는 욕설', SEXUAL_CONTENT: '성적인 콘텐츠', UNDERAGE: '나이가 맞지 않는 것 같아요', OTHER: '기타' },
+  details: '자세한 내용 (선택)', evidence: '증거로 첨부한 메시지', evidenceHint: '상대방 메시지를 길게 눌러 첨부할 수 있어요 (선택).', clear: '삭제',
+  submit: '신고하기', cancel: '취소', you: '나',
+};
+
+const C_JA = {
+  title: 'リアルな人とチャット', back: '戻る', unavailable: '会話を開けません', unavailableBody: 'つながりが終了したか、ブロックされたか、アクセス権がなくなった可能性があります。メッセージはもう表示されません。', toPeople: '一覧に戻る',
+  signin: 'この会話を開くにはログインしてください。', signinBtn: 'ログイン', loadErr: 'メッセージを読み込めませんでした', retry: '再試行',
+  poll: 'この画面を開いている間、3秒ごとにメッセージを更新します。プッシュ通知やオンライン状態の表示はありません。', earlier: '以前のメッセージを読み込む',
+  empty: 'まだメッセージはありません。共通の趣味の話題であいさつしてみよう。連絡先や居場所は共有しないでください。', placeholder: 'メッセージを入力…', send: '送信',
+  failed: 'メッセージを送信できませんでした。入力内容は残っているので、もう一度お試しください。', safety: '安全', block: 'ブロック', report: '通報',
+  blockBody: 'この人との会話はすぐに非表示になり、お互いに連絡できなくなります。ブロックは取り消せません。', blockConfirm: 'ブロックする',
+  reportBody: '通報すると、この人も同時にブロックされます。チャットの自動監視は行っておらず、担当者による即時の確認は保証されません。', reason: '理由',
+  reasons: { HARASSMENT: '嫌がらせ・暴言', SEXUAL_CONTENT: '性的なコンテンツ', UNDERAGE: '年齢が正しくないようです', OTHER: 'その他' },
+  details: '詳細（任意）', evidence: '証拠として添付したメッセージ', evidenceHint: '相手のメッセージを長押しすると添付できます（任意）。', clear: '削除',
+  submit: '通報する', cancel: 'キャンセル', you: 'あなた',
+};
+
+const C_ZH = {
+  title: '与真人聊天', back: '返回', unavailable: '无法打开对话', unavailableBody: '连接可能已结束、已被屏蔽，或你已没有访问权限。消息将不再显示。', toPeople: '返回列表',
+  signin: '请登录后打开此对话。', signinBtn: '登录', loadErr: '消息加载失败', retry: '重试',
+  poll: '此页面打开期间，每 3 秒刷新一次消息。没有推送通知，也不显示在线状态。', earlier: '加载更早的消息',
+  empty: '还没有消息。从共同兴趣聊起，先打个招呼吧。请勿分享联系方式或所在位置。', placeholder: '输入消息…', send: '发送',
+  failed: '消息发送失败。已输入的内容仍保留，请重试。', safety: '安全', block: '屏蔽', report: '举报',
+  blockBody: '与此人的对话将立即隐藏，双方将无法再联系。屏蔽后无法撤销。', blockConfirm: '确认屏蔽',
+  reportBody: '举报后也会同时屏蔽此人。我们不会自动监控聊天内容，也无法保证工作人员立即审核。', reason: '原因',
+  reasons: { HARASSMENT: '骚扰或辱骂', SEXUAL_CONTENT: '色情内容', UNDERAGE: '年龄似乎不符', OTHER: '其他' },
+  details: '详细说明（可选）', evidence: '作为证据附上的消息', evidenceHint: '长按对方的消息即可附上（可选）。', clear: '移除',
+  submit: '提交举报', cancel: '取消', you: '我',
+};
+
 export default function PersonChatRoute() {
   const { user, status } = useAuth();
   const params = useLocalSearchParams<{ id: string }>();
   const id = typeof params.id === 'string' ? params.id : undefined;
-  const { ar } = usePeopleLayout();
+  const { locale } = usePeopleLayout();
   const router = useRouter();
   const colors = useColors();
-  const c = C(ar);
+  const c = C(locale);
+  const { features } = useContent();
+  if (!features.people) return <PeopleShell title={c.title}><FeatureOff testID="person-chat-off" /></PeopleShell>;
   if (!user) {
     return (
       <PeopleShell title={c.title}>
@@ -61,9 +106,9 @@ function PersonChat({ id }: { id?: string }) {
   const colors = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const bottomInset = Platform.OS === 'web' ? Math.max(insets.bottom, 34) : insets.bottom;
-  const { ar, ta, row, isRTL } = usePeopleLayout();
-  const c = C(ar);
+  const bottomInset = Platform.OS === 'web' ? Math.max(insets.bottom, 8) : insets.bottom;
+  const { locale, ta, row, isRTL } = usePeopleLayout();
+  const c = C(locale);
   const conns = usePeopleConnections(!!id);
   const conn = conns.data?.connections.find((x) => x.id === id);
   const connOk = !!conn && conn.status === 'ACCEPTED';
@@ -237,8 +282,8 @@ function PersonChat({ id }: { id?: string }) {
             return (
               <Pressable testID={`person-msg-${m.id}`} disabled={m.isMine || panel !== 'report'} onLongPress={() => setEvidence(m)} delayLongPress={300} style={{ flexDirection: 'row', justifyContent: alignEnd ? 'flex-end' : 'flex-start' }}>
                 <View style={{ maxWidth: '82%', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18, backgroundColor: m.isMine ? colors.primary : colors.secondary, borderWidth: picked ? 1.5 : 0, borderColor: colors.accent }}>
-                  <Text selectable style={{ color: m.isMine ? colors.primaryForeground : colors.foreground, fontSize: 15.5, lineHeight: 21, writingDirection: 'auto' }}>{m.text}</Text>
-                  <Text style={{ color: m.isMine ? colors.primaryForeground : colors.mutedForeground, opacity: 0.75, fontSize: 10.5, marginTop: 3, textAlign: 'right' }}>{new Date(m.createdAt).toLocaleTimeString(ar ? 'ar' : 'en', { hour: 'numeric', minute: '2-digit' })}</Text>
+                  <Text selectable style={{ color: m.isMine ? colors.primaryForeground : colors.foreground, fontSize: 15.5, lineHeight: 21, writingDirection: 'auto' }} {...langProps(m.text)}>{m.text}</Text>
+                  <Text style={{ color: m.isMine ? colors.primaryForeground : colors.mutedForeground, opacity: 0.75, fontSize: 10.5, marginTop: 3, textAlign: 'right' }}>{new Date(m.createdAt).toLocaleTimeString(dateLocale(locale), { hour: 'numeric', minute: '2-digit' })}</Text>
                 </View>
               </Pressable>
             );

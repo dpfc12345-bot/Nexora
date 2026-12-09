@@ -4,18 +4,20 @@ import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useChat } from '@/contexts/ChatContext';
-import { useLocale } from '@/contexts/LocaleContext';
+import { useContent } from '@/contexts/ContentContext';
+import { pick, useLocale } from '@/contexts/LocaleContext';
 import { useColors } from '@/hooks/useColors';
 import { W } from '@/components/NexoraUI';
 
 export default function TabsLayout() {
   const { threads } = useChat();
+  const { features } = useContent();
   const { locale } = useLocale();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const ar = locale === 'ar';
 
-  const webBottom = Platform.OS === 'web' ? 34 : insets.bottom;
+  const webBottom = Platform.OS === 'web' ? Math.max(insets.bottom, 6) : insets.bottom;
   const activeChats = threads.length;
   return (
     <Tabs
@@ -38,15 +40,25 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: ar ? 'اكتشف' : 'Discover',
+          title: pick(locale, { ar: 'اكتشف', ko: '발견', ja: '見つける', zh: '发现', en: 'Discover' }),
           tabBarButtonTestID: 'tab-discover',
           tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'compass' : 'compass-outline'} size={23} color={color as string} />,
         }}
       />
       <Tabs.Screen
+        name="studio"
+        options={{
+          title: pick(locale, { ar: 'الاستوديو', ko: '스튜디오', ja: 'スタジオ', zh: '工作室', en: 'Studio' }),
+          tabBarButtonTestID: 'tab-studio',
+          // 어드민이 스튜디오를 끄면 탭을 숨긴다
+          href: features.studio ? undefined : null,
+          tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'color-palette' : 'color-palette-outline'} size={23} color={color as string} />,
+        }}
+      />
+      <Tabs.Screen
         name="chats"
         options={{
-          title: ar ? 'المحادثات' : 'Chats',
+          title: pick(locale, { ar: 'المحادثات', ko: '채팅', ja: 'チャット', zh: '聊天', en: 'Chats' }),
           tabBarButtonTestID: 'tab-chats',
           tabBarBadge: activeChats > 0 ? activeChats : undefined,
           tabBarBadgeStyle: { backgroundColor: colors.primary, color: colors.primaryForeground, fontSize: 10 },
@@ -56,7 +68,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="account"
         options={{
-          title: ar ? 'الحساب' : 'Account',
+          title: pick(locale, { ar: 'الحساب', ko: '계정', ja: 'アカウント', zh: '我的', en: 'Account' }),
           tabBarButtonTestID: 'tab-account',
           tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'person-circle' : 'person-circle-outline'} size={24} color={color as string} />,
         }}

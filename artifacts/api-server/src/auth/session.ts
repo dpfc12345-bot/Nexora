@@ -54,6 +54,7 @@ export function readCookie(req: Request, name: string): string | null {
 export interface ResolvedSession {
   session: AuthSessionRecord;
   user: AuthUser;
+  role: 'USER' | 'ADMIN';
   tokenHash: string;
 }
 
@@ -67,13 +68,15 @@ export async function resolveSession(
   const tokenHash = sessionTokenHash(token, options.secret);
   const session = await store.findSessionByTokenHash(tokenHash);
   if (!session) return null;
-  if (session.expiresAt.getTime() <= Date.now()) {
+  // 만료됐거나 정지된 계정의 세션은 지운다.
+  if (session.expiresAt.getTime() <= Date.now() || session.user.status === 'SUSPENDED') {
     await store.deleteSessionByTokenHash(tokenHash);
     return null;
   }
   return {
     session,
     user: { id: session.user.id, email: session.user.email },
+    role: session.user.role ?? 'USER',
     tokenHash,
   };
 }

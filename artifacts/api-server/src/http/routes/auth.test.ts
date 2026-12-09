@@ -210,7 +210,7 @@ describe('portable auth and discovery routes', () => {
     expect(unknown.body.error.code).toBe(incorrect.body.error.code);
   });
 
-  it('persists Like/Pass per user and excludes swiped characters', async () => {
+  it('persists Like/Pass per user; the home list keeps everyone, the swipe list knows who was swiped', async () => {
     const { app } = createTestApp();
     const register = await request(app).post('/v1/auth/register').send(credentials);
     const cookie = register.headers['set-cookie']?.[0]?.split(';')[0] ?? '';
@@ -225,9 +225,9 @@ describe('portable auth and discovery routes', () => {
     const after = await request(app).get('/v1/discovery').set('Cookie', cookie);
 
     expect(swipe.body).toMatchObject({ characterId: 'nora', action: 'LIKE' });
-    expect(after.body.characters.some((character: { id: string }) => character.id === 'nora')).toBe(
-      false,
-    );
+    expect(after.body.characters.length).toBe(initial.body.characters.length);
+    const swiped = await request(app).get('/v1/me/swipes').set('Cookie', cookie);
+    expect(swiped.body).toEqual({ characterIds: ['nora'] });
   });
 
   it('requires authentication and rejects unknown profiles or invalid actions', async () => {
@@ -244,5 +244,89 @@ describe('portable auth and discovery routes', () => {
       (await request(app).put('/v1/me/swipes/nora').set('Cookie', cookie).send({ action: 'MAYBE' }))
         .status,
     ).toBe(400);
+  });
+});
+
+describe('google login', () => {
+  const config = { clientId: 'client-123', clientSecret: 'secret-xyz', redirectUri: 'https://justu.test/api/v1/auth/google/callback' };
+  const idToken = (claims: Record<string, unknown>) =>
+    `h.${Buffer.from(JSON.stringify({ iss: 'https://accounts.google.com', aud: 'client-123', exp: Math.floor(Date.now() / 1000) + 600, ...claims })).toString('base64url')}.s`;
+
+  function googleApp(claims: Record<string, unknown>, enabled = true) {
+    const store = new MemoryAuthStore();
+    const seenBodies: string[] = [];
+    const fakeFetch = (async (_url: unknown, init?: { body?: unknown }) => {
+      seenBodies.push(String(init?.body));
+      return new Response(JSON.stringify({ id_token: idToken(claims) }), { status: 200 });
+    }) as typeof fetch;
+    const users = {
+      async upsertGoogleUser({ email }: { sub: string; email: string }) {
+        const existing = await store.findUserByEmail(email);
+        return existing ?? store.createUser(email, '');
+      },
+    };
+    const app = createApp({
+      env: { NODE_ENV: 'test', QA_CHAT_ENABLED: false, QA_CHAT_RATE_LIMIT_PER_MIN: 3 },
+      llm: new MockAdapter(0),
+      auth: { store, session: { secret: 'test-session-secret-'.repeat(3), secure: false } },
+      google: { config: enabled ? config : null, users, fetch: fakeFetch },
+    });
+    return { app, store, seenBodies };
+  }
+
+  async function startLogin(app: ReturnType<typeof createApp>, returnTo = '/auth?next=chat&characterId=yuna') {
+    const start = await request(app).get(`/v1/auth/google/start?returnTo=${encodeURIComponent(returnTo)}`);
+    const location = new URL(start.headers.location ?? "");
+    const stateCookie = (start.headers['set-cookie'] as unknown as string[])[0]!.split(';')[0]!;
+    return { start, location, stateCookie, state: location.searchParams.get('state')! };
+  }
+
+  it('reports whether google login is configured', async () => {
+    expect((await request(googleApp({}).app).get('/v1/auth/google/status')).body).toEqual({ enabled: true });
+    expect((await request(googleApp({}, false).app).get('/v1/auth/google/status')).body).toEqual({ enabled: false });
+  });
+
+  it('signs in with a verified google account and returns to the app path', async () => {
+    const { app, store, seenBodies } = googleApp({ sub: 'g-1', email: 'Mina@Gmail.com', email_verified: true });
+    const { location, stateCookie, state } = await startLogin(app);
+    expect(location.origin).toBe('https://accounts.google.com');
+    expect(location.searchParams.get('client_id')).toBe('client-123');
+    expect(location.searchParams.get('code_challenge_method')).toBe('S256');
+
+    const callback = await request(app).get(`/v1/auth/google/callback?code=abc&state=${state}`).set('Cookie', stateCookie);
+    expect(callback.status).toBe(303);
+    expect(callback.headers.location).toBe('/auth?next=chat&characterId=yuna');
+    expect(seenBodies[0]).toContain('code_verifier=');
+    const session = (callback.headers['set-cookie'] as unknown as string[]).find((c) => c.startsWith('nexora_session='))!;
+    const me = await request(app).get('/v1/auth/me').set('Cookie', session.split(';')[0]!);
+    expect(me.body.user.email).toBe('mina@gmail.com');
+    expect(store.users.size).toBe(1);
+  });
+
+  it('rejects a forged state, unverified email, wrong audience, and external return paths', async () => {
+    const ok = googleApp({ sub: 'g-1', email: 'a@b.com', email_verified: true });
+    const { stateCookie } = await startLogin(ok.app);
+    const forged = await request(ok.app).get('/v1/auth/google/callback?code=abc&state=other').set('Cookie', stateCookie);
+    expect(forged.headers.location).toContain('authError=google');
+
+    for (const claims of [{ sub: 'g', email: 'a@b.com', email_verified: false }, { sub: 'g', email: 'a@b.com', email_verified: true, aud: 'someone-else' }]) {
+      const { app, store } = googleApp(claims);
+      const s = await startLogin(app);
+      const res = await request(app).get(`/v1/auth/google/callback?code=abc&state=${s.state}`).set('Cookie', s.stateCookie);
+      expect(res.headers.location).toContain('authError=google');
+      expect(store.sessions.size).toBe(0);
+    }
+
+    const external = await startLogin(ok.app, 'https://evil.example/');
+    const res = await request(ok.app).get(`/v1/auth/google/callback?code=abc&state=${external.state}`).set('Cookie', external.stateCookie);
+    expect(res.headers.location).toBe('/');
+    expect((await startLogin(ok.app, '//evil.example')).start.status).toBe(303);
+  });
+
+  it('does not let a google-only account sign in with an empty password', async () => {
+    const { app, store } = googleApp({ sub: 'g-1', email: 'g@b.com', email_verified: true });
+    await store.createUser('g@b.com', '');
+    const res = await request(app).post('/v1/auth/login').send({ email: 'g@b.com', password: 'a-very-long-test-password' });
+    expect(res.status).toBe(401);
   });
 });

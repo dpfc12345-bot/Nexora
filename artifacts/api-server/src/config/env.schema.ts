@@ -63,6 +63,8 @@ export const apiEnvShape = {
   // ── AI 콘텐츠 정책 ──
   /** 성인 콘텐츠 수위: standard | mature | explicit (explicit은 production 불가) */
   AI_CONTENT_LEVEL: z.enum(CONTENT_LEVELS).default('standard'),
+  /** 캐릭터 대화 temperature (0~2). 비우면 사내 LLM 서버 기본값 */
+  AI_CHAT_TEMPERATURE: z.coerce.number().min(0).max(2).optional(),
 
   // ── AI Avatar (사내 QA, Nora 1명) ──
   /** mock = 브라우저 음성/CSS 아바타 (비용 0) / live = 외부 유료 API (관리자만) */
@@ -75,6 +77,24 @@ export const apiEnvShape = {
   AVATAR_DAILY_MAX_SECONDS: z.coerce.number().int().min(60).default(3600),
   /** live 모드를 켤 수 있는 관리자 토큰 (비어 있으면 live 사용 불가) */
   QA_ADMIN_TOKEN: z.string().min(24, '최소 24자 이상이어야 합니다.').optional(),
+
+  // ── 스튜디오 AI 외모 생성 (이미지·영상) + 크레딧 과금 ──
+  /** 생성 업체 어댑터. none = 미연결(생성 불가, 과금 없음), mock = 개발용 테스트 이미지(비용 0) */
+  MEDIA_PROVIDER: z.enum(['none', 'mock']).default('none'),
+  /** 생성 1회당 차감 크레딧 */
+  MEDIA_IMAGE_CREDITS: z.coerce.number().int().min(0).default(10),
+  MEDIA_VIDEO_CREDITS: z.coerce.number().int().min(0).default(50),
+
+  // ── 구글 로그인 (Google Cloud Console → OAuth 클라이언트 ID, 웹 애플리케이션) ──
+  /** 세 값이 모두 있어야 켜진다. 비어 있으면 앱의 구글 버튼은 '준비 중'으로 보인다. */
+  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+  GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+  /** 콘솔에 등록한 승인된 리디렉션 URI와 정확히 같아야 한다 (https 또는 http://localhost) */
+  GOOGLE_REDIRECT_URI: z.url().optional(),
+
+  // ── 어드민 ──
+  /** 항상 관리자로 취급할 이메일 (쉼표로 구분). 첫 관리자 지정용, 이후엔 어드민 화면에서 지정 */
+  ADMIN_EMAILS: commaList().default([]),
 } as const;
 
 /**

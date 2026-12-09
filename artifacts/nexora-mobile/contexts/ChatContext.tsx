@@ -9,9 +9,13 @@ import {
   type ReactNode,
 } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   QA_CHAT_LIMITS,
+  CHAT_MEMORY_LIMITS,
+  chatMemoryResponseSchema,
   GUEST_TRIAL_LIMIT,
+  type CustomCharacter,
   guestChatResponseSchema,
   type GuestTrial,
   type AiCharacter,
@@ -22,11 +26,15 @@ import {
 } from '@nexora/shared';
 import { ApiError, apiRequest, queryClient } from '@/lib/query-client';
 import { useAuth } from '@/contexts/AuthContext';
-import { useLocale } from '@/contexts/LocaleContext';
+import { useLocale, type AppLocale } from '@/contexts/LocaleContext';
 
 export type ChatTurn = QaChatMessage & { id: string; createdAt: number };
 export type ChatStatus = 'idle' | 'pending' | 'error' | 'cancelled';
-export type ChatCharacterSnapshot = Pick<AiCharacter, 'id' | 'name' | 'portrait' | 'occupation' | 'age'>;
+export type ChatCharacterSnapshot = Pick<AiCharacter, 'id' | 'name' | 'portrait' | 'occupation' | 'age'> &
+  Partial<Pick<AiCharacter, 'gender' | 'openingLine' | 'ko' | 'ja' | 'zh' | 'imageUrl'>> & {
+    /** 스튜디오에서 직접 만든 캐릭터 설정 (서버가 이걸로 캐릭터를 연기한다) */
+    custom?: CustomCharacter;
+  };
 
 export type ChatThread = {
   character: ChatCharacterSnapshot;
@@ -35,7 +43,11 @@ export type ChatThread = {
   error: string | null;
   updatedAt: number;
   guestRequestId?: string;
-  requestLocale?: 'en' | 'ar';
+  requestLocale?: AppLocale;
+  /** 장기 기억: 대화창(최근 20개)에서 밀려난 오래된 대화의 요약 메모 */
+  memory?: string;
+  /** memory 가 turns[0 .. memoryUpto) 까지 담고 있다 */
+  memoryUpto?: number;
 };
 
 type ChatContextValue = {
@@ -57,6 +69,89 @@ const ChatContext = createContext<ChatContextValue | null>(null);
 const CHAT_MODE: CompanionMode = 'caring';
 export const guestTrialQueryKey = ['/v1/guest/session'] as const;
 let seq = 0;
+
+// 대화 기록은 이 기기(웹은 브라우저 localStorage)에 계정별로 저장한다. 서버에는 저장하지 않는다.
+const chatStorageKey = (owner: string) => `justu.chats.v1.${owner}`;
+const MAX_SAVED_THREADS = 60;
+const MAX_SAVED_TURNS = 200;
+/** 기억 메모를 갱신할 때 대화창에 그대로 남겨 둘 최근 메시지 수 (요약과 겹치게 둔다) */
+const MEMORY_KEEP_RECENT = 12;
+
+/** 다음 요청에서 대화창 밖으로 밀려날 메시지가 생기면, 그 앞부분을 요약할 범위 */
+export function memoryRange(turnCount: number, upto = 0): { start: number; end: number } | null {
+  if (turnCount - upto < QA_CHAT_LIMITS.maxMessages - 1) return null;
+  const end = turnCount - MEMORY_KEEP_RECENT;
+  const start = Math.max(upto, end - CHAT_MEMORY_LIMITS.maxMessagesPerUpdate);
+  return end > start ? { start, end } : null;
+}
+
+/**
+ * 서버로 보낼 대화: 말풍선 여러 개로 나뉜 연속 메시지는 하나로 합친다
+ * (user/assistant 가 번갈아 와야 하는 LLM 템플릿 대비). 최근 limit 개만.
+ */
+export function toApiMessages(turns: Pick<ChatTurn, 'role' | 'content'>[], limit: number = QA_CHAT_LIMITS.maxMessages): QaChatMessage[] {
+  const merged: QaChatMessage[] = [];
+  for (const { role, content } of turns) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.role === role) prev.content = `${prev.content}\n${content}`.slice(0, QA_CHAT_LIMITS.maxContentLength);
+    else merged.push({ role, content });
+  }
+  return merged.slice(-limit);
+}
+
+/**
+ * 답장을 말풍선으로 나눈다 (실제 메신저처럼). 줄바꿈이 있으면 줄마다,
+ * 없으면 세 문장 이상인 긴 답장만 반으로. 최대 3개.
+ */
+export function splitReply(reply: string): string[] {
+  let parts = reply.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+  if (parts.length === 1 && reply.length > 50) {
+    const sentences = reply.split(/(?<=[.!?。！？…~])\s+/u).map((s) => s.trim()).filter(Boolean);
+    if (sentences.length >= 3) {
+      const mid = Math.ceil(sentences.length / 2);
+      parts = [sentences.slice(0, mid).join(' '), sentences.slice(mid).join(' ')];
+    }
+  }
+  if (parts.length > 3) parts = [...parts.slice(0, 2), parts.slice(2).join('\n')];
+  return parts.length ? parts : [reply.trim()];
+}
+
+/** 다음 말풍선까지 '입력 중' 시간 (글자 수에 비례, 최대 2.2초) */
+const typingDelay = (text: string) => Math.min(2200, 500 + text.length * 35);
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const pad = (n: number) => String(n).padStart(2, '0');
+/** 사용자 기기의 현재 시각 (AI의 시간 감각용) */
+function localTimeLabel(d: Date): string {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())} ${WEEKDAYS[d.getDay()]}`;
+}
+
+function serializeThreads(threads: Record<string, ChatThread>): string {
+  const kept = Object.entries(threads)
+    .sort(([, a], [, b]) => b.updatedAt - a.updatedAt)
+    .slice(0, MAX_SAVED_THREADS)
+    .map(([id, t]) => [id, {
+      ...t,
+      turns: t.turns.slice(-MAX_SAVED_TURNS),
+      // 앞부분을 잘라 내면 기억 메모가 덮는 범위도 같이 당긴다
+      ...(t.memoryUpto ? { memoryUpto: Math.max(0, t.memoryUpto - Math.max(0, t.turns.length - MAX_SAVED_TURNS)) } : {}),
+      // 응답 대기 중에 닫히면 다시 열었을 때 '다시 시도'할 수 있게 둔다
+      status: t.status === 'pending' ? 'cancelled' : t.status,
+    }]);
+  return JSON.stringify(Object.fromEntries(kept));
+}
+
+function parseThreads(raw: string | null): Record<string, ChatThread> {
+  if (!raw) return {};
+  try {
+    const data = JSON.parse(raw) as Record<string, ChatThread>;
+    if (!data || typeof data !== 'object') return {};
+    return Object.fromEntries(Object.entries(data).filter(([id, t]) =>
+      t && typeof t === 'object' && t.character?.id === id && Array.isArray(t.turns)
+      && t.turns.every((x) => x && (x.role === 'user' || x.role === 'assistant') && typeof x.content === 'string')));
+  } catch { return {}; }
+}
 const newId = () => `t${Date.now().toString(36)}${(seq++).toString(36)}`;
 
 export function ChatProvider({ children }: { children: ReactNode }) {
@@ -70,9 +165,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     retry: false,
     refetchOnMount: 'always',
   });
-  // Memory only: keyed by user id, then character id. Never persisted.
+  // 계정(게스트는 'guest')별 → 캐릭터별 대화. 이 기기에만 저장된다.
   const [store, setStore] = useState<{ owner: string; threads: Record<string, ChatThread> }>({ owner: 'guest', threads: {} });
   const controllers = useRef<Record<string, AbortController>>({});
+  const memoryBusy = useRef<Record<string, boolean>>({});
   const localeRef = useRef(locale);
   localeRef.current = locale;
   const storeRef = useRef(store);
@@ -94,6 +190,30 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     });
   }, [userId, handoffUserId]);
 
+  // 저장된 대화 불러오기 (불러오기 전에는 저장하지 않아 기존 기록을 덮어쓰지 않는다)
+  const hydratedOwner = useRef<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    hydratedOwner.current = null;
+    AsyncStorage.getItem(chatStorageKey(userId))
+      .then((raw) => {
+        if (!alive) return;
+        const saved = parseThreads(raw);
+        setStore((prev) => (prev.owner !== userId ? prev : { owner: userId, threads: { ...saved, ...prev.threads } }));
+      })
+      .catch(() => undefined)
+      .finally(() => { if (alive) hydratedOwner.current = userId; });
+    return () => { alive = false; };
+  }, [userId]);
+
+  useEffect(() => {
+    if (hydratedOwner.current !== store.owner) return;
+    const timer = setTimeout(() => {
+      AsyncStorage.setItem(chatStorageKey(store.owner), serializeThreads(store.threads)).catch(() => undefined);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [store]);
+
   const patch = useCallback((owner: string, characterId: string, fn: (t: ChatThread) => ChatThread) => {
     setStore((prev) => {
       if (prev.owner !== owner) return prev;
@@ -103,18 +223,64 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const request = useCallback(async (owner: string, characterId: string, turns: ChatTurn[], requestId?: string, requestLocale?: 'en' | 'ar') => {
+  /** 대화가 길어지면 오래된 부분을 기억 메모로 요약한다 (실패해도 대화에는 영향 없음, 다음 답장 뒤에 다시 시도) */
+  const updateMemory = useCallback(async (owner: string, characterId: string, turns: ChatTurn[], locale: AppLocale) => {
+    const thread = storeRef.current.threads[characterId];
+    if (!thread || memoryBusy.current[characterId]) return;
+    const upto = thread.memoryUpto ?? 0;
+    const range = memoryRange(turns.length, upto);
+    if (!range) return;
+    memoryBusy.current[characterId] = true;
+    try {
+      const custom = thread.character.custom;
+      const payload = await apiRequest(owner === 'guest' ? 'v1/guest/chat/memory' : 'v1/qa/chat/memory', {
+        method: 'POST',
+        body: JSON.stringify({
+          characterId,
+          locale,
+          ...(thread.memory ? { memory: thread.memory } : {}),
+          messages: toApiMessages(turns.slice(range.start, range.end), CHAT_MEMORY_LIMITS.maxMessagesPerUpdate),
+          localTime: localTimeLabel(new Date()),
+          ...(custom ? { customCharacter: custom } : {}),
+        }),
+      });
+      const { memory } = chatMemoryResponseSchema.parse(payload);
+      patch(owner, characterId, (t) => ((t.memoryUpto ?? 0) !== upto ? t : { ...t, memory: memory || t.memory, memoryUpto: range.end }));
+    } catch {
+      /* 다음 답장 뒤에 다시 시도 */
+    } finally {
+      delete memoryBusy.current[characterId];
+    }
+  }, [patch]);
+
+  const request = useCallback(async (owner: string, characterId: string, turns: ChatTurn[], requestId?: string, requestLocale?: AppLocale) => {
     controllers.current[characterId]?.abort();
     const controller = new AbortController();
     controllers.current[characterId] = controller;
     const requestedLocale = requestLocale ?? localeRef.current;
     const ar = requestedLocale === 'ar';
+    const ja = requestedLocale === 'ja';
+    const zh = requestedLocale === 'zh';
+    const custom = storeRef.current.threads[characterId]?.character.custom;
+    const memory = storeRef.current.threads[characterId]?.memory;
+    // 시간 감각: 직전 메시지 이후 지난 시간 + 사용자 현지 시각
+    const now = new Date();
+    const last = turns[turns.length - 1];
+    const prev = turns[turns.length - 2];
+    const gapMinutes = last && prev ? Math.max(0, Math.round((last.createdAt - prev.createdAt) / 60_000)) : undefined;
+    const timing = { localTime: localTimeLabel(now), ...(gapMinutes !== undefined ? { gapMinutes } : {}) };
     const body: QaChatRequest = {
-      messages: turns.slice(-QA_CHAT_LIMITS.maxMessages).map(({ role, content }) => ({ role, content })),
+      messages: toApiMessages(turns),
       stream: false,
       locale: requestedLocale,
       mode: CHAT_MODE,
       arabicDialect: 'white',
+      // 서버가 이 ID로 캐릭터의 성격·세계관을 찾아 그 캐릭터로 대화한다.
+      characterId,
+      companionGender: storeRef.current.threads[characterId]?.character.gender === 'MALE' ? 'male' : 'female',
+      ...(custom ? { customCharacter: custom } : {}),
+      ...(memory ? { memory } : {}),
+      timing,
     };
     try {
       let res: Pick<QaChatResponse, 'reply'>;
@@ -123,7 +289,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         if (controller.signal.aborted) return;
         const payload = await apiRequest('v1/guest/chat', {
           method: 'POST',
-          body: JSON.stringify({ characterId, requestId, messages: body.messages, locale: body.locale }),
+          body: JSON.stringify({ characterId, requestId, messages: body.messages, locale: body.locale, ...(custom ? { customCharacter: custom } : {}), ...(memory ? { memory } : {}), timing }),
           signal: controller.signal,
         });
         const parsed = guestChatResponseSchema.parse(payload);
@@ -135,8 +301,23 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       }
       if (controller.signal.aborted) return;
       const reply = typeof res?.reply === 'string' ? res.reply.trim() : '';
-      if (!reply) throw new Error(ar ? 'وصل رد فارغ من خدمة المعاينة.' : 'The preview service returned an empty reply.');
-      patch(owner, characterId, (t) => ({ ...t, status: 'idle', error: null, updatedAt: Date.now(), turns: [...t.turns, { id: newId(), role: 'assistant', content: reply, createdAt: Date.now() }] }));
+      if (!reply) throw new Error(ar ? 'وصل رد فارغ من خدمة المعاينة.' : ja ? 'プレビューサービスから空の返信が届きました。' : zh ? '预览服务返回了空回复。' : 'The preview service returned an empty reply.');
+      // 말풍선을 하나씩, 사이사이 '입력 중'을 보여 주며 띄운다 (마지막 말풍선에서 대기 상태 해제)
+      const bubbles = splitReply(reply);
+      const added: ChatTurn[] = [];
+      for (let i = 0; i < bubbles.length; i++) {
+        if (i > 0 && !controller.signal.aborted) await sleep(typingDelay(bubbles[i]!));
+        const turn: ChatTurn = { id: newId(), role: 'assistant', content: bubbles[i]!, createdAt: Date.now() };
+        added.push(turn);
+        const done = i === bubbles.length - 1;
+        patch(owner, characterId, (t) => ({
+          ...t,
+          turns: [...t.turns, turn],
+          updatedAt: Date.now(),
+          ...(done && t.status === 'pending' ? { status: 'idle' as const, error: null } : {}),
+        }));
+      }
+      void updateMemory(owner, characterId, [...turns, ...added], requestedLocale);
     } catch (err) {
       if (controller.signal.aborted) return;
       if (owner === 'guest' && err instanceof ApiError && err.code === 'TRIAL_LIMIT_REACHED') {
@@ -147,23 +328,40 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       const raw = err instanceof Error ? err.message : '';
       const message = ar
         ? `لم يصل الرد. ${raw || 'تحقق من الاتصال وحاول مرة أخرى.'}`
+        : ja
+        ? `返信が届きませんでした。${raw || '接続を確認して、もう一度お試しください。'}`
+        : zh
+        ? `未收到回复。${raw || '请检查网络连接后重试。'}`
         : `Reply didn't arrive. ${raw || 'Check your connection and try again.'}`;
       patch(owner, characterId, (t) => ({ ...t, status: 'error', error: message }));
     } finally {
       if (controllers.current[characterId] === controller) delete controllers.current[characterId];
     }
-  }, [patch]);
+  }, [patch, updateMemory]);
 
   const ensureThread = useCallback((character: ChatCharacterSnapshot) => {
     setStore((prev) => {
       if (prev.owner !== userId) return prev;
       const existing = prev.threads[character.id];
-      const snapshot = { id: character.id, name: character.name, portrait: character.portrait, occupation: character.occupation, age: character.age };
+      const snapshot: ChatCharacterSnapshot = {
+        id: character.id, name: character.name, portrait: character.portrait, occupation: character.occupation, age: character.age,
+        gender: character.gender, openingLine: character.openingLine, ko: character.ko, ja: character.ja, zh: character.zh,
+        // 어드민이 올린 대표 이미지: 채팅 목록·헤더에서도 같은 얼굴을 보여 준다
+        ...(character.imageUrl ? { imageUrl: character.imageUrl } : {}),
+        ...(character.custom ? { custom: character.custom } : {}),
+      };
       if (existing) {
-        if (existing.character.name === snapshot.name && existing.character.portrait === snapshot.portrait) return prev;
+        if (existing.character.name === snapshot.name && existing.character.portrait === snapshot.portrait && existing.character.imageUrl === snapshot.imageUrl && existing.character.gender === snapshot.gender && JSON.stringify(existing.character.custom) === JSON.stringify(snapshot.custom)) return prev;
         return { owner: userId, threads: { ...prev.threads, [character.id]: { ...existing, character: snapshot } } };
       }
-      return { owner: userId, threads: { ...prev.threads, [character.id]: { character: snapshot, turns: [], status: 'idle', error: null, updatedAt: Date.now() } } };
+      // Zeta처럼 캐릭터가 먼저 말을 건다: 첫 메시지는 캐릭터의 오프닝 대사.
+      const now = Date.now();
+      // 오프닝 대사: 영어/한국어 화면에서 해당 언어로 (아랍어 대사는 아직 없음).
+      const opening = character.custom ? character.custom.openingLine : localeRef.current === 'ko' ? character.ko?.openingLine : localeRef.current === 'ja' ? character.ja?.openingLine : localeRef.current === 'zh' ? character.zh?.openingLine : localeRef.current === 'en' ? character.openingLine : undefined;
+      const turns: ChatTurn[] = opening
+        ? [{ id: newId(), role: 'assistant', content: opening, createdAt: now }]
+        : [];
+      return { owner: userId, threads: { ...prev.threads, [character.id]: { character: snapshot, turns, status: 'idle', error: null, updatedAt: now } } };
     });
   }, [userId]);
 

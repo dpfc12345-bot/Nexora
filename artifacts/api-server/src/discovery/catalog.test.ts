@@ -4,11 +4,11 @@ import { characters, findCharacter } from './catalog.js';
 
 describe('JUSTU regional character catalog', () => {
   it('offers thirty distinct characters with fifteen women and fifteen men for US launch', () => {
-    expect(characters).toHaveLength(30);
-    expect(characters.filter(c => c.gender === 'MALE')).toHaveLength(15);
-    expect(characters.filter(c => c.gender === 'FEMALE')).toHaveLength(15);
-    expect(new Set(characters.map(c => c.portrait)).size).toBe(30);
-    expect(characters.filter(c => c.country === 'United States')).toHaveLength(13);
+    expect(characters).toHaveLength(40);
+    expect(characters.filter(c => c.gender === 'MALE')).toHaveLength(20);
+    expect(characters.filter(c => c.gender === 'FEMALE')).toHaveLength(20);
+    expect(new Set(characters.map(c => c.portrait)).size).toBe(40);
+    expect(characters.filter(c => c.country === 'United States')).toHaveLength(18);
     for (let n = 0; n < characters.length; n++) {
       expect(characters[n]!.gender).toBe(n % 2 === 0 ? 'FEMALE' : 'MALE');
     }
@@ -56,25 +56,45 @@ describe('JUSTU regional character catalog', () => {
     });
   });
 
-  it('connects eight original illustrated characters to four complete original worlds', () => {
+  it('connects illustrated characters to four complete original worlds', () => {
     const drawn = characters.filter(c => c.visualStyle === 'ILLUSTRATED');
-    expect(drawn).toHaveLength(8);
-    expect(drawn.filter(c => c.gender === 'MALE')).toHaveLength(4);
-    expect(drawn.filter(c => c.gender === 'FEMALE')).toHaveLength(4);
+    expect(drawn).toHaveLength(18);
+    expect(drawn.filter(c => c.gender === 'MALE')).toHaveLength(9);
+    expect(drawn.filter(c => c.gender === 'FEMALE')).toHaveLength(9);
     expect(characters.filter(c => (c.visualStyle ?? 'REALISTIC') === 'REALISTIC')).toHaveLength(22);
     expect(characterWorlds).toHaveLength(4);
     expect(findCharacterWorld('unknown-world')).toBeUndefined();
     for (const world of characterWorlds) {
-      expect(drawn.filter(c => c.worldId === world.id)).toHaveLength(2);
+      expect(drawn.filter(c => c.worldId === world.id).length).toBeGreaterThanOrEqual(2);
       expect(world.premise.length).toBeGreaterThan(100);
       expect(world.rules).toHaveLength(3);
       expect(world.ar.rules).toHaveLength(3);
     }
     for (const c of drawn) {
-      expect(findCharacterWorld(c.worldId)?.name).toBe(c.city);
+      if (c.worldId) expect(findCharacterWorld(c.worldId)?.name).toBe(c.city);
       expect(c.openingLine?.length).toBeGreaterThan(30);
       expect(c.language).toBe('English');
       expect(c.isAi).toBe(true);
+    }
+  });
+
+  it('provides complete Korean copy for every character and world', () => {
+    const textFields = ['name', 'city', 'country', 'occupation', 'bio', 'personality', 'relationshipStyle', 'conversationStyle', 'language'] as const;
+    for (const c of characters) {
+      const ko = c.ko;
+      expect(ko, c.id).toBeDefined();
+      for (const field of textFields) expect(ko![field].trim().length, `${c.id}.ko.${field}`).toBeGreaterThan(0);
+      expect(ko!.interests, c.id).toHaveLength(c.interests.length);
+      for (const interest of ko!.interests) expect(interest.trim().length).toBeGreaterThan(0);
+      expect(Boolean(ko!.openingLine), c.id).toBe(Boolean(c.openingLine));
+      if (c.worldId) expect(findCharacterWorld(c.worldId)?.ko?.name).toBe(ko!.city);
+    }
+    for (const world of characterWorlds) {
+      expect(world.ko, world.id).toBeDefined();
+      for (const field of ['name', 'genre', 'tagline', 'setting', 'premise'] as const) {
+        expect(world.ko![field].trim().length, `${world.id}.ko.${field}`).toBeGreaterThan(0);
+      }
+      expect(world.ko!.rules).toHaveLength(world.rules.length);
     }
   });
 

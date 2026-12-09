@@ -6,6 +6,7 @@ import { useColors } from '@/hooks/useColors';
 import { peopleAction } from '@/lib/people-api';
 import { Avatar, Chip, W } from '@/components/NexoraUI';
 import { Btn, Note, Section, Segmented, Toggle, errText, ps, usePeopleLayout } from '@/components/people-ui';
+import { mediaUri } from '@/lib/media';
 import { topicLabel, type PeopleCopy } from '@/components/people-copy';
 
 const blank = (lang: 'en' | 'ar'): PeopleProfileInput => ({ displayName: '', bio: '', language: lang, availability: 'ANYTIME', purpose: 'FRIENDSHIP', topics: [], enabled: false, analysisConsent: false });
@@ -13,13 +14,14 @@ const toInput = (p: PeopleProfile): PeopleProfileInput => ({ displayName: p.disp
 
 export function PeopleProfileEditor({ me, copy, characterId }: { me: PeopleMe; copy: PeopleCopy; characterId?: string }) {
   const colors = useColors();
-  const { ar, ta, row } = usePeopleLayout();
+  const { locale, ta, row } = usePeopleLayout();
   const { threads } = useChat();
+  const ko = locale === 'ko';
   const alive = useRef(true);
   const analysisSeq = useRef(0);
   useEffect(() => () => { alive.current = false; }, []);
 
-  const [form, setForm] = useState<PeopleProfileInput>(() => (me.profile ? toInput(me.profile) : blank(ar ? 'ar' : 'en')));
+  const [form, setForm] = useState<PeopleProfileInput>(() => (me.profile ? toInput(me.profile) : blank(locale === 'ar' ? 'ar' : 'en')));
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'error' | 'accent'; text: string } | null>(null);
   const [threadId, setThreadId] = useState<string | undefined>(characterId);
@@ -105,7 +107,7 @@ export function PeopleProfileEditor({ me, copy, characterId }: { me: PeopleMe; c
           {label(copy.topics)}
           <Text style={{ color: colors.mutedForeground, fontSize: 12, lineHeight: 17, marginBottom: 8, textAlign: ta }}>{copy.topicsHint(form.topics.length)}</Text>
           <View style={[row, { flexWrap: 'wrap', gap: 6 }]}>
-            {peopleTopics.map((t) => <Chip key={t} testID={`people-topic-${t}`} label={topicLabel(t, ar)} selected={form.topics.includes(t)} onPress={() => toggleTopic(t)} />)}
+            {peopleTopics.map((t) => <Chip key={t} testID={`people-topic-${t}`} label={topicLabel(t, locale)} selected={form.topics.includes(t)} onPress={() => toggleTopic(t)} />)}
           </View>
         </View>
         <View style={{ height: 1, backgroundColor: colors.border }} />
@@ -125,8 +127,8 @@ export function PeopleProfileEditor({ me, copy, characterId }: { me: PeopleMe; c
                 return (
                   <Pressable key={t.character.id} testID={`people-thread-${t.character.id}`} accessibilityRole="radio" accessibilityState={{ checked: sel }} onPress={() => { analysisSeq.current++; setThreadId(t.character.id); setAnalysis(null); setAnalysisErr(null); }}
                     style={[row, { alignItems: 'center', gap: 10, padding: 8, borderRadius: 14, borderWidth: 1, borderColor: sel ? colors.primaryLine : colors.glassLine, backgroundColor: sel ? colors.primarySoft : 'transparent' }]}>
-                    <Avatar portrait={t.character.portrait} name={t.character.name} size={32} />
-                    <Text style={{ flex: 1, color: colors.foreground, fontSize: 14, textAlign: ta }}>{t.character.name} <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>· AI</Text></Text>
+                    <Avatar portrait={t.character.portrait} name={ko ? (t.character.ko?.name ?? t.character.name) : locale === 'ja' ? (t.character.ja?.name ?? t.character.name) : locale === 'zh' ? (t.character.zh?.name ?? t.character.name) : t.character.name} size={32} uri={mediaUri(t.character.custom?.imageUrl ?? t.character.imageUrl)} />
+                    <Text style={{ flex: 1, color: colors.foreground, fontSize: 14, textAlign: ta }}>{ko ? (t.character.ko?.name ?? t.character.name) : locale === 'ja' ? (t.character.ja?.name ?? t.character.name) : locale === 'zh' ? (t.character.zh?.name ?? t.character.name) : t.character.name} <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>· AI</Text></Text>
                   </Pressable>
                 );
               })}
@@ -140,7 +142,7 @@ export function PeopleProfileEditor({ me, copy, characterId }: { me: PeopleMe; c
                 {analysis.topics.length === 0 ? <Note text={copy.noSuggestions} /> : <>
                   <Text style={{ color: colors.secondaryForeground, fontSize: 13, fontWeight: W.medium, textAlign: ta }}>{copy.suggestions}</Text>
                   <View style={[row, { flexWrap: 'wrap', gap: 6 }]}>
-                    {analysis.topics.map((t) => <Chip key={t} testID={`people-suggest-${t}`} label={topicLabel(t, ar)} selected={form.topics.includes(t)} onPress={() => toggleTopic(t)} />)}
+                    {analysis.topics.map((t) => <Chip key={t} testID={`people-suggest-${t}`} label={topicLabel(t, locale)} selected={form.topics.includes(t)} onPress={() => toggleTopic(t)} />)}
                   </View>
                 </>}
               </View>

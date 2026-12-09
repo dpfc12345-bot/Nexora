@@ -94,9 +94,12 @@ export function authRouter({ store, session }: AuthDependencies): Router {
     try {
       const email = parsed.data.email.trim().toLowerCase();
       const user = await store.findUserByEmail(email);
-      const valid = user ? await compare(parsed.data.password, user.passwordHash) : false;
+      const valid = user?.passwordHash ? await compare(parsed.data.password, user.passwordHash) : false;
       if (!user || !valid) {
         return sendError(res, 401, 'INVALID_LOGIN', 'Email or password is incorrect.');
+      }
+      if (user.status === 'SUSPENDED') {
+        return sendError(res, 403, 'ACCOUNT_SUSPENDED', 'This account has been suspended.');
       }
       const issued = await issueSession(user.id, store, session);
       res.append('Set-Cookie', sessionCookie(issued.token, session.secure, SESSION_SECONDS));

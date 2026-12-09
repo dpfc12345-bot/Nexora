@@ -17,7 +17,8 @@
     "ai:companion-test": "tsx src/ai/companion-eval.ts",
     "ai:identity-test": "tsx src/ai/companion-eval.ts identity",
     "ai:probe": "tsx src/ai/capability-probe.ts",
-    "ai:arabic-test": "tsx src/ai/arabic-eval.ts"
+    "ai:arabic-test": "tsx src/ai/arabic-eval.ts",
+    "ai:temperature-test": "tsx src/ai/temperature-eval.ts"
   },
   "dependencies": {
     "@nexora/db": "workspace:*",

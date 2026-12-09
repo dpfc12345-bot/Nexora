@@ -1,4 +1,5 @@
 import type { CreatorRevenueChannel } from '@/constants/creator-policy';
+import type { AppLocale } from '@/contexts/LocaleContext';
 
 export type CreatorCopy = {
   back: string; eyebrow: string; title: string; draftTitle: string; draftBody: string;
@@ -9,7 +10,7 @@ export type CreatorCopy = {
   basisTitle: string; basis: string[]; pendingTitle: string; pending: string[]; noData: string;
 };
 
-export const CREATOR_COPY: Record<'en' | 'ar', CreatorCopy> = {
+export const CREATOR_COPY: Record<AppLocale, CreatorCopy> = {
   en: {
     back: 'Back to Account', eyebrow: 'Creator Center', title: 'Proposed creator terms',
     draftTitle: 'Draft proposal',
@@ -63,5 +64,85 @@ export const CREATOR_COPY: Record<'en' | 'ar', CreatorCopy> = {
     pendingTitle: 'ما زال يلزم حسمه قبل الإطلاق',
     pending: ['ملكية الشخصيات ونسبتها إلى المبدع', 'مزوّد الدفع والتحويل', 'التحقق من الهوية والضرائب', 'الدول المدعومة', 'قواعد الاسترداد والنزاعات', 'الشروط النهائية والتمويل'],
     noData: 'إنشاء الشخصيات غير متاح في هذا التطبيق بعد. لا نجمع هنا أي معلومات مصرفية أو شخصية.',
+  },
+  ko: {
+    back: '계정으로 돌아가기', eyebrow: '크리에이터 센터', title: '크리에이터 약관 제안',
+    draftTitle: '제안 초안',
+    draftBody: '수익화와 현금 지급은 아직 운영되지 않아요. 이 화면의 어떤 내용도 지급을 제안하거나 보장하지 않으며, 아래 예시는 실제 수익이 아니에요.',
+    ratesTitle: '제안된 크리에이터 몫',
+    ratesNote: '비율은 사용자가 앱에서 쓴 금액이 아니라, 정산 대상 순수익에 적용돼요.',
+    channel: { chat: '유료 채팅', content: '디지털 콘텐츠', tips: '팁' },
+    channelHint: { chat: '크리에이터 캐릭터와 나누는 유료 대화', content: '크리에이터가 만든 디지털 아이템', tips: '팬이 직접 보내는 후원' },
+    calcTitle: '예시로 계산해 보기', calcNote: '이 기기에서만 계산하는 값이에요. 내 계정 데이터가 아니에요.',
+    amountLabel: '예시 순수익 (USD)', exampleTag: '예시',
+    amountError: '0부터 1,000,000까지의 달러 금액을 소수점 둘째 자리까지 입력해 주세요.',
+    creatorShare: '크리에이터 몫', platformShare: '플랫폼 몫',
+    exampleOnly: '이해를 돕기 위한 예시일 뿐이에요. 잔액이나 수익이 아니에요.',
+    grantTitle: '선정 크리에이터 지원',
+    perMonth: '/월', months: (n) => `(${n}개월간)`, total: '(선정 시 총액)',
+    grantBody: '초대받은 분만 해당돼요. 크리에이터로 선정되고, 예산이 확보되고, 별도 계약을 맺은 경우에만 지원돼요. 모든 크리에이터에게 보장되지는 않아요.',
+    basisTitle: '예시 계산 방식',
+    basis: [
+      '순수익(초안 기준): 실제 결제액에서 세금, 환불, 결제 수수료 또는 앱 스토어 수수료를 뺀 금액이에요.',
+      '이 제안에서는 모델 사용 비용을 따로 공제하지 않아요.',
+      '금액은 센트 단위로 계산해요. 크리에이터 몫은 가장 가까운 센트로 반올림하고(0.5센트는 올림), 나머지는 플랫폼 몫이에요.',
+      '스토어·결제 수수료는 경우마다 달라서 예상 수수료는 보여 드리지 않아요.',
+    ],
+    pendingTitle: '출시 전에 정해야 할 것',
+    pending: ['캐릭터의 크리에이터 소유권과 출처 표시', '결제·정산 대행사', '본인 확인과 세금 확인', '지원 국가', '환불과 분쟁 처리 규칙', '최종 약관과 재원'],
+    noData: '아직 이 앱에서는 캐릭터를 만들 수 없어요. 여기서는 은행 정보나 개인 정보를 수집하지 않아요.',
+  },  ja: {
+    back: 'アカウントに戻る', eyebrow: 'クリエイターセンター', title: 'クリエイター規約（案）',
+    draftTitle: '提案ドラフト',
+    draftBody: '収益化と現金の支払いはまだ行っていません。この画面の内容は支払いの申し出や保証ではなく、以下の例は実際の収益ではありません。',
+    ratesTitle: 'クリエイター取り分（案）',
+    ratesNote: '割合はユーザーがアプリで使った金額ではなく、対象となる純収益に適用されます。',
+    channel: { chat: '有料チャット', content: 'デジタルコンテンツ', tips: 'チップ' },
+    channelHint: { chat: 'クリエイターのキャラクターとの有料会話', content: 'クリエイターが作ったデジタルアイテム', tips: 'ファンからの直接の応援' },
+    calcTitle: '例で計算してみる', calcNote: 'この端末内だけで計算した値です。あなたのアカウントデータではありません。',
+    amountLabel: '例：純収益（USD）', exampleTag: '例',
+    amountError: '0〜1,000,000の米ドル金額を、小数点以下2桁まで入力してください。',
+    creatorShare: 'クリエイターの取り分', platformShare: 'プラットフォームの取り分',
+    exampleOnly: '説明のための例です。残高や収益ではありません。',
+    grantTitle: '選考クリエイター支援',
+    perMonth: '/月', months: (n) => `（${n}か月間）`, total: '（選ばれた場合の総額）',
+    grantBody: '招待制です。クリエイターとして選ばれ、予算が確保され、別途契約を結んだ場合のみ支援されます。すべてのクリエイターに保証されるものではありません。',
+    basisTitle: '例の計算方法',
+    basis: [
+      '純収益（ドラフト定義）：実際の決済額から税金、返金、決済手数料またはアプリストア手数料を差し引いた金額です。',
+      'この提案では、モデルの利用コストを別途差し引きません。',
+      '金額はセント単位で計算します。クリエイターの取り分は最も近いセントに四捨五入し（0.5セントは切り上げ）、残りはプラットフォームの取り分です。',
+      'ストア・決済手数料は場合によって異なるため、手数料の見積もりは表示しません。',
+    ],
+    pendingTitle: 'リリース前に決めること',
+    pending: ['キャラクターのクリエイター所有権とクレジット表記', '決済・精算の代行会社', '本人確認と税務確認', '対応国', '返金と紛争処理のルール', '最終規約と財源'],
+    noData: 'このアプリではまだキャラクターを作成できません。ここでは銀行情報や個人情報を収集しません。',
+  },
+  zh: {
+    back: '返回账号', eyebrow: '创作者中心', title: '创作者条款（草案）',
+    draftTitle: '提案草案',
+    draftBody: '变现和现金结算尚未开放。此页面的内容不构成任何付款要约或保证，下方示例也不代表实际收益。',
+    ratesTitle: '创作者分成（草案）',
+    ratesNote: '比例适用于符合条件的净收入，而不是用户在应用内的消费金额。',
+    channel: { chat: '付费聊天', content: '数字内容', tips: '打赏' },
+    channelHint: { chat: '与创作者角色的付费对话', content: '创作者制作的数字物品', tips: '粉丝的直接支持' },
+    calcTitle: '用示例算一算', calcNote: '仅在本设备上计算，并非你的账号数据。',
+    amountLabel: '示例净收入（美元）', exampleTag: '示例',
+    amountError: '请输入 0 至 1,000,000 之间的美元金额，最多保留两位小数。',
+    creatorShare: '创作者分成', platformShare: '平台分成',
+    exampleOnly: '仅为说明示例，不是余额或收益。',
+    grantTitle: '入选创作者扶持',
+    perMonth: '/月', months: (n) => `（共 ${n} 个月）`, total: '（入选后的总额）',
+    grantBody: '仅限受邀。只有在被选为创作者、预算到位并另行签订合同后才会提供扶持，并非所有创作者都能获得。',
+    basisTitle: '示例的计算方式',
+    basis: [
+      '净收入（草案定义）：实际付款金额扣除税费、退款、支付手续费或应用商店手续费后的金额。',
+      '本提案不会另外扣除模型使用成本。',
+      '金额按美分计算。创作者分成四舍五入到最接近的美分（0.5 美分进位），其余部分归平台。',
+      '商店和支付手续费因情况而异，因此不显示手续费估算。',
+    ],
+    pendingTitle: '上线前需要确定的事项',
+    pending: ['角色的创作者所有权与署名', '支付和结算服务商', '身份验证与税务核验', '支持的国家和地区', '退款与争议处理规则', '最终条款与资金来源'],
+    noData: '目前还无法在此应用中创建角色。此页面不会收集银行信息或个人信息。',
   },
 };

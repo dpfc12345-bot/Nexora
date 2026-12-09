@@ -5,13 +5,16 @@ export interface AuthUserRecord {
   id: string;
   email: string;
   passwordHash: string;
+  /** 어드민 권한 / 정지 여부 (없으면 USER / ACTIVE) */
+  role?: 'USER' | 'ADMIN';
+  status?: 'ACTIVE' | 'SUSPENDED';
 }
 
 export interface AuthSessionRecord {
   id: string;
   userId: string;
   expiresAt: Date;
-  user: Pick<AuthUserRecord, 'id' | 'email'>;
+  user: Pick<AuthUserRecord, 'id' | 'email' | 'role' | 'status'>;
 }
 
 export interface AuthStore {
@@ -47,16 +50,19 @@ export function createAuthStore(prisma: PrismaClient): AuthStore {
       return user.gender;
     },
     async findUserByEmail(email) {
-      return prisma.user.findUnique({
+      const user = await prisma.user.findUnique({
         where: { email },
-        select: { id: true, email: true, passwordHash: true },
+        select: { id: true, email: true, passwordHash: true, role: true, status: true },
       });
+      // 구글로만 가입한 계정은 비밀번호가 없다 → 빈 문자열(로그인 라우트가 거절)
+      return user ? { ...user, passwordHash: user.passwordHash ?? '' } : null;
     },
     async createUser(email, passwordHash) {
-      return prisma.user.create({
+      const user = await prisma.user.create({
         data: { email, passwordHash },
         select: { id: true, email: true, passwordHash: true },
       });
+      return { ...user, passwordHash: user.passwordHash ?? '' };
     },
     async createSession(userId, tokenHash, expiresAt) {
       await prisma.session.create({ data: { userId, tokenHash, expiresAt } });
@@ -68,7 +74,7 @@ export function createAuthStore(prisma: PrismaClient): AuthStore {
           id: true,
           userId: true,
           expiresAt: true,
-          user: { select: { id: true, email: true } },
+          user: { select: { id: true, email: true, role: true, status: true } },
         },
       });
     },

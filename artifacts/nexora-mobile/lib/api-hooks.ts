@@ -18,6 +18,13 @@ export function useDiscoveryQuery(enabled: boolean) {
   });
 }
 
+export const swipedQueryKey = ['/v1/me/swipes'] as const;
+
+/** 회원이 이미 좋아요·넘기기한 캐릭터 ID (스와이프 덱에서만 뺀다. 홈 목록은 전부 보여 준다) */
+export function useSwipedIdsQuery(enabled: boolean) {
+  return useQuery<{ characterIds: string[] }>({ queryKey: swipedQueryKey, enabled });
+}
+
 export function useCharacterQuery(characterId: string | undefined) {
   const { user } = useAuth();
   return useQuery<AiCharacter>({
@@ -46,7 +53,7 @@ export function useSwipeAction() {
       return userSwipeResponseSchema.parse(response);
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: discoveryQueryKey });
+      await queryClient.invalidateQueries({ queryKey: swipedQueryKey });
     },
   });
 }

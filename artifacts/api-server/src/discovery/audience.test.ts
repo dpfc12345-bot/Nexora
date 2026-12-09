@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { audiencePreferencesSchema, rankCharactersForAudience } from '@nexora/shared';
+import { audiencePreferencesSchema, charactersForAudience, rankCharactersForAudience } from '@nexora/shared';
 import { characters } from './catalog';
 
 describe('content audience recommendations', () => {
@@ -13,12 +13,18 @@ describe('content audience recommendations', () => {
   it.each([['FOR_HIM', 'FEMALE'], ['FOR_HER', 'MALE']] as const)('%s prioritizes %s without hiding any character', (mode, gender) => {
     const original = characters.map(c => c.id);
     const ranked = rankCharactersForAudience(characters, mode);
-    expect(ranked).toHaveLength(30);
-    expect(ranked.slice(0, 15).every(c => c.gender === gender)).toBe(true);
+    expect(ranked).toHaveLength(characters.length);
+    expect(ranked.slice(0, characters.length / 2).every(c => c.gender === gender)).toBe(true);
     expect(ranked.filter(c => c.gender === gender)).toEqual(characters.filter(c => c.gender === gender));
     expect(new Set(ranked.map(c => c.id))).toEqual(new Set(original));
     expect(characters.map(c => c.id)).toEqual(original);
-    expect(rankCharactersForAudience(characters.filter(c => c.worldId === 'neon-harbor'), mode)).toHaveLength(2);
+    expect(rankCharactersForAudience(characters.filter(c => c.worldId === 'neon-harbor'), mode)).toHaveLength(characters.filter(c => c.worldId === 'neon-harbor').length);
+  });
+  it.each([['FOR_HIM', 'FEMALE'], ['FOR_HER', 'MALE']] as const)('%s (Her/Him) shows only %s characters', (mode, gender) => {
+    const shown = charactersForAudience(characters, mode);
+    expect(shown).toHaveLength(characters.length / 2);
+    expect(shown.every(c => c.gender === gender)).toBe(true);
+    expect(charactersForAudience(characters, null)).toEqual(characters);
   });
   it('accepts content preferences independently of identity', () => {
     expect(audiencePreferencesSchema.safeParse({ mode: 'FOR_HIM' }).success).toBe(true);

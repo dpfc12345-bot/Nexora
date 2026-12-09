@@ -6,12 +6,12 @@ import { useColors } from '@/hooks/useColors';
 import { peopleAction, usePeopleConnections, usePeopleRecommendations } from '@/lib/people-api';
 import { Chip, Skeleton, W } from '@/components/NexoraUI';
 import { Btn, Note, PersonMark, RealBadge, Section, Segmented, errText, usePeopleLayout } from '@/components/people-ui';
-import { topicLabel, type PeopleCopy } from '@/components/people-copy';
+import { reasonLabel, topicLabel, type PeopleCopy } from '@/components/people-copy';
 
 export function PeopleMatches({ me, copy }: { me: PeopleMe; copy: PeopleCopy }) {
   const colors = useColors();
   const router = useRouter();
-  const { ar, ta, row } = usePeopleLayout();
+  const { locale, ta, row } = usePeopleLayout();
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
   const p = me.profile;
@@ -95,10 +95,10 @@ export function PeopleMatches({ me, copy }: { me: PeopleMe; copy: PeopleCopy }) 
               {c.commonTopics.length ? (
                 <View style={[row, { flexWrap: 'wrap', gap: 5, alignItems: 'center' }]}>
                   <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{copy.common}:</Text>
-                  {c.commonTopics.map((t) => <Chip key={t} label={topicLabel(t, ar)} />)}
+                  {c.commonTopics.map((t) => <Chip key={t} label={topicLabel(t, locale)} />)}
                 </View>
               ) : null}
-              {c.reasons.filter(r => !r.startsWith('Shared interest:')).map((r) => <Text key={r} style={{ color: colors.mutedForeground, fontSize: 12.5, lineHeight: 18, textAlign: ta }}>{ar ? r === 'Shared conversation language' ? 'لغة محادثة مشتركة' : r === 'Similar preferred chat time' ? 'وقت محادثة مفضل متشابه' : r : r}</Text>)}
+              {c.reasons.filter(r => !r.startsWith('Shared interest:')).map((r) => <Text key={r} style={{ color: colors.mutedForeground, fontSize: 12.5, lineHeight: 18, textAlign: ta }}>{reasonLabel(r, locale)}</Text>)}
               <Btn testID={`people-request-${c.userId}`} kind={existing ? 'quiet' : 'primary'} label={existing ? (existing.status === 'ACCEPTED' ? copy.connected : copy.requested) : copy.request}
                 disabled={!!existing || !!busy} busy={busy === c.userId} onPress={() => void act(c.userId, 'requests', 'POST', { targetId: c.userId, intent: activeIntent })} />
             </View>

@@ -73,7 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
         const user = authUserResponseSchema.parse(payload).user;
         setHandoffUserId(user.id);
-        queryClient.removeQueries({ queryKey: ['/v1/discovery'] });
+        queryClient.removeQueries({ queryKey: ['/v1/discovery'] }); queryClient.removeQueries({ queryKey: ['/v1/me/swipes'] });
         queryClient.setQueryData(authQueryKey, user);
         return user;
       } catch (error) {
@@ -100,7 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await queryClient.cancelQueries({ queryKey: ['people'] });
       queryClient.removeQueries({ queryKey: ['people'] });
       queryClient.removeQueries({ queryKey: ['/v1/me/preferences'] });
-      queryClient.removeQueries({ queryKey: ['/v1/discovery'] });
+      queryClient.removeQueries({ queryKey: ['/v1/discovery'] }); queryClient.removeQueries({ queryKey: ['/v1/me/swipes'] });
     } catch (error) {
       const message = messageFor(error);
       setActionError(message);

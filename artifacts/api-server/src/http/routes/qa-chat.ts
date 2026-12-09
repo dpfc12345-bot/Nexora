@@ -1,8 +1,9 @@
-import { qaChatRequestSchema, type QaChatResponse, type QaChatStreamEvent } from '@nexora/shared';
+import { chatMemoryRequestSchema, qaChatRequestSchema, type QaChatResponse, type QaChatStreamEvent } from '@nexora/shared';
 import { Router, type Response } from 'express';
 import { LlmError } from '../../ai';
 import type { ConversationOrchestrator } from '../../conversation/orchestrator';
 import { rateLimitPerMinute, sendError } from '../middleware';
+import { characterPersona } from '../../conversation/persona/character';
 
 const LLM_ERROR_STATUS: Record<LlmError['kind'], number> = {
   timeout: 504,
@@ -42,6 +43,32 @@ function writeEvent(res: Response, event: QaChatStreamEvent): void {
 export function qaChatRouter(chat: ConversationOrchestrator, ratePerMinute: number): Router {
   const router = Router();
 
+  /** 장기 기억 메모 갱신 (대화창에서 밀려나는 오래된 메시지를 요약해 기존 메모에 합친다) */
+  router.post('/memory', rateLimitPerMinute(ratePerMinute), async (req, res) => {
+    const parsed = chatMemoryRequestSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid request');
+    const { characterId, locale, memory, messages, customCharacter, localTime } = parsed.data;
+    const character = characterPersona(characterId, locale, customCharacter);
+    const abort = new AbortController();
+    res.on('close', () => { if (!res.writableEnded) abort.abort(); });
+    try {
+      const next = await chat.updateMemory({
+        ...(memory ? { previous: memory } : {}),
+        messages,
+        characterName: character?.name ?? 'the companion',
+        lang: locale ?? 'en',
+        ...(localTime ? { localTime } : {}),
+        signal: abort.signal,
+      });
+      return res.json({ memory: next || memory || '' });
+    } catch (err) {
+      if (!(err instanceof LlmError)) throw err;
+      logLlmError(err);
+      const { code, message } = publicLlmError(err);
+      return sendError(res, LLM_ERROR_STATUS[err.kind], code, message);
+    }
+  });
+
   router.post('/', rateLimitPerMinute(ratePerMinute), async (req, res) => {
     const parsed = qaChatRequestSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -52,9 +79,19 @@ export function qaChatRouter(chat: ConversationOrchestrator, ratePerMinute: numb
         parsed.error.issues[0]?.message ?? 'Invalid request',
       );
     }
-    const { messages, stream, mode, companionGender, userGender, arabicDialect, locale } =
+    const { messages, stream, mode, companionGender, userGender, arabicDialect, locale, characterId, customCharacter, memory, timing } =
       parsed.data;
-    const options = { mode, companionGender, userGender, arabicDialect, appLocale: locale };
+    const character = characterPersona(characterId, locale, customCharacter);
+    const options = {
+      mode,
+      companionGender,
+      userGender,
+      arabicDialect,
+      appLocale: locale,
+      ...(character ? { character } : {}),
+      ...(memory ? { memory } : {}),
+      ...(timing ? { timing } : {}),
+    };
     const started = performance.now();
     const abort = new AbortController();
     res.on('close', () => {

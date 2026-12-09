@@ -1,13 +1,36 @@
 import type { PeopleTopic } from '@nexora/shared';
+import type { AppLocale } from '@/contexts/LocaleContext';
 
 const TOPIC_AR: Record<PeopleTopic, string> = {
   Music: 'الموسيقى', Books: 'الكتب', Gaming: 'الألعاب', Art: 'الفن', Cooking: 'الطبخ', Sports: 'الرياضة',
   Movies: 'الأفلام', Travel: 'السفر', Technology: 'التقنية', Nature: 'الطبيعة', Photography: 'التصوير', Coffee: 'القهوة',
 };
-export const topicLabel = (t: PeopleTopic, ar: boolean) => (ar ? TOPIC_AR[t] : t);
+const TOPIC_KO: Record<PeopleTopic, string> = {
+  Music: '음악', Books: '책', Gaming: '게임', Art: '예술', Cooking: '요리', Sports: '스포츠',
+  Movies: '영화', Travel: '여행', Technology: '기술', Nature: '자연', Photography: '사진', Coffee: '커피',
+};
+const TOPIC_JA: Record<PeopleTopic, string> = {
+  Music: '音楽', Books: '本', Gaming: 'ゲーム', Art: 'アート', Cooking: '料理', Sports: 'スポーツ',
+  Movies: '映画', Travel: '旅行', Technology: 'テクノロジー', Nature: '自然', Photography: '写真', Coffee: 'コーヒー',
+};
+const TOPIC_ZH: Record<PeopleTopic, string> = {
+  Music: '音乐', Books: '读书', Gaming: '游戏', Art: '艺术', Cooking: '烹饪', Sports: '运动',
+  Movies: '电影', Travel: '旅行', Technology: '科技', Nature: '自然', Photography: '摄影', Coffee: '咖啡',
+};
+export const topicLabel = (t: PeopleTopic, locale: AppLocale) => (locale === 'ar' ? TOPIC_AR[t] : locale === 'ko' ? TOPIC_KO[t] : locale === 'ja' ? TOPIC_JA[t] : locale === 'zh' ? TOPIC_ZH[t] : t);
 
-export function peopleCopy(ar: boolean) {
-  return ar ? {
+/** Server-generated match reasons are English; translate the known ones. */
+const REASONS: Record<string, { ar: string; ko: string; ja: string; zh: string }> = {
+  'Shared conversation language': { ar: 'لغة محادثة مشتركة', ko: '같은 대화 언어', ja: '同じ会話言語', zh: '相同的聊天语言' },
+  'Similar preferred chat time': { ar: 'وقت محادثة مفضل متشابه', ko: '비슷한 대화 선호 시간', ja: '話したい時間帯が近い', zh: '偏好的聊天时间相近' },
+};
+export const reasonLabel = (r: string, locale: AppLocale) => (locale === 'en' ? r : REASONS[r]?.[locale] ?? r);
+
+export function peopleCopy(locale: AppLocale) {
+  if (locale === 'ko') return PEOPLE_KO;
+  if (locale === 'ja') return PEOPLE_JA;
+  if (locale === 'zh') return PEOPLE_ZH;
+  return locale === 'ar' ? {
     title: 'أشخاص حقيقيون', subtitle: 'صداقة أو تعارف للبالغين عبر اهتمامات مشتركة',
     introTitle: 'من الشخصيات الخيالية إلى أشخاص حقيقيين',
     intro: 'شخصيات JUSTU خيالية ومُنشأة بالذكاء الاصطناعي. هنا تختار بوعي التواصل مع مستخدمين حقيقيين. الإعداد اختياري ولا يغيّر محادثاتك مع الشخصيات.',
@@ -85,4 +108,125 @@ export function peopleCopy(ar: boolean) {
     intentF: 'Friendship', intentD: 'Dating',
   };
 }
+
+const PEOPLE_KO = {
+  title: '실제 사람', subtitle: '공통 관심사로 이어지는 친구 또는 성인 데이팅',
+  introTitle: '가상 캐릭터에서 실제 사람으로',
+  intro: 'JUSTU 캐릭터는 AI가 만든 가상 인물이에요. 여기서는 직접 선택해서 실제 사용자와 연결돼요. 설정은 선택 사항이고, 캐릭터와 나눈 채팅에는 아무 영향도 없어요.',
+  guestTitle: '실제 사람과 연결하려면 로그인하세요', guestBody: '게스트로도 캐릭터와 계속 대화할 수 있어요. 게스트 모드에서는 이 화면이 채팅을 분석하지 않아요. 프로필, 연결, 메시지에는 계정이 필요하고, 키워드 미리보기는 별도로 동의해야 해요.',
+  signin: '로그인', register: '계정 만들기', backAi: '캐릭터로 돌아가기',
+  loadErr: '실제 사람 상태를 불러오지 못했어요', retry: '다시 시도',
+  age: '나이 인증', refresh: '상태 새로고침',
+  ageUnverified: '아직 운영자가 나이를 인증하지 않았어요. 이 앱에서는 직접 인증할 수 없고, 신분증 업로드나 생년월일 입력을 요구하지 않아요. 인증 전까지는 비활성화된 친구 프로필과 동의 설정만 저장할 수 있어요. 다른 사람을 보거나 메시지를 보낼 수는 없어요.',
+  ageTeen: (b: string) => `인증됨: ${b}세. 같은 연령대 사람과 친구만 할 수 있어요. 데이팅은 이용할 수 없어요.`,
+  ageAdult: '인증됨: 성인. 친구, 성인 데이팅, 또는 둘 다 선택할 수 있어요.',
+  until: (d: string) => `${d}까지 유효`,
+  bands: { TEEN_13_15: '13–15', TEEN_16_17: '16–17', ADULT: '성인' },
+  profile: '공개 프로필', profileHint: '표시 이름, 짧은 소개, 관심사만 공개돼요. 사진, 실명, 이메일은 올리지 않아요. 링크나 연락처 번호는 서버에서 거부돼요.',
+  name: '표시 이름', bio: '짧은 소개 (선택)', lang: '대화 언어', avail: '주로 가능한 시간',
+  anytime: '언제든', morning: '오전', evening: '저녁',
+  purpose: '찾는 관계', friendship: '친구', dating: '데이팅 (성인)', both: '둘 다',
+  topics: '공통 관심사', topicsHint: (n: number) => `최대 8개까지 고를 수 있어요 · ${n}개 선택됨. 직접 밝히는 관심사일 뿐, 성격을 판단하는 게 아니에요.`,
+  enabled: '매칭에 내 프로필 보이기', enabledBody: '잘 맞는 사람들이 내 프로필을 볼 수 있어요. 끄면 다시 켤 때까지 실제 사람과의 연결과 채팅이 일시 중지돼요.', enabledLocked: '운영자의 나이 인증이 필요해요.',
+  save: '프로필 저장', saved: '저장했어요.', nameShort: '표시 이름은 2~40자여야 해요.',
+  analysis: '키워드 미리보기 (선택)',
+  analysisHint: '키워드만 맞춰 보는 내부 테스트용 분석기예요. AI 성격 분석이 아니에요. 관심사는 언제든 직접 고를 수 있어요.',
+  consent: '내가 고른 채팅을 미리보기용으로 보내는 데 동의해요', consentBody: '선택한 채팅에서 내가 보낸 메시지만(최근 10개까지) 내부 분석기로 보내요. 원문은 저장하거나 누구와도 공유하지 않아요.',
+  consentSaveFirst: '미리보기 전에 동의를 켠 상태로 프로필을 저장해 주세요.', consentOffSaved: '동의를 끄고 저장된 관심사를 지웠어요. 관심사는 다시 직접 고를 수 있어요.',
+  pickThread: '채팅 선택', noThreads: '이번 세션에는 아직 캐릭터와 나눈 채팅이 없어요. 먼저 캐릭터와 대화하거나 관심사를 직접 골라 주세요.',
+  sendCount: (n: number) => `이 채팅에서 내가 보낸 메시지 ${n}개만 보내요.`,
+  analyze: '관심사 미리보기', suggestions: '추천 관심사 — 눌러서 추가한 뒤 저장하세요', noSuggestions: '일치하는 키워드가 없어요. 관심사를 직접 골라 주세요.',
+  discover: '추천하는 사람', discoverHint: '나와 관심사가 겹치는 실제 사용자예요. 요청을 보내도 추가 정보는 공개되지 않아요.',
+  notReady: '운영자가 나이를 인증하고, 프로필을 저장하고, 매칭을 켜면 추천이 나타나요.',
+  noPeople: '지금은 잘 맞는 사람이 없어요. 임시 목록이 아닌 실제 결과예요. 관심사를 추가하거나 나중에 다시 확인해 보세요.',
+  recErr: '추천을 불러오지 못했어요', common: '공통', request: '요청 보내기', requested: '요청함', connected: '연결됨',
+  requests: '요청과 연결', noConnections: '아직 요청이 없어요. 관심사가 겹치는 사람에게 요청을 보내 보세요.',
+  incoming: '받은 요청', outgoing: '답을 기다리는 중', accepted: '연결됨', ended: '종료됨',
+  accept: '수락', decline: '거절', cancel: '요청 취소', open: '채팅 열기', close: '종료',
+  connErr: '요청을 불러오지 못했어요', poll: '이 화면이 열려 있는 동안 몇 초마다 새로고침돼요. 푸시 알림은 없어요.',
+  leave: '매칭 그만하기', leaveBody: '공개 프로필과 관심사를 지우고, 실제 사람과의 모든 연결과 채팅을 닫아요. 계정과 캐릭터 채팅은 그대로 남아요.',
+  leaveConfirm: '그만하기 확인', leaveCancel: '유지하기', left: '매칭을 그만뒀어요.',
+  intentF: '친구', intentD: '데이팅',
+};
+
+const PEOPLE_JA: typeof PEOPLE_KO = {
+  title: '実在の人', subtitle: '共通の趣味でつながる友だち探し、または大人のデート',
+  introTitle: '架空のキャラクターから、実在の人へ',
+  intro: 'JUSTUのキャラクターはAIが作った架空の人物です。ここでは自分の意思で実在のユーザーとつながります。設定は任意で、キャラクターとのチャットには一切影響しません。',
+  guestTitle: '実在の人とつながるにはログインしてください', guestBody: 'ゲストのままでもキャラクターとの会話は続けられます。ゲストモードではこの画面がチャットを分析することはありません。プロフィール、つながり、メッセージにはアカウントが必要で、キーワードプレビューには別途同意が必要です。',
+  signin: 'ログイン', register: 'アカウント作成', backAi: 'キャラクターに戻る',
+  loadErr: '実在の人の状態を読み込めませんでした', retry: 'もう一度試す',
+  age: '年齢確認', refresh: '状態を更新',
+  ageUnverified: 'まだ運営者による年齢確認が済んでいません。このアプリでは自分で確認することはできず、身分証のアップロードや生年月日の入力を求めることもありません。確認が済むまでは、無効状態の友だちプロフィールと同意設定のみ保存できます。他の人を見たりメッセージを送ったりはできません。',
+  ageTeen: (b: string) => `確認済み：${b}歳。同じ年齢層の人と友だちになることだけできます。デートは利用できません。`,
+  ageAdult: '確認済み：成人。友だち、大人のデート、またはその両方を選べます。',
+  until: (d: string) => `${d}まで有効`,
+  bands: { TEEN_13_15: '13–15', TEEN_16_17: '16–17', ADULT: '成人' },
+  profile: '公開プロフィール', profileHint: '公開されるのは表示名、短い自己紹介、趣味だけです。写真、本名、メールアドレスは載せません。リンクや連絡先番号はサーバーで拒否されます。',
+  name: '表示名', bio: '短い自己紹介（任意）', lang: '会話の言語', avail: '主に話せる時間帯',
+  anytime: 'いつでも', morning: '午前', evening: '夜',
+  purpose: '探している関係', friendship: '友だち', dating: 'デート（成人）', both: '両方',
+  topics: '共通の趣味', topicsHint: (n: number) => `最大8つまで選べます · ${n}個選択中。自分で申告する趣味であり、性格を判断するものではありません。`,
+  enabled: 'マッチングに表示する', enabledBody: '相性の良い人があなたのプロフィールを見られます。オフにすると、再びオンにするまで実在の人とのつながりとチャットが一時停止します。', enabledLocked: '運営者による年齢確認が必要です。',
+  save: 'プロフィールを保存', saved: '保存しました。', nameShort: '表示名は2〜40文字にしてください。',
+  analysis: 'キーワードプレビュー（任意）',
+  analysisHint: 'キーワードを照合するだけの、社内テスト用の分析ツールです。AIによる性格分析ではありません。趣味はいつでも手動で選べます。',
+  consent: '選んだチャットをプレビュー用に送信することに同意します', consentBody: '選んだチャットのうち、あなたが送ったメッセージだけ（直近10件まで）を社内の分析ツールに送ります。原文は保存せず、誰とも共有しません。',
+  consentSaveFirst: 'プレビューの前に、同意をオンにした状態でプロフィールを保存してください。', consentOffSaved: '同意をオフにし、保存済みの趣味を削除しました。趣味は改めて手動で選べます。',
+  pickThread: 'チャットを選択', noThreads: 'このセッションではまだキャラクターとのチャットがありません。先にキャラクターと話すか、趣味を手動で選んでください。',
+  sendCount: (n: number) => `このチャットからあなたのメッセージ${n}件だけを送信します。`,
+  analyze: '趣味をプレビュー', suggestions: 'おすすめの趣味 — タップで追加してから保存してください', noSuggestions: '一致するキーワードがありません。趣味を手動で選んでください。',
+  discover: 'おすすめの人', discoverHint: 'あなたと趣味が重なる実在のユーザーです。リクエストを送っても追加の情報は公開されません。',
+  notReady: '運営者が年齢を確認し、プロフィールを保存してマッチングをオンにすると、おすすめが表示されます。',
+  noPeople: '今は相性の良い人がいません。仮のリストではなく実際の結果です。趣味を追加するか、また後で確認してください。',
+  recErr: 'おすすめを読み込めませんでした', common: '共通', request: 'リクエストを送る', requested: 'リクエスト済み', connected: 'つながり済み',
+  requests: 'リクエストとつながり', noConnections: 'まだリクエストはありません。趣味が重なる人にリクエストを送ってみましょう。',
+  incoming: '届いたリクエスト', outgoing: '返事待ち', accepted: 'つながり済み', ended: '終了',
+  accept: '承認', decline: '断る', cancel: 'リクエストを取り消す', open: 'チャットを開く', close: '終了',
+  connErr: 'リクエストを読み込めませんでした', poll: 'この画面を開いている間、数秒ごとに更新されます。プッシュ通知はありません。',
+  leave: 'マッチングをやめる', leaveBody: '公開プロフィールと趣味を削除し、実在の人とのすべてのつながりとチャットを閉じます。アカウントとキャラクターとのチャットはそのまま残ります。',
+  leaveConfirm: 'やめることを確認', leaveCancel: '続ける', left: 'マッチングをやめました。',
+  intentF: '友だち', intentD: 'デート',
+};
+
+const PEOPLE_ZH: typeof PEOPLE_KO = {
+  title: '真实用户', subtitle: '通过共同兴趣结识朋友，或进行成人交友',
+  introTitle: '从虚构角色到真实用户',
+  intro: 'JUSTU 的角色都是 AI 生成的虚构人物。在这里，你可以主动选择与真实用户建立联系。设置完全可选，不会影响你和角色的聊天。',
+  guestTitle: '登录后即可与真实用户建立联系', guestBody: '以游客身份也可以继续和角色聊天。游客模式下，本页面不会分析你的聊天。个人资料、联系和消息需要账号，关键词预览需要你另行同意。',
+  signin: '登录', register: '创建账号', backAi: '返回角色',
+  loadErr: '无法加载真实用户状态', retry: '重试',
+  age: '年龄验证', refresh: '刷新状态',
+  ageUnverified: '你的年龄尚未经过运营方验证。本应用不支持自助验证，也不会要求你上传证件或填写出生日期。在验证之前，你只能保存未启用的交友资料和同意设置，无法查看其他用户或发送消息。',
+  ageTeen: (b: string) => `已验证：${b} 岁。只能与同年龄段的人交朋友，无法使用约会功能。`,
+  ageAdult: '已验证：成年人。你可以选择交朋友、成人交友，或两者都选。',
+  until: (d: string) => `有效期至 ${d}`,
+  bands: { TEEN_13_15: '13–15', TEEN_16_17: '16–17', ADULT: '成年人' },
+  profile: '公开资料', profileHint: '只会公开昵称、简短介绍和兴趣。不包含照片、真实姓名或邮箱。服务器会拒绝链接和联系电话。',
+  name: '昵称', bio: '简短介绍（可选）', lang: '聊天语言', avail: '常用聊天时间',
+  anytime: '随时', morning: '上午', evening: '晚上',
+  purpose: '想找的关系', friendship: '交朋友', dating: '约会（成年人）', both: '都可以',
+  topics: '共同兴趣', topicsHint: (n: number) => `最多可选 8 个 · 已选 ${n} 个。这些只是你自己填写的兴趣，并不代表对你性格的判断。`,
+  enabled: '在匹配中显示我', enabledBody: '合得来的人可以看到你的资料。关闭后，与真实用户的联系和聊天会暂停，直到你再次开启。', enabledLocked: '需要运营方完成年龄验证。',
+  save: '保存资料', saved: '已保存。', nameShort: '昵称需为 2–40 个字符。',
+  analysis: '关键词预览（可选）',
+  analysisHint: '这是仅做关键词匹配的内部测试分析工具，并非 AI 性格分析。你随时都可以手动选择兴趣。',
+  consent: '我同意发送所选聊天用于预览', consentBody: '只会将所选聊天中你本人发送的消息（最近 10 条以内）发送给内部分析工具。原文不会被保存，也不会与任何人共享。',
+  consentSaveFirst: '预览前，请先在开启同意的状态下保存资料。', consentOffSaved: '已关闭同意并清除已保存的兴趣。你可以重新手动选择兴趣。',
+  pickThread: '选择聊天', noThreads: '本次会话中还没有和角色的聊天。请先和角色聊聊，或手动选择兴趣。',
+  sendCount: (n: number) => `只会发送你在此聊天中的 ${n} 条消息。`,
+  analyze: '预览兴趣', suggestions: '推荐兴趣 — 点击添加后请保存', noSuggestions: '没有匹配的关键词，请手动选择兴趣。',
+  discover: '推荐的人', discoverHint: '与你兴趣相投的真实用户。发送请求不会公开任何额外信息。',
+  notReady: '运营方验证你的年龄、你保存资料并开启匹配后，就会显示推荐。',
+  noPeople: '目前没有合适的人。这是真实结果，不是占位列表。可以添加兴趣或稍后再来看看。',
+  recErr: '无法加载推荐', common: '共同点', request: '发送请求', requested: '已请求', connected: '已建立联系',
+  requests: '请求与联系', noConnections: '还没有请求。向兴趣相投的人发送一个请求吧。',
+  incoming: '收到的请求', outgoing: '等待回复', accepted: '已建立联系', ended: '已结束',
+  accept: '接受', decline: '拒绝', cancel: '取消请求', open: '打开聊天', close: '结束',
+  connErr: '无法加载请求', poll: '此页面打开期间每隔几秒自动刷新，不会发送推送通知。',
+  leave: '退出匹配', leaveBody: '将删除你的公开资料和兴趣，并关闭与真实用户的所有联系和聊天。你的账号和角色聊天会保持不变。',
+  leaveConfirm: '确认退出', leaveCancel: '保留', left: '你已退出匹配。',
+  intentF: '交朋友', intentD: '约会',
+};
+
 export type PeopleCopy = ReturnType<typeof peopleCopy>;

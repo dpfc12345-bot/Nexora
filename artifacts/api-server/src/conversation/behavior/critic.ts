@@ -19,7 +19,8 @@ export type Violation =
   | 'assistant_speak'
   | 'list'
   | 'too_long'
-  | 'trailing_question';
+  | 'trailing_question'
+  | 'repetitive';
 
 /** 재생성이 필요한 심각한 위반 (단순 잘라내기로 해결 불가) */
 const REGENERATE: ReadonlySet<Violation> = new Set([
@@ -30,7 +31,11 @@ const REGENERATE: ReadonlySet<Violation> = new Set([
   'self_intro',
   'list',
   'too_long',
+  'repetitive',
 ]);
+
+/** 비교용: 공백·문장부호·웃음 표시를 뺀 문장 */
+const norm = (s: string) => s.replace(/[\s\p{P}\p{S}ㅋㅎ]+/gu, '').toLowerCase();
 
 export interface CriticResult {
   violations: Violation[];
@@ -58,6 +63,9 @@ export function reviewReply(reply: string, a: TurnAnalysis, plan: ResponsePlan):
   const sentences = splitSentences(reply).length;
   if (sentences > Math.ceil(plan.maxSentences * 1.8) + 1) violations.push('too_long');
   if (!plan.allowQuestion && endsWithQuestion(reply)) violations.push('trailing_question');
+  // 최근 답장의 문장을 그대로 다시 쓰면 로봇처럼 들린다
+  const recent = new Set(a.recentSentences.map(norm).filter((s) => s.length >= 8));
+  if (recent.size && splitSentences(reply).some((s) => recent.has(norm(s)))) violations.push('repetitive');
 
   // 가벼운 교정: 상담원식/일반 질문으로 끝나는 마지막 문장 제거 (최대 2회)
   let trimmed = reply.trim();
@@ -96,6 +104,7 @@ const FIX_TEXT: Record<Violation, string> = {
   list: 'No lists — talk naturally.',
   too_long: 'Much shorter: 1–2 sentences.',
   trailing_question: 'Do not end with a question.',
+  repetitive: 'Do not repeat sentences from your recent replies; say something new in a different way.',
 };
 
 /** 재생성 시 덧붙일 교정 지시 */

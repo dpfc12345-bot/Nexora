@@ -26,10 +26,27 @@ enum AudienceMode {
   FOR_HER
 }
 
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
 model User {
   id           String      @id @default(cuid())
+  /// 어드민 페이지 접근 권한
+  role         UserRole    @default(USER)
+  /// 정지된 계정은 로그인·세션이 막힌다
+  status       UserStatus  @default(ACTIVE)
   email        String      @unique @db.VarChar(254)
-  passwordHash String      @db.VarChar(60)
+  /// 구글로만 가입한 계정은 비밀번호가 없다 (null)
+  passwordHash String?     @db.VarChar(60)
+  /// 구글 계정 고유 ID (OpenID `sub`). 같은 이메일의 기존 계정에도 연결된다.
+  googleSub    String?     @unique @db.VarChar(255)
   gender       UserGender?
   audienceMode AudienceMode?
   createdAt    DateTime    @default(now()) @db.Timestamptz(3)
@@ -38,8 +55,66 @@ model User {
   swipes       UserSwipe[]
   peopleProfile PeopleProfile?
   peopleAge     PeopleAgeAssurance?
+  creditAccount      CreditAccount?
+  creditTransactions CreditTransaction[]
+  mediaGenerations   MediaGeneration[]
 
   @@map("users")
+}
+
+// 스튜디오 AI 이미지·영상 생성 과금. 잔액은 조건부 차감(balance >= cost)으로만 줄어든다.
+model CreditAccount {
+  userId    String   @id
+  balance   Int      @default(0)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("credit_accounts")
+}
+
+// 크레딧 증감 기록 (차감은 음수, 환불·지급은 양수)
+model CreditTransaction {
+  id        String   @id @default(cuid())
+  userId    String
+  delta     Int
+  reason    String   @db.VarChar(32)
+  refId     String?  @db.VarChar(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("credit_transactions")
+}
+
+enum MediaKind {
+  IMAGE
+  VIDEO
+}
+
+enum MediaStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+model MediaGeneration {
+  id        String      @id @default(cuid())
+  userId    String
+  requestId String      @db.VarChar(96)
+  kind      MediaKind
+  status    MediaStatus @default(PENDING)
+  prompt    String      @db.VarChar(500)
+  style     String      @db.VarChar(16)
+  provider  String      @db.VarChar(32)
+  cost      Int
+  resultUrl String?     @db.VarChar(600)
+  createdAt DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime    @updatedAt @db.Timestamptz(3)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, requestId])
+  @@index([userId, createdAt])
+  @@map("media_generations")
 }
 
 enum PeopleAgeBand {
@@ -198,4 +273,55 @@ model GuestTrialRequest {
   @@unique([trialId, requestId])
   @@index([trialId, createdAt])
   @@map("guest_trial_requests")
+}
+
+// ── 어드민에서 관리하는 앱 콘텐츠 (앱 업데이트 없이 바뀐다) ──
+
+/// 캐릭터: data에 AiCharacter 전체(번역 포함)를 담는다. 처음 실행 시 코드의 기본 카탈로그로 채운다.
+model CatalogCharacter {
+  id        String   @id @db.VarChar(64)
+  data      Json
+  published Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([published, sortOrder])
+  @@map("catalog_characters")
+}
+
+/// 세계관
+model CatalogWorld {
+  id        String   @id @db.VarChar(40)
+  data      Json
+  published Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("catalog_worlds")
+}
+
+/// 홈 화면·공지·운영 설정 (key별 JSON)
+model AppSetting {
+  key       String   @id @db.VarChar(64)
+  value     Json
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("app_settings")
+}
+
+/// 어드민 활동 기록
+model AdminAuditLog {
+  id         String   @id @default(cuid())
+  adminId    String
+  adminEmail String   @db.VarChar(254)
+  action     String   @db.VarChar(64)
+  targetType String   @db.VarChar(32)
+  targetId   String?  @db.VarChar(128)
+  detail     Json?
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("admin_audit_logs")
 }
