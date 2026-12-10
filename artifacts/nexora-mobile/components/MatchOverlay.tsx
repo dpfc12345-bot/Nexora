@@ -13,7 +13,7 @@ export function MatchOverlay({ character: raw, onChat, onClose }: { character: A
   const colors = useColors();
   const { locale } = useLocale();
   const c = localizeCharacter(raw, locale);
-  const showOpening = !!c.openingLine && (locale === 'en' || (locale === 'ko' && !!raw.ko?.openingLine) || (locale === 'ja' && !!raw.ja?.openingLine) || (locale === 'zh' && !!raw.zh?.openingLine));
+  const showOpening = !!c.openingLine && (locale === 'en' || (locale === 'ko' && !!raw.ko?.openingLine) || (locale === 'ja' && !!raw.ja?.openingLine) || (locale === 'zh' && !!raw.zh?.openingLine) || (locale === 'ar' && !!raw.ar?.openingLine));
   const copy = pick(locale, {
     ar: { title: 'تطابق!', body: `${c.name} بانتظارك. ابدأ المحادثة الآن.`, chat: 'قل مرحبًا', later: 'تابع الاكتشاف' },
     ko: { title: '매치됐어요!', body: `${c.name}님이 기다리고 있어요. 지금 대화를 시작해 보세요.`, chat: '인사하기', later: '계속 스와이프' },

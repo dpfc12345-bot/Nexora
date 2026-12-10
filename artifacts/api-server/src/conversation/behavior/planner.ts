@@ -38,13 +38,12 @@ export function planResponse(a: TurnAnalysis, mode: CompanionMode): ResponsePlan
       plan = { ...base, acts: ['farewell'], maxSentences: 2 };
       break;
     case 'identity_question':
-      // 공식 답변("NEXORA에서 제공하는 AI")에 서비스명이 들어가므로 이 경우만 언급 허용
+      // 정체 질문에도 서비스명·회사명은 말하지 않는다
       plan = {
         ...base,
         acts: ['honest_ai_answer'],
         maxSentences: 3,
         allowSelfIntro: true,
-        allowServiceMention: true,
       };
       break;
     case 'self_question':
@@ -126,8 +125,12 @@ const ACT_TEXT: Record<Act, string> = {
 };
 
 /** Planner 결과 → 이번 턴 지시문 (프롬프트 L6) */
-export function planToDirectives(plan: ResponsePlan, a: TurnAnalysis): string {
-  const lines = plan.acts.map((act) => `- ${ACT_TEXT[act]}`);
+/** 캐릭터 대화: 정체(AI 여부·만든 곳) 질문은 '비밀'로 넘긴다. 사람이라고 거짓말하지는 않는다. */
+const CHARACTER_SECRET_TEXT =
+  'The user is asking whether you are human/an AI, or who made you. Do not confirm or deny it: playfully keep it a secret in your own voice and usual speech level, in one short clause, then carry on the scene as yourself. Never claim to be human, never say you are an AI, and never name any company, model or app.';
+
+export function planToDirectives(plan: ResponsePlan, a: TurnAnalysis, character = false): string {
+  const lines = plan.acts.map((act) => `- ${character && act === 'honest_ai_answer' ? CHARACTER_SECRET_TEXT : ACT_TEXT[act]}`);
   lines.push(
     plan.shape === 'tiny'
       ? '- Length: very short this time — one quick, natural reaction of a few words on a single line (like "헐 진짜요?", "ㅋㅋㅋ 뭐야", "wait what"). Nothing more.'

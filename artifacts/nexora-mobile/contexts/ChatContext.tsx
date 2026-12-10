@@ -31,7 +31,7 @@ import { useLocale, type AppLocale } from '@/contexts/LocaleContext';
 export type ChatTurn = QaChatMessage & { id: string; createdAt: number };
 export type ChatStatus = 'idle' | 'pending' | 'error' | 'cancelled';
 export type ChatCharacterSnapshot = Pick<AiCharacter, 'id' | 'name' | 'portrait' | 'occupation' | 'age'> &
-  Partial<Pick<AiCharacter, 'gender' | 'openingLine' | 'ko' | 'ja' | 'zh' | 'imageUrl'>> & {
+  Partial<Pick<AiCharacter, 'gender' | 'openingLine' | 'ko' | 'ja' | 'zh' | 'ar' | 'imageUrl'>> & {
     /** 스튜디오에서 직접 만든 캐릭터 설정 (서버가 이걸로 캐릭터를 연기한다) */
     custom?: CustomCharacter;
   };
@@ -345,7 +345,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       const existing = prev.threads[character.id];
       const snapshot: ChatCharacterSnapshot = {
         id: character.id, name: character.name, portrait: character.portrait, occupation: character.occupation, age: character.age,
-        gender: character.gender, openingLine: character.openingLine, ko: character.ko, ja: character.ja, zh: character.zh,
+        gender: character.gender, openingLine: character.openingLine, ko: character.ko, ja: character.ja, zh: character.zh, ar: character.ar,
         // 어드민이 올린 대표 이미지: 채팅 목록·헤더에서도 같은 얼굴을 보여 준다
         ...(character.imageUrl ? { imageUrl: character.imageUrl } : {}),
         ...(character.custom ? { custom: character.custom } : {}),
@@ -357,7 +357,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       // Zeta처럼 캐릭터가 먼저 말을 건다: 첫 메시지는 캐릭터의 오프닝 대사.
       const now = Date.now();
       // 오프닝 대사: 영어/한국어 화면에서 해당 언어로 (아랍어 대사는 아직 없음).
-      const opening = character.custom ? character.custom.openingLine : localeRef.current === 'ko' ? character.ko?.openingLine : localeRef.current === 'ja' ? character.ja?.openingLine : localeRef.current === 'zh' ? character.zh?.openingLine : localeRef.current === 'en' ? character.openingLine : undefined;
+      const opening = character.custom ? character.custom.openingLine : localeRef.current === 'ko' ? character.ko?.openingLine : localeRef.current === 'ja' ? character.ja?.openingLine : localeRef.current === 'zh' ? character.zh?.openingLine : localeRef.current === 'ar' ? character.ar?.openingLine : localeRef.current === 'en' ? character.openingLine : undefined;
       const turns: ChatTurn[] = opening
         ? [{ id: newId(), role: 'assistant', content: opening, createdAt: now }]
         : [];

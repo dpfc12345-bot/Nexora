@@ -22,7 +22,7 @@ import {
   useUnsavedGuard,
 } from '../ui';
 
-type Lang = 'en' | 'ko' | 'ja' | 'zh';
+type Lang = 'en' | 'ko' | 'ja' | 'zh' | 'ar';
 type Block = {
   name: string;
   city: string;
@@ -71,7 +71,7 @@ const TEXT_FIELDS: { key: TextKey; label: string; multiline?: boolean; rows?: nu
   { key: 'openingLine', label: '첫 대사', multiline: true, rows: 3, hint: '대화를 시작할 때 캐릭터가 먼저 하는 말. AI가 이 말투(존댓말/반말)를 계속 따라가요. 비우면 기본 인사.' },
 ];
 
-const LANG_LABEL: Record<Lang, string> = { en: 'English (기본)', ko: '한국어', ja: '日本語', zh: '中文' };
+const LANG_LABEL: Record<Lang, string> = { en: 'English (기본)', ko: '한국어', ja: '日本語', zh: '中文', ar: 'العربية' };
 
 const emptyBlock = (): Block => ({
   name: '',
@@ -119,6 +119,7 @@ function toForm(item: AdminCharacter | undefined): Form {
       ko: blockOf(c?.ko),
       ja: blockOf(c?.ja),
       zh: blockOf(c?.zh),
+      ar: blockOf(c?.ar),
     },
   };
 }
@@ -170,8 +171,8 @@ function buildCharacter(form: Form, original: AiCharacter | undefined): { charac
   if (!Number.isInteger(age) || age < 18) errors.push('나이는 18 이상의 정수여야 해요.');
   if (!form.dialect.trim()) errors.push('방언/억양(dialect)을 입력해 주세요.');
 
-  const localized: Partial<Record<'ko' | 'ja' | 'zh', ReturnType<typeof trimBlock>>> = {};
-  for (const lang of ['ko', 'ja', 'zh'] as const) {
+  const localized: Partial<Record<'ko' | 'ja' | 'zh' | 'ar', ReturnType<typeof trimBlock>>> = {};
+  for (const lang of ['ko', 'ja', 'zh', 'ar'] as const) {
     const b = form.text[lang];
     if (isEmptyBlock(b)) continue;
     const t = trimBlock(b);
@@ -182,7 +183,7 @@ function buildCharacter(form: Form, original: AiCharacter | undefined): { charac
 
   // 원래 데이터의 알 수 없는 필드는 그대로 둔다
   const base: Record<string, unknown> = { ...(original ?? {}) };
-  for (const k of ['ko', 'ja', 'zh', 'openingLine', 'backstory', 'sampleLines', 'neverDo', 'imageUrl', 'videoUrl', 'visualStyle', 'worldId'] as const) delete base[k];
+  for (const k of ['ko', 'ja', 'zh', 'ar', 'openingLine', 'backstory', 'sampleLines', 'neverDo', 'imageUrl', 'videoUrl', 'visualStyle', 'worldId'] as const) delete base[k];
   const character = {
     ...base,
     ...en,
@@ -203,6 +204,9 @@ function buildCharacter(form: Form, original: AiCharacter | undefined): { charac
   if (!parsed.success) return { errors: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) };
   return { character: parsed.data, errors: [] };
 }
+
+/** 아랍어: 화면 문구는 쉬운 표준어, 대사는 구어 (번역 요청 note 는 500자 제한) */
+const AR_NOTE = ' Arabic: display fields in light MSA; openingLine and sampleLines in casual spoken white-dialect Arabic (WhatsApp style), first person matching the character gender.';
 
 const SPEECH_NOTE: Record<string, string> = {
   auto: "The openingLine and sampleLines are the character's own chat messages to the user. Pick the speech level (e.g. Korean 반말 vs 존댓말, Japanese casual vs polite) that matches the character's personality and the tone of the English line.",
@@ -296,7 +300,7 @@ function EditorForm({ item, worlds, isNew }: { item?: AdminCharacter; worlds: Ad
     }
   };
 
-  const translate = async (target: 'ko' | 'ja' | 'zh') => {
+  const translate = async (target: 'ko' | 'ja' | 'zh' | 'ar') => {
     const en = form.text.en;
     const fields: Record<string, string | string[]> = {};
     for (const f of TEXT_FIELDS) if (en[f.key].trim()) fields[f.key] = en[f.key].trim();
@@ -321,7 +325,7 @@ function EditorForm({ item, worlds, isNew }: { item?: AdminCharacter; worlds: Ad
       const res = await api.post<{ fields: Record<string, string | string[]> }>('/translate', {
         target,
         fields,
-        note: SPEECH_NOTE[speech],
+        note: SPEECH_NOTE[speech] + (target === 'ar' ? AR_NOTE : ''),
       });
       setForm((f) => {
         const b = { ...f.text[target] };
@@ -426,7 +430,7 @@ function EditorForm({ item, worlds, isNew }: { item?: AdminCharacter; worlds: Ad
             <div className="adm-card__head">
               <h2 className="adm-card__title">소개 문구</h2>
               <Tabs
-                tabs={(['en', 'ko', 'ja', 'zh'] as const).map((l) => ({
+                tabs={(['en', 'ko', 'ja', 'zh', 'ar'] as const).map((l) => ({
                   key: l,
                   label: (
                     <>
@@ -464,7 +468,7 @@ function EditorForm({ item, worlds, isNew }: { item?: AdminCharacter; worlds: Ad
                 )}
               </div>
             )}
-            <div className="adm-grid" lang={lang}>
+            <div className="adm-grid" lang={lang} dir={lang === 'ar' ? 'rtl' : undefined}>
               {TEXT_FIELDS.map((f) => (
                 <Field key={f.key} label={f.label} required={f.required && (lang === 'en' || !isEmptyBlock(block))} hint={f.hint} wide={f.multiline}>
                   <TextInput
@@ -489,7 +493,7 @@ function EditorForm({ item, worlds, isNew }: { item?: AdminCharacter; worlds: Ad
                 대화할 때 AI에게만 전달돼요. 캐릭터가 성격이나 설정에서 벗어나지 않게 붙잡아 줘요. 비워 두면 위 내용만으로 대화해요.
                 {lang !== 'en' && ' 이 언어 칸이 비어 있으면 English 내용을 써요.'}
               </p>
-              <div className="adm-grid" lang={lang}>
+              <div className="adm-grid" lang={lang} dir={lang === 'ar' ? 'rtl' : undefined}>
                 <Field label="상세 설정 (배경·현재 상황)" wide hint={`카드 소개보다 자세한 배경: 과거, 지금 처한 상황, 숨기는 것, 사용자와의 관계 등. 300~800자 정도면 충분해요. (${block.backstory.length}/2000)`}>
                   <TextInput
                     value={block.backstory}

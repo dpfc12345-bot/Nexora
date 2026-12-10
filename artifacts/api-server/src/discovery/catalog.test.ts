@@ -4,11 +4,11 @@ import { characters, findCharacter } from './catalog.js';
 
 describe('JUSTU regional character catalog', () => {
   it('offers thirty distinct characters with fifteen women and fifteen men for US launch', () => {
-    expect(characters).toHaveLength(40);
-    expect(characters.filter(c => c.gender === 'MALE')).toHaveLength(20);
-    expect(characters.filter(c => c.gender === 'FEMALE')).toHaveLength(20);
-    expect(new Set(characters.map(c => c.portrait)).size).toBe(40);
-    expect(characters.filter(c => c.country === 'United States')).toHaveLength(18);
+    expect(characters).toHaveLength(50);
+    expect(characters.filter(c => c.gender === 'MALE')).toHaveLength(25);
+    expect(characters.filter(c => c.gender === 'FEMALE')).toHaveLength(25);
+    expect(new Set(characters.map(c => c.portrait)).size).toBe(50);
+    expect(characters.filter(c => c.country === 'United States')).toHaveLength(25);
     for (let n = 0; n < characters.length; n++) {
       expect(characters[n]!.gender).toBe(n % 2 === 0 ? 'FEMALE' : 'MALE');
     }
@@ -58,9 +58,9 @@ describe('JUSTU regional character catalog', () => {
 
   it('connects illustrated characters to four complete original worlds', () => {
     const drawn = characters.filter(c => c.visualStyle === 'ILLUSTRATED');
-    expect(drawn).toHaveLength(18);
-    expect(drawn.filter(c => c.gender === 'MALE')).toHaveLength(9);
-    expect(drawn.filter(c => c.gender === 'FEMALE')).toHaveLength(9);
+    expect(drawn).toHaveLength(28);
+    expect(drawn.filter(c => c.gender === 'MALE')).toHaveLength(14);
+    expect(drawn.filter(c => c.gender === 'FEMALE')).toHaveLength(14);
     expect(characters.filter(c => (c.visualStyle ?? 'REALISTIC') === 'REALISTIC')).toHaveLength(22);
     expect(characterWorlds).toHaveLength(4);
     expect(findCharacterWorld('unknown-world')).toBeUndefined();

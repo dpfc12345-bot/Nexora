@@ -1,5 +1,5 @@
 import { DEFAULT_COMPANION_MODE, type CompanionMode, type QaChatTurnMeta } from '@nexora/shared';
-import { AI_HONESTY_LINE, UNDERLYING_TECH_ANSWER } from '../ai/persona/identity';
+import { AI_HONESTY_LINE, CHARACTER_SECRET_LINE, UNDERLYING_TECH_ANSWER } from '../ai/persona/identity';
 import type { ChatResult, LlmAdapter } from '../ai/types';
 import { analyzeTurn } from './behavior/analyzer';
 import { fixInstruction, reviewReply, type Violation } from './behavior/critic';
@@ -93,9 +93,11 @@ export function createConversationOrchestrator(llm: LlmAdapter, config: Orchestr
     const stillHard = review2.violations.filter((v) => hard.includes(v));
     if (stillHard.length) {
       console.warn(`[conversation] critic: still ${stillHard.join(', ')} → fallback line`);
-      const fallback = stillHard.includes('vendor_claim')
-        ? UNDERLYING_TECH_ANSWER[analysis.lang]
-        : AI_HONESTY_LINE[analysis.lang];
+      const fallback = opts.character
+        ? CHARACTER_SECRET_LINE[analysis.lang]
+        : stillHard.includes('vendor_claim')
+          ? UNDERLYING_TECH_ANSWER[analysis.lang]
+          : AI_HONESTY_LINE[analysis.lang];
       return { ...retry, content: fallback, mode, meta: { ...meta, repair: 'fallback' } };
     }
     if (review2.needsRegeneration) {

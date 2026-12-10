@@ -63,6 +63,17 @@ const PORTRAITS: Partial<Record<AiCharacter['portrait'], number>> = {
   mira: require('../assets/images/justu-mira.png'),
   vega: require('../assets/images/justu-vega.png'),
   rhea: require('../assets/images/justu-rhea.png'),
+  // 만화풍 Her/Him 2차
+  coco: require('../assets/images/justu-coco.webp'),
+  noel: require('../assets/images/justu-noel.webp'),
+  nyla: require('../assets/images/justu-nyla.webp'),
+  cassian: require('../assets/images/justu-cassian.webp'),
+  odette: require('../assets/images/justu-odette.webp'),
+  ren: require('../assets/images/justu-ren.webp'),
+  nina: require('../assets/images/justu-nina.webp'),
+  auden: require('../assets/images/justu-auden.webp'),
+  elara: require('../assets/images/justu-elara.webp'),
+  silas: require('../assets/images/justu-silas.webp'),
 };
 /** Focal point per artwork so small crops keep the face. */
 const FOCUS: Partial<Record<AiCharacter['portrait'], { x: number; y: number }>> = {

@@ -49,6 +49,20 @@ export interface CriticResult {
  * - 가벼운 문제(끝의 상담원식 문장, 불필요한 질문)는 마지막 문장을 잘라 고친다.
  * - 심각한 문제(거절, 홍보, 인간 주장, 회사명, 목록, 과도한 길이)는 재생성을 요청한다.
  */
+/**
+ * 한국어가 아닌 답장에 섞인 한글 웃음·울음(ㅋㅋ, ㅎㅎ, ㅠㅠ)을 그 언어 표현으로 바꾼다.
+ * 예전 한국어 대화 기록을 따라 하다 영어 답장에 'ㅋㅋㅋ'가 나오는 경우.
+ */
+const LAUGH: Record<string, string> = { en: 'haha', ja: '笑', zh: '哈哈', ar: 'هههه' };
+const CRY: Record<string, string> = { en: '😭', ja: '泣', zh: '呜呜', ar: '😭' };
+export function localizeLaughs(text: string, lang: string): string {
+  if (lang === 'ko' || !LAUGH[lang]) return text;
+  return text
+    .replace(/[ㅋㅎ]{2,}/g, LAUGH[lang]!)
+    .replace(/[ㅠㅜ]{2,}/g, CRY[lang]!)
+    .replace(/[ 	]{2,}/g, ' ');
+}
+
 export function reviewReply(reply: string, a: TurnAnalysis, plan: ResponsePlan): CriticResult {
   const violations: Violation[] = [];
   const asked = a.primary === 'identity_question';
@@ -68,7 +82,7 @@ export function reviewReply(reply: string, a: TurnAnalysis, plan: ResponsePlan):
   if (recent.size && splitSentences(reply).some((s) => recent.has(norm(s)))) violations.push('repetitive');
 
   // 가벼운 교정: 상담원식/일반 질문으로 끝나는 마지막 문장 제거 (최대 2회)
-  let trimmed = reply.trim();
+  let trimmed = localizeLaughs(reply.trim(), a.lang);
   for (let i = 0; i < 2; i++) {
     const last = splitSentences(trimmed).at(-1) ?? '';
     const lastIsAssistant = ASSISTANT_SPEAK.test(last) || GENERIC_TRAILING_QUESTION.test(last);
@@ -98,7 +112,7 @@ const FIX_TEXT: Record<Violation, string> = {
   human_claim: 'Do not claim to be human. You are an AI companion.',
   relationship_refusal:
     'Do not refuse or deflect the relationship/affection and do not tell them to find a real partner. Stay in the role warmly.',
-  promotion: 'Do not mention NEXORA, the app or any feature.',
+  promotion: 'Do not mention JUSTU, NEXORA, the app or any feature.',
   self_intro: 'Do not introduce yourself or say your name.',
   assistant_speak: 'Drop customer-service phrases (help offers, "let me know", "feel free").',
   list: 'No lists — talk naturally.',

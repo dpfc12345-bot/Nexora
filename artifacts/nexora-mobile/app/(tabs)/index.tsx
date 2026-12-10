@@ -294,7 +294,7 @@ function DiscoverInner({ enabled }: { enabled: boolean }) {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.recentRow, row]}>
             {chat.threads.map((t) => {
               const last = t.turns[t.turns.length - 1];
-              const tName = ko ? (t.character.ko?.name ?? t.character.name) : locale === 'ja' ? (t.character.ja?.name ?? t.character.name) : locale === 'zh' ? (t.character.zh?.name ?? t.character.name) : t.character.name;
+              const tName = ko ? (t.character.ko?.name ?? t.character.name) : locale === 'ja' ? (t.character.ja?.name ?? t.character.name) : locale === 'zh' ? (t.character.zh?.name ?? t.character.name) : locale === 'ar' ? (t.character.ar?.name ?? t.character.name) : t.character.name;
               const pending = t.status === 'pending';
               return (
                 <Pressable key={t.character.id} testID={`recent-chat-${t.character.id}`} accessibilityRole="button" accessibilityLabel={`${copy.continue}, ${tName}`} onPress={() => router.push(`/chat/${t.character.id}`)} style={({ pressed }) => [styles.recentCard, { backgroundColor: colors.card, borderColor: colors.glassLine, transform: [{ scale: pressed ? 0.97 : 1 }] }, row]}>

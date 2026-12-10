@@ -13,6 +13,8 @@ export const characterPortraitSchema = z.enum([
   'grace', 'ruby', 'nova', 'jax', 'willow', 'rowan', 'skye', 'orion', 'echo', 'atlas',
   // 웹툰풍 로맨스 캐릭터
   'lucien', 'kaien', 'dante', 'ezra', 'rian', 'yuna', 'seren', 'mira', 'vega', 'rhea',
+  // 만화풍 Her/Him 2차
+  'coco', 'noel', 'nyla', 'cassian', 'odette', 'ren', 'nina', 'auden', 'elara', 'silas',
 ]);
 
 /**
@@ -104,14 +106,31 @@ export const aiCharacterSchema = z.object({
       ...personaDetailFields,
     })
     .optional(),
+  /** 아랍어 표시용 설명 (앱 언어가 아랍어일 때 사용). 형식은 ko와 같다. 대사는 구어(화이트 방언). */
+  ar: z
+    .object({
+      name: z.string().min(1),
+      city: z.string().min(1),
+      country: z.string().min(1),
+      occupation: z.string().min(1),
+      bio: z.string().min(1),
+      interests: z.array(z.string()),
+      personality: z.string().min(1),
+      relationshipStyle: z.string().min(1),
+      conversationStyle: z.string().min(1),
+      language: z.string().min(1),
+      openingLine: z.string().min(1).optional(),
+      ...personaDetailFields,
+    })
+    .optional(),
 });
 
 export type AiCharacter = z.infer<typeof aiCharacterSchema>;
 export type AiCharacterKo = NonNullable<AiCharacter['ko']>;
 
-/** 앱 언어에 맞는 캐릭터 표시 정보 (한국어/일본어/중국어 설명이 있으면 바꿔 끼운다). 아랍어는 아직 영어 설명을 쓴다. */
+/** 앱 언어에 맞는 캐릭터 표시 정보 (한국어/일본어/중국어/아랍어 설명이 있으면 바꿔 끼운다). */
 export function localizeCharacter(c: AiCharacter, locale: string): AiCharacter {
-  const ko = locale === 'ko' ? c.ko : locale === 'ja' ? c.ja : locale === 'zh' ? c.zh : undefined;
+  const ko = locale === 'ko' ? c.ko : locale === 'ja' ? c.ja : locale === 'zh' ? c.zh : locale === 'ar' ? c.ar : undefined;
   if (!ko) return c;
   return {
     ...c,
@@ -135,7 +154,7 @@ export function localizeCharacter(c: AiCharacter, locale: string): AiCharacter {
 
 /** 앱으로 보낼 때: AI 전용 설정(배경 상세·말투 예시·금지 사항)을 뺀다. */
 export function publicCharacter(c: AiCharacter): AiCharacter {
-  const { backstory: _b, sampleLines: _s, neverDo: _n, ko, ja, zh, ...rest } = c;
+  const { backstory: _b, sampleLines: _s, neverDo: _n, ko, ja, zh, ar, ...rest } = c;
   const strip = <T extends { backstory?: string; sampleLines?: string[]; neverDo?: string[] }>(block: T | undefined) => {
     if (!block) return undefined;
     const { backstory: _bb, sampleLines: _ss, neverDo: _nn, ...shown } = block;
@@ -146,6 +165,7 @@ export function publicCharacter(c: AiCharacter): AiCharacter {
     ...(ko ? { ko: strip(ko) } : {}),
     ...(ja ? { ja: strip(ja) } : {}),
     ...(zh ? { zh: strip(zh) } : {}),
+    ...(ar ? { ar: strip(ar) } : {}),
   } as AiCharacter;
 }
 

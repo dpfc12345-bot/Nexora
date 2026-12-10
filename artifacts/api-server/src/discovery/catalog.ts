@@ -2,7 +2,9 @@ import type { AiCharacter } from '@nexora/shared';
 import { sampleCharacters } from './sample-characters';
 import { usWorldCharacters } from './us-world-characters';
 import { romanceCharacters } from './romance-characters';
+import { animeCharacters } from './anime-characters';
 import { PERSONA_VOICES } from './persona-voices';
+import { PERSONA_ARABIC } from './persona-arabic';
 
 /** Fictional profiles for JUSTU's US/Middle East preview. Stable IDs preserve saved choices. */
 const originalCharacters: AiCharacter[] = [
@@ -222,12 +224,14 @@ const originalCharacters: AiCharacter[] = [
 const order = new Map([
   // 웹툰풍 로맨스 캐릭터 (꽃미녀 · 꽃미남)를 맨 앞에
   'yuna', 'lucien', 'seren', 'kaien', 'mira', 'dante', 'vega', 'ezra', 'rhea', 'rian',
+  // 만화풍 Her/Him 2차
+  'coco', 'noel', 'nyla', 'cassian', 'odette', 'ren', 'nina', 'auden', 'elara', 'silas',
   'nova', 'jax', 'ava', 'liam', 'willow', 'rowan', 'zoe', 'noah',
   'skye', 'orion', 'grace', 'elias', 'echo', 'atlas', 'ruby', 'mateo',
   'nora', 'james', 'emma', 'arjun', 'chloe', 'luca', 'maya', 'theo',
   'sophie', 'kai', 'isabella', 'daniel', 'lucia', 'ben',
 ].map((id, index) => [id, index]));
-const allCharacters = [...originalCharacters, ...sampleCharacters, ...usWorldCharacters, ...romanceCharacters];
+const allCharacters = [...originalCharacters, ...sampleCharacters, ...usWorldCharacters, ...romanceCharacters, ...animeCharacters];
 // US launch catalog. Preserve archived definitions only for existing chat/choice links.
 const archivedIds = new Set(['sana', 'layla', 'omar', 'aisha']);
 // 정식 일러스트가 아직 없는 캐릭터는 목록에 노출하지 않는다. 이미지가 들어오면 여기서 빼면 된다.
@@ -255,6 +259,9 @@ export function seedCatalog(): { character: AiCharacter; published: boolean; sor
 /** 캐릭터별 말투 예시·절대 하지 않는 것(AI 전용)을 합친다 */
 function withVoice(c: AiCharacter): AiCharacter {
   const v = PERSONA_VOICES[c.id];
+  // 아랍어 설명·대사 (코드에 없으면 추가)
+  const arabic = PERSONA_ARABIC[c.id];
+  if (arabic && !c.ar) c = { ...c, ar: arabic };
   if (!v) return c;
   const block = <T extends object>(b: T | undefined, lang: 'ko' | 'ja' | 'zh'): T | undefined =>
     b && v[lang] ? { ...b, sampleLines: v[lang]!.sampleLines, neverDo: v[lang]!.neverDo } : b;

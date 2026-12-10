@@ -19,7 +19,7 @@ export function characterPersona(
   // 한국어 대화는 한국어 설명을 넘겨 이름·지명 표기를 화면과 맞춘다 (예: 잭스 카터, 네온 하버).
   const c = localizeCharacter(raw, locale ?? 'en');
   const w = findCharacterWorld(raw.worldId);
-  const world = w ? worldCopy(w, locale === 'ko' || locale === 'ja' || locale === 'zh' ? locale : 'en') : undefined;
+  const world = w ? worldCopy(w, locale === 'ko' || locale === 'ja' || locale === 'zh' || locale === 'ar' ? locale : 'en') : undefined;
   return {
     id: c.id,
     name: c.name,
@@ -27,6 +27,9 @@ export function characterPersona(
     age: c.age,
     occupation: c.occupation,
     home: world ? world.name : `${c.city}, ${c.country}`,
+    origin: w
+      ? { place: w.name, nativeLanguage: raw.language, fictionalWorld: true }
+      : { place: `${raw.city}, ${raw.country}`, nativeLanguage: raw.language },
     bio: c.bio,
     personality: c.personality,
     relationshipStyle: c.relationshipStyle,
@@ -56,7 +59,7 @@ export function characterPersona(
  */
 function customPersona(id: string, c: CustomCharacter, locale?: string): CharacterPersona {
   const w = c.worldId ? findCharacterWorld(c.worldId) : undefined;
-  const world = w ? worldCopy(w, locale === 'ko' || locale === 'ja' || locale === 'zh' ? locale : 'en') : undefined;
+  const world = w ? worldCopy(w, locale === 'ko' || locale === 'ja' || locale === 'zh' || locale === 'ar' ? locale : 'en') : undefined;
   return {
     id,
     name: c.name,

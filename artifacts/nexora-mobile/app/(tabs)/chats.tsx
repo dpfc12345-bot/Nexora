@@ -12,6 +12,7 @@ import { mediaUri } from '@/lib/media';
 import { useContent } from '@/contexts/ContentContext';
 import { useDiscoveryQuery } from '@/lib/api-hooks';
 import { langProps } from '@/lib/text-lang';
+import { speechOnly } from '@/lib/narration';
 
 export default function ChatsScreen() {
   const { threads, isGuest } = useChat();
@@ -76,7 +77,7 @@ export default function ChatsScreen() {
         ItemSeparatorComponent={() => <View style={[styles.sep, { backgroundColor: colors.border }]} />}
         renderItem={({ item: t }) => {
           const last = t.turns[t.turns.length - 1];
-          const name = ko ? (t.character.ko?.name ?? t.character.name) : locale === 'ja' ? (t.character.ja?.name ?? t.character.name) : locale === 'zh' ? (t.character.zh?.name ?? t.character.name) : t.character.name;
+          const name = ko ? (t.character.ko?.name ?? t.character.name) : locale === 'ja' ? (t.character.ja?.name ?? t.character.name) : locale === 'zh' ? (t.character.zh?.name ?? t.character.name) : locale === 'ar' ? (t.character.ar?.name ?? t.character.name) : t.character.name;
           const state = t.status === 'pending' ? copy.pending : t.status === 'error' ? copy.failed : t.status === 'cancelled' ? copy.stopped : null;
           return (
             <Pressable testID={`thread-${t.character.id}`} accessibilityRole="button" accessibilityLabel={`${name}, ${last?.content ?? ''}`} onPress={() => router.push(`/chat/${t.character.id}`)} style={({ pressed }) => [styles.item, { backgroundColor: pressed ? colors.card : 'transparent', transform: [{ scale: pressed ? 0.985 : 1 }] }, row]}>
@@ -89,7 +90,7 @@ export default function ChatsScreen() {
                 {state ? (
                   <Text numberOfLines={1} style={{ color: t.status === 'error' ? colors.destructive : colors.primary, fontSize: 14, marginTop: 2, fontWeight: W.medium, textAlign: ta }}>{state}</Text>
                 ) : (
-                  <Text numberOfLines={2} style={{ color: colors.mutedForeground, fontSize: 14, lineHeight: 19, marginTop: 2, textAlign: ta }} {...langProps(last?.content)}>{last?.role === 'user' ? copy.you : ''}{last?.content}</Text>
+                  <Text numberOfLines={2} style={{ color: colors.mutedForeground, fontSize: 14, lineHeight: 19, marginTop: 2, textAlign: ta }} {...langProps(last?.content)}>{last?.role === 'user' ? copy.you : ''}{last ? speechOnly(last.content) : ''}</Text>
                 )}
               </View>
             </Pressable>

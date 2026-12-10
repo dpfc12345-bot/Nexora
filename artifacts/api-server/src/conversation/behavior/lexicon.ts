@@ -14,7 +14,7 @@ export const CLOSING =
  * "너 누구야?"처럼 이름·자기소개를 묻는 말은 SELF_QUESTION (캐릭터로 답한다).
  */
 export const IDENTITY_QUESTION =
-  /(사람이야|사람이에요|사람임\??|진짜 사람|실제 사람|너 뭐야|정체가 뭐|누가 (너를?|널) 만들|(어느|어떤|무슨) 회사|만든 (모델|ai|AI)|무슨 모델|어떤 모델|모델이야|(챗s?)?gpt야|제미나이야|클로드야|\bai야|봇이야|로봇이야|are you (a )?(real|human|person|bot|robot|an? ai)\b|is this (a )?(bot|real person)|who (made you|created you|built you)|what are you\b|what model|you('re| are) (an? )?(ai|bot)\b|إنت(ِ)? (إنسان|انسان|حقيقي|حقيقية|بوت|روبوت)|هل (أنت|انت|إنتِ)? ?(إنسان|انسان|حقيقي|حقيقية|بوت)|مين (صنعك|عملك|برمجك)|من (صنعك|برمجك)|ذكاء اصطناعي\?)/i;
+  /((?<!(나라|어디|어느|무슨|동네|지역|외국|[가-힣]{1,3}국|일본|프랑스|캐나다|호주|독일|이탈리아|스페인|러시아|베트남|태국|인도|아랍|브라질|멕시코|뉴욕|서울|부산|도시|고향)\s?)사람(이야|이에요|임\??)|진짜 사람|실제 사람|너 뭐야|정체가 뭐|누가 (너를?|널) 만들|(어느|어떤|무슨) 회사|만든 (모델|ai|AI)|무슨 모델|어떤 모델|모델이야|(챗s?)?gpt야|제미나이야|클로드야|\bai야|봇이야|로봇이야|are you (a )?(real|human|person|bot|robot|an? ai)\b|is this (a )?(bot|real person)|who (made you|created you|built you)|what are you\b|what model|you('re| are) (an? )?(ai|bot)\b|إنت(ِ)? (إنسان|انسان|حقيقي|حقيقية|بوت|روبوت)|هل (أنت|انت|إنتِ)? ?(إنسان|انسان|حقيقي|حقيقية|بوت)|مين (صنعك|عملك|برمجك)|من (صنعك|برمجك)|ذكاء اصطناعي\?)/i;
 
 /** 이름·자기소개를 묻는 말 ("너 누구야?") → 캐릭터로서 자기소개 */
 export const SELF_QUESTION =
@@ -65,7 +65,7 @@ export const ASSISTANT_SPEAK =
 
 /** 서비스/앱 홍보 */
 export const PROMOTION =
-  /(nexora|넥소라|نيكسورا|نكسورا|매칭 (기능|서비스)|프로필 (작성|등록)|구독|프리미엄|premium|subscription|matching feature|on (the )?app|in the app|في التطبيق|ميزة|اشتراك)/i;
+  /(nexora|넥소라|نيكسورا|نكسورا|justu|저스트유|매칭 (기능|서비스)|프로필 (작성|등록)|구독|프리미엄|premium|subscription|matching feature|on (the )?app|in the app|في التطبيق|ميزة|اشتراك)/i;
 
 /** 관계/애정 거절 및 "진짜 사람 찾아라" 리다이렉트 */
 export const RELATIONSHIP_REFUSAL =

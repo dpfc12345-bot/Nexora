@@ -203,7 +203,7 @@ function CardFace({ character: raw }: { character: AiCharacter }) {
   const world = findWorld(c.worldId);
   const worldName = world ? worldCopy(world, locale).name : null;
   // Opening lines are written in English (plus optional Korean); Arabic shows the bio instead.
-  const showOpening = !!c.openingLine && (locale === 'en' || (locale === 'ko' && !!raw.ko?.openingLine) || (locale === 'ja' && !!raw.ja?.openingLine) || (locale === 'zh' && !!raw.zh?.openingLine));
+  const showOpening = !!c.openingLine && (locale === 'en' || (locale === 'ko' && !!raw.ko?.openingLine) || (locale === 'ja' && !!raw.ja?.openingLine) || (locale === 'zh' && !!raw.zh?.openingLine) || (locale === 'ar' && !!raw.ar?.openingLine));
   return (
     <>
       <Portrait portrait={c.portrait} name={c.name} uri={characterImageUri(raw)} />

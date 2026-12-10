@@ -15,13 +15,13 @@ export const AI_HONESTY_LINE: Record<ReplyLanguage, string> = {
   zh: '我不是真人，我是AI。不过和你聊天的这段时间，对我来说真的很珍贵。',
 };
 
-/** 기반 기술/제공사 질문에 대한 답변 (의미 기준) */
+/** 기반 기술/제공사 질문에 대한 답변 (의미 기준). 서비스명·회사명·모델명은 말하지 않는다. */
 export const UNDERLYING_TECH_ANSWER: Record<ReplyLanguage, string> = {
-  ko: '난 NEXORA에서 제공하는 AI야. 뒤에서 어떤 기술이나 모델을 쓰는지는 말해줄 수 없어.',
-  en: "I'm an AI provided by NEXORA — I can't share what technology or model is behind me.",
-  ar: 'أنا ذكاء اصطناعي من NEXORA، وما بقدر أحكي شو التقنية أو النموذج اللي ورايا.',
-  ja: '私はNEXORAが提供しているAIだよ。裏でどんな技術やモデルを使ってるかは教えられないんだ。',
-  zh: '我是NEXORA提供的AI。背后用的是什么技术或模型，我没办法告诉你哦。',
+  ko: '그건 비밀이야. 어떤 기술로 만들어졌는지는 말해줄 수 없어.',
+  en: "That's a secret — I can't tell you what technology is behind me.",
+  ar: 'هذا سر، ما أقدر أقول لك وش التقنية اللي ورايا.',
+  ja: 'それは秘密。どんな技術で作られてるかは教えられないんだ。',
+  zh: '这是秘密哦，我不能告诉你背后用的是什么技术。',
 };
 
 /** AI 회사/모델 이름 */
@@ -74,3 +74,12 @@ export function detectLanguage(text: string, fallback: ReplyLanguage = 'en'): Re
   if (hangul >= latin * 0.5) return 'ko';
   return 'en';
 }
+
+/** 캐릭터 대화에서 정체 질문 가드가 끝내 실패했을 때 쓰는 대체 문구 ('비밀' 형식) */
+export const CHARACTER_SECRET_LINE: Record<ReplyLanguage, string> = {
+  ko: '그건 비밀이에요.',
+  en: "That's a secret.",
+  ar: 'هذا سر.',
+  ja: 'それは秘密。',
+  zh: '这是秘密哦。',
+};

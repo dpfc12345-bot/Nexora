@@ -15,7 +15,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Avatar, Chip, Portrait, StatePanel, W } from '@/components/NexoraUI';
 import { mediaUri } from '@/lib/media';
 import { useContent } from '@/contexts/ContentContext';
-import { langProps } from '@/lib/text-lang';
+import { MessageText } from '@/components/MessageText';
 
 export default function ChatScreen() {
   const params = useLocalSearchParams<{ id: string }>();
@@ -140,8 +140,8 @@ export default function ChatScreen() {
 
   // Display copy only; `snapshot`/`character` stay raw for IDs and the chat thread.
   const shown = character ? localizeCharacter(character, locale) : null;
-  const name = ko ? (snapshot.ko?.name ?? snapshot.name) : locale === 'ja' ? (snapshot.ja?.name ?? snapshot.name) : locale === 'zh' ? (snapshot.zh?.name ?? snapshot.name) : snapshot.name;
-  const occupation = ko ? (snapshot.ko?.occupation ?? snapshot.occupation) : locale === 'ja' ? (snapshot.ja?.occupation ?? snapshot.occupation) : locale === 'zh' ? (snapshot.zh?.occupation ?? snapshot.occupation) : snapshot.occupation;
+  const name = ko ? (snapshot.ko?.name ?? snapshot.name) : locale === 'ja' ? (snapshot.ja?.name ?? snapshot.name) : locale === 'zh' ? (snapshot.zh?.name ?? snapshot.name) : locale === 'ar' ? (snapshot.ar?.name ?? snapshot.name) : snapshot.name;
+  const occupation = ko ? (snapshot.ko?.occupation ?? snapshot.occupation) : locale === 'ja' ? (snapshot.ja?.occupation ?? snapshot.occupation) : locale === 'zh' ? (snapshot.zh?.occupation ?? snapshot.occupation) : locale === 'ar' ? (snapshot.ar?.occupation ?? snapshot.occupation) : snapshot.occupation;
   const turns = thread?.turns ?? [];
   const guest = chat.isGuest;
   const trial = chat.guestTrial;
@@ -278,7 +278,7 @@ export default function ChatScreen() {
             return (
               <View testID={`chat-turn-${turn.id}`} style={[styles.bubbleRow, { justifyContent: alignEnd ? 'flex-end' : 'flex-start' }]}>
                 <View style={[styles.bubble, mine ? { backgroundColor: colors.primary } : { backgroundColor: colors.secondary }, alignEnd ? styles.tailEnd : styles.tailStart]}>
-                  <Text selectable style={[styles.bubbleText, { color: mine ? colors.primaryForeground : colors.foreground, writingDirection: 'auto' }]} {...langProps(turn.content)}>{turn.content}</Text>
+                  <MessageText text={turn.content} style={styles.bubbleText} color={mine ? colors.primaryForeground : colors.foreground} actionColor={mine ? 'rgba(255,255,255,0.78)' : colors.mutedForeground} />
                 </View>
               </View>
             );

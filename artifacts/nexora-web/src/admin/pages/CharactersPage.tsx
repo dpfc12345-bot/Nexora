@@ -49,7 +49,7 @@ export function CharactersPage() {
       if (vis === 'hidden' && published) return false;
       if (vis === 'video' && !c.videoUrl) return false;
       if (!needle) return true;
-      return [c.id, c.name, c.ko?.name, c.ja?.name, c.zh?.name, c.occupation, c.ko?.occupation, c.city]
+      return [c.id, c.name, c.ko?.name, c.ja?.name, c.zh?.name, c.ar?.name, c.occupation, c.ko?.occupation, c.city]
         .filter(Boolean)
         .some((s) => s!.toLowerCase().includes(needle));
     });
@@ -223,7 +223,7 @@ export function CharactersPage() {
                         {c.visualStyle === 'ILLUSTRATED' && <span className="adm-badge">일러스트</span>}
                       </td>
                       <td className="adm-langs">
-                        {(['ko', 'ja', 'zh'] as const).map((l) => (
+                        {(['ko', 'ja', 'zh', 'ar'] as const).map((l) => (
                           <span key={l} className={`adm-lang${c[l] ? ' is-on' : ''}`} title={c[l] ? '번역 있음' : '번역 없음 (영어로 표시)'}>
                             {l.toUpperCase()}
                           </span>

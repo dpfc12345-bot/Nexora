@@ -94,6 +94,8 @@ export interface CharacterPersona {
   age: number;
   occupation: string;
   home: string;
+  /** 출신 (영어 원문 기준). 대화 언어와 무관하게 국적·모국어를 고정한다. */
+  origin?: { place: string; nativeLanguage: string; fictionalWorld?: boolean };
   bio: string;
   personality: string;
   relationshipStyle: string;

@@ -11,6 +11,16 @@ import rian from './assets/portrait-rian.webp';
 import seren from './assets/portrait-seren.webp';
 import vega from './assets/portrait-vega.webp';
 import yuna from './assets/portrait-yuna.webp';
+import coco from './assets/portrait-coco.webp';
+import noel from './assets/portrait-noel.webp';
+import nyla from './assets/portrait-nyla.webp';
+import cassian from './assets/portrait-cassian.webp';
+import odette from './assets/portrait-odette.webp';
+import ren from './assets/portrait-ren.webp';
+import nina from './assets/portrait-nina.webp';
+import auden from './assets/portrait-auden.webp';
+import elara from './assets/portrait-elara.webp';
+import silas from './assets/portrait-silas.webp';
 import astraFrontier from './assets/world-astra-frontier.webp';
 import crownfallCity from './assets/world-crownfall-city.webp';
 import evergreenHollow from './assets/world-evergreen-hollow.webp';
@@ -19,7 +29,10 @@ import neonHarbor from './assets/world-neon-harbor.webp';
 /** 앱에 포함된 기본 이미지 키 목록 (shared 스키마 기준) */
 export const PORTRAIT_KEYS: readonly string[] = characterPortraitSchema.options;
 
-const WEBTOON: Record<string, string> = { dante, ezra, kaien, lucien, mira, rhea, rian, seren, vega, yuna };
+const WEBTOON: Record<string, string> = {
+  dante, ezra, kaien, lucien, mira, rhea, rian, seren, vega, yuna,
+  coco, noel, nyla, cassian, odette, ren, nina, auden, elara, silas,
+};
 const WORLD_COVERS: Record<string, string> = {
   'astra-frontier': astraFrontier,
   'crownfall-city': crownfallCity,
