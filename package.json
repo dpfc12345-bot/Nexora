@@ -35,7 +35,7 @@
     "@nexora/env": "workspace:*",
     "@nexora/shared": "workspace:*",
     "@types/node": "^24.19.4",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "tsx": "^4.23.15",
     "turbo": "^2.11.13",
     "typescript": "~6.0.3"
