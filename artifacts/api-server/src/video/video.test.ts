@@ -5,6 +5,7 @@ import type { CharacterPersona } from '../conversation/types';
 import { buildSceneMessages, normalizeShots, parseScene } from './scene';
 import { formatVideoPrompt, promptBlockReason } from './prompts';
 import { MockVideoProvider } from './provider';
+import { buildIdeasMessages, parseIdeas } from './ideas';
 import { createInMemoryVideoJobStore } from './store';
 import { createVideoService } from './service';
 
@@ -94,6 +95,24 @@ describe('scene extraction', () => {
     expect(normalizeShots([{ start: 0, end: 4 }, { start: 2, end: 1 }, { start: 'x', end: 9 }], 5).map((s) => [s.start, s.end])).toEqual([[0, 3], [3, 5]]);
     const r = parseScene(JSON.stringify(scene), 15);
     expect('scene' in r && r.scene.shots.at(-1)!.end).toBe(15);
+  });
+});
+
+describe('scene ideas', () => {
+  const idea = (o: object = {}) => ({ title: '우산 속 고백', summary: '비 오는 카페 앞, 유나가 우산 아래로 다가온다.', durationSec: 15, focus: 'Outside the café in the rain, Yuna steps under the umbrella and smiles.', ...o });
+  it('asks for ideas with titles in the chat language and an English focus', () => {
+    const sys = buildIdeasMessages({ character: yuna, locale: 'ko', messages: [{ role: 'user', content: 'hi' }] })[0]!.content;
+    expect(sys).toContain('written in Korean');
+    expect(sys).toMatch(/PG-13/);
+  });
+  it('keeps valid ideas, fixes bad lengths and drops explicit ones', () => {
+    const r = parseIdeas(JSON.stringify({ ideas: [idea(), idea({ durationSec: 7 }), idea({ focus: 'she undresses, fully naked' }), { title: 1 }] }));
+    expect('ideas' in r && r.ideas.map((i) => i.durationSec)).toEqual([15, 10]);
+  });
+  it('reports explicit when every idea is explicit, and passes blocked answers', () => {
+    expect(parseIdeas(JSON.stringify({ ideas: [idea({ summary: '섹스 장면' })] }))).toEqual({ blocked: 'explicit' });
+    expect(parseIdeas('{"blocked":"minor"}')).toEqual({ blocked: 'minor' });
+    expect(parseIdeas('nope')).toEqual({ blocked: 'no_scene' });
   });
 });
 

@@ -1,7 +1,8 @@
-import type { VideoAspectRatio, VideoDraftResponse, VideoModelId, VideoModelInfo } from '@nexora/shared';
+import type { VideoAspectRatio, VideoDraftResponse, VideoIdeasResponse, VideoModelId, VideoModelInfo } from '@nexora/shared';
 import type { LlmAdapter } from '../ai/types';
 import type { CharacterPersona } from '../conversation/types';
 import { extractScene } from './scene';
+import { suggestIdeas, type IdeasInput } from './ideas';
 import { formatVideoPrompt, promptBlockReason } from './prompts';
 import type { VideoProvider } from './provider';
 import { TERMINAL_STATUSES, isOwnedBy, type VideoJobRow, type VideoJobStore, type VideoOwner } from './store';
@@ -53,6 +54,12 @@ export function createVideoService({ llm, provider, store, dailyLimit }: VideoSe
 
   async function remainingToday(owner: VideoOwner): Promise<number> {
     return Math.max(0, dailyLimit - (await store.countSince(owner, new Date(Date.now() - DAY_MS))));
+  }
+
+  /** 대화 → 영상으로 만들 만한 장면 후보 */
+  async function ideas(input: IdeasInput, signal?: AbortSignal): Promise<VideoIdeasResponse> {
+    const result = await suggestIdeas(llm, input, signal);
+    return 'blocked' in result ? { ideas: [], blocked: result.blocked } : { ideas: result.ideas };
   }
 
   /** 대화 → 장면 → 모델별 프롬프트 (아직 생성하지 않는다. 앱이 보여 주고 고칠 수 있게) */
@@ -129,6 +136,7 @@ export function createVideoService({ llm, provider, store, dailyLimit }: VideoSe
     providerName: provider.name,
     models: () => provider.models(),
     remainingToday,
+    ideas,
     draft,
     createJob,
     getJob,

@@ -65,6 +65,33 @@ export const videoDraftRequestSchema = z.object({
 }).strict();
 export type VideoDraftRequest = z.input<typeof videoDraftRequestSchema>;
 
+/** 장면 후보 고르기: 대화를 보고 영상으로 만들 만한 장면 몇 개를 제안한다 */
+export const videoIdeasRequestSchema = z.object({
+  characterId: z.string().min(1).max(64),
+  locale: z.string().max(8).optional(),
+  messages: z.array(chatMessage).min(1).max(VIDEO_LIMITS.maxMessages),
+  memory: z.string().max(2000).optional(),
+  customCharacter: customCharacterSchema.optional(),
+}).strict();
+export type VideoIdeasRequest = z.input<typeof videoIdeasRequestSchema>;
+
+export const videoIdeaSchema = z.object({
+  /** 화면에 보여 줄 제목·요약 (대화 언어) */
+  title: z.string().max(80),
+  summary: z.string().max(240),
+  /** 추천 길이 */
+  durationSec: durationSchema,
+  /** 장면 정리에 넘길 설명 (영어) — 고르면 draft 의 focus 로 쓴다 */
+  focus: z.string().max(300),
+});
+export type VideoIdea = z.infer<typeof videoIdeaSchema>;
+
+export const videoIdeasResponseSchema = z.object({
+  ideas: z.array(videoIdeaSchema).max(5),
+  blocked: z.enum(['explicit', 'minor', 'no_scene']).optional(),
+});
+export type VideoIdeasResponse = z.infer<typeof videoIdeasResponseSchema>;
+
 /** 한 구간: start~end 초 동안 보이는 동작, 카메라, 대사 */
 export const videoShotSchema = z.object({
   start: z.number().int().min(0).max(60),

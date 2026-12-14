@@ -27,7 +27,7 @@ export type SceneResult =
   | { scene: VideoScene }
   | { blocked: 'explicit' | 'minor' | 'no_scene' };
 
-function transcript(input: SceneInput): string {
+export function transcript(input: Pick<SceneInput, 'character' | 'messages'>): string {
   return input.messages
     .map((m) => `${m.role === 'user' ? 'USER' : input.character.name.toUpperCase()}: ${m.content.replace(/\s+/g, ' ').trim()}`)
     .join('\n');

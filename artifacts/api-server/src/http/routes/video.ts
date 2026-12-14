@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { CUSTOM_CHARACTER_PREFIX, videoDraftRequestSchema, videoJobRequestSchema, type VideoModelsResponse } from '@nexora/shared';
+import { CUSTOM_CHARACTER_PREFIX, videoDraftRequestSchema, videoIdeasRequestSchema, videoJobRequestSchema, type VideoModelsResponse } from '@nexora/shared';
 import type { AuthDependencies } from '../../auth/dependencies';
 import { resolveSession } from '../../auth/session';
 import type { GuestDependencies } from '../../guest/dependencies';
@@ -22,6 +22,7 @@ const DRAFT_TIMEOUT_MS = 60_000;
 /**
  * 채팅 → 영상 (회원 또는 게스트 체험 세션)
  *   GET  /v1/video/models          모델 목록 + 오늘 남은 횟수
+ *   POST /v1/video/ideas           대화 → 영상으로 만들 만한 장면 후보 몇 개
  *   POST /v1/video/draft           대화 → 장면 → 모델별 프롬프트 (생성 전 미리보기)
  *   POST /v1/video/jobs            생성 시작
  *   GET  /v1/video/jobs/:id        진행 상태 (앱이 몇 초마다 조회)
@@ -67,6 +68,32 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
     if (!owner) return;
     const body: VideoModelsResponse = { provider: video.providerName, models: video.models(), remainingToday: await video.remainingToday(owner) };
     return res.json(body);
+  });
+
+  router.post('/ideas', rateLimitPerMinute(10), async (req, res) => {
+    if (!req.is('application/json')) return sendError(res, 415, 'JSON_REQUIRED', 'Send this request as JSON.');
+    if (crossSite(req, res)) return;
+    const parsed = videoIdeasRequestSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_VIDEO_IDEAS', 'Send a character and recent messages.');
+    if (!(await requireOwner(req, res))) return;
+    const body = parsed.data;
+    const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? body.customCharacter : undefined;
+    const persona = characterPersona(body.characterId, 'en', custom);
+    if (!persona) return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Character not found.');
+    const abort = new AbortController();
+    const timeout = setTimeout(() => abort.abort(), DRAFT_TIMEOUT_MS);
+    res.on('close', () => { if (!res.writableEnded) abort.abort(); });
+    try {
+      return res.json(await video.ideas({
+        character: persona,
+        messages: body.messages,
+        ...(body.memory ? { memory: body.memory } : {}),
+        ...(body.locale ? { locale: body.locale } : {}),
+      }, abort.signal));
+    } catch (err) {
+      console.error(`[video] ideas failed: ${err instanceof Error ? err.message : 'unknown'}`);
+      if (!res.destroyed) return sendError(res, 502, 'VIDEO_IDEAS_FAILED', 'Scene ideas could not be prepared right now.');
+    } finally { clearTimeout(timeout); }
   });
 
   router.post('/draft', rateLimitPerMinute(10), async (req, res) => {

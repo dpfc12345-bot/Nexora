@@ -4,10 +4,12 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   VIDEO_LIMITS,
   videoDraftResponseSchema,
+  videoIdeasResponseSchema,
   videoJobResponseSchema,
   videoModelsResponseSchema,
   type VideoAspectRatio,
   type VideoDraftResponse,
+  type VideoIdea,
   type VideoJob,
   type VideoModelId,
   type VideoModelsResponse,
@@ -29,6 +31,7 @@ import { Chip, W } from '@/components/NexoraUI';
 type Copy = {
   open: string; title: string; model: string; focus: string; focusHint: string; prepare: string; preparing: string;
   scene: string; prompt: string; length: string; ratio: string; make: string; making: string; back: string; close: string;
+  ideas: string; ideasLoading: string; ideasRetry: string; ideasMore: string; custom: string;
   left: (n: number) => string; mock: string; span: (a: number, b: number) => string; relength: string;
   blocked: Record<'explicit' | 'minor' | 'no_scene', string>;
   failed: string; limit: string; promptBlocked: string;
@@ -39,6 +42,8 @@ const KO: Copy = {
   open: '영상으로 만들기', title: '대화를 영상으로', model: '영상 모델', focus: '원하는 장면 (선택)', focusHint: '예: 비 오는 날 우산 같이 쓰는 장면',
   prepare: '장면 만들기', preparing: '대화를 장면으로 정리하는 중…', scene: '정리된 장면', prompt: '프롬프트 (고칠 수 있어요)',
   length: '길이', ratio: '비율', make: '영상 만들기', making: '시작하는 중…', back: '다시 고르기', close: '닫기',
+  ideas: '이런 장면은 어때요?', ideasLoading: '대화를 살펴보고 장면을 고르는 중…', ideasRetry: '장면 추천을 불러오지 못했어요. 다시 시도',
+  ideasMore: '다른 장면 추천받기', custom: '원하는 장면 직접 적기',
   left: (n) => `오늘 ${n}번 더 만들 수 있어요`, span: (a, b) => `${a}–${b}초`, relength: '길이를 바꾸면 장면을 다시 나눠요',
   mock: '테스트 모드: 실제 영상 대신 움직이는 테스트 그림이 나와요',
   blocked: {
@@ -51,9 +56,11 @@ const KO: Copy = {
   bubbleRunning: '영상 만드는 중…', bubbleFailed: '영상을 만들지 못했어요', bubbleBlocked: '영상으로 만들 수 없는 장면이에요',
 };
 const EN: Copy = {
-  open: 'Make a video', title: 'Turn this chat into a video', model: 'Video model', focus: 'Scene you want (optional)', focusHint: 'e.g. sharing an umbrella in the rain',
+  open: 'Make a video', title: 'Turn this chat into a video', model: 'Video model', focus: 'Scene you want', focusHint: 'e.g. sharing an umbrella in the rain',
   prepare: 'Prepare scene', preparing: 'Turning your chat into a scene…', scene: 'Scene', prompt: 'Prompt (you can edit it)',
   length: 'Length', ratio: 'Ratio', make: 'Make video', making: 'Starting…', back: 'Choose again', close: 'Close',
+  ideas: 'How about one of these?', ideasLoading: 'Reading your chat for good scenes…', ideasRetry: 'Couldn’t load suggestions. Try again',
+  ideasMore: 'Suggest other scenes', custom: 'Or describe your own scene',
   left: (n) => `${n} more today`, span: (a, b) => `${a}–${b}s`, relength: 'Changing the length re-splits the scene',
   mock: 'Test mode: you get a moving test image instead of a real video',
   blocked: {
@@ -99,29 +106,60 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
   const [ratio, setRatio] = useState<VideoAspectRatio>('9:16');
   const [busy, setBusy] = useState<'draft' | 'job' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [ideas, setIdeas] = useState<VideoIdea[] | null>(null);
+  const [ideasState, setIdeasState] = useState<'loading' | 'error' | 'done'>('loading');
+  const [ideasNote, setIdeasNote] = useState<string | null>(null);
+  /** 지금 초안에 쓴 장면 설명 (길이를 바꿔 다시 나눌 때 그대로 쓴다) */
+  const [usedFocus, setUsedFocus] = useState('');
+
+  const recentMessages = () =>
+    toApiMessages(thread.turns, VIDEO_LIMITS.maxMessages).map((m) => ({ ...m, content: m.content.slice(0, VIDEO_LIMITS.maxMessageLength) }));
+
+  async function loadIdeas() {
+    setIdeasState('loading'); setIdeasNote(null);
+    try {
+      const res = videoIdeasResponseSchema.parse(await apiRequest('v1/video/ideas', {
+        method: 'POST',
+        body: JSON.stringify({
+          characterId, locale, messages: recentMessages(),
+          ...(thread.memory ? { memory: thread.memory.slice(0, 2000) } : {}),
+          ...(thread.character.custom ? { customCharacter: thread.character.custom } : {}),
+        }),
+      }));
+      setIdeas(res.ideas);
+      setIdeasNote(res.blocked ? copy.blocked[res.blocked] : null);
+      setIdeasState('done');
+    } catch {
+      setIdeasState('error');
+    }
+  }
 
   useEffect(() => {
     if (!visible) return;
-    setDraft(null); setError(null); setBusy(null);
+    setDraft(null); setError(null); setBusy(null); setIdeas(null);
     apiRequest('v1/video/models').then((r) => setModels(videoModelsResponseSchema.parse(r))).catch(() => setModels(null));
+    void loadIdeas();
+    // 시트를 열 때마다 최신 대화로 다시 추천한다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
   const info = models?.models.find((m) => m.id === model);
 
-  async function prepare(durationSec = duration) {
-    setBusy('draft'); setError(null);
+  async function prepare(durationSec = duration, sceneFocus = focus.trim()) {
+    setBusy('draft'); setError(null); setDuration(durationSec);
     try {
-      const messages = toApiMessages(thread.turns, VIDEO_LIMITS.maxMessages).map((m) => ({ ...m, content: m.content.slice(0, VIDEO_LIMITS.maxMessageLength) }));
+      const messages = recentMessages();
       const res = videoDraftResponseSchema.parse(await apiRequest('v1/video/draft', {
         method: 'POST',
         body: JSON.stringify({
           characterId, model, locale, messages, durationSec,
           ...(thread.memory ? { memory: thread.memory.slice(0, 2000) } : {}),
-          ...(focus.trim() ? { focus: focus.trim().slice(0, 300) } : {}),
+          ...(sceneFocus ? { focus: sceneFocus.slice(0, 300) } : {}),
           ...(thread.character.custom ? { customCharacter: thread.character.custom } : {}),
         }),
       }));
       if (res.blocked) { setError(copy.blocked[res.blocked]); if (draft) setDuration(draft.durationSec); return; }
+      setUsedFocus(sceneFocus);
       setDraft(res); setPrompt(res.prompt); setDuration(res.durationSec); setRatio(res.aspectRatio);
     } catch {
       setError(copy.failed);
@@ -175,18 +213,48 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
                 <Chip key={m.id} testID={`video-model-${m.id}`} label={m.label} selected={model === m.id} onPress={() => setModel(m.id as VideoModelId)} />
               ))}
             </View>
-            {label(copy.length)}
-            <View style={styles.chips}>
-              {(info?.durations ?? [5, 10, 15]).map((d) => <Chip key={d} testID={`video-length-${d}`} label={`${d}s`} selected={duration === d} onPress={() => setDuration(d)} />)}
-            </View>
-            {label(copy.focus)}
+
+            {label(copy.ideas)}
+            {ideasState === 'loading' ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10 }}>
+                <ActivityIndicator color={colors.accent} />
+                <Text style={{ color: colors.mutedForeground, fontSize: 13 }}>{copy.ideasLoading}</Text>
+              </View>
+            ) : ideasState === 'error' ? (
+              <Pressable accessibilityRole="button" onPress={() => void loadIdeas()} style={{ paddingVertical: 8 }}>
+                <Text style={{ color: colors.accent, fontSize: 13.5 }}>{copy.ideasRetry}</Text>
+              </Pressable>
+            ) : (
+              <View testID="video-ideas" style={{ gap: 8 }}>
+                {(ideas ?? []).map((idea, i) => (
+                  <Pressable key={`${i}-${idea.title}`} testID={`video-idea-${i}`} accessibilityRole="button" disabled={!!busy}
+                    onPress={() => void prepare(idea.durationSec, idea.focus)}
+                    style={({ pressed }) => [styles.idea, { borderColor: colors.glassLine, backgroundColor: pressed ? colors.primaryLine : colors.glass, opacity: busy ? 0.6 : 1 }]}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Text style={{ flex: 1, color: colors.foreground, fontSize: 14.5, fontWeight: W.semibold }}>{idea.title}</Text>
+                      <Text style={{ color: colors.accent, fontSize: 12, fontWeight: W.semibold }}>{idea.durationSec}s</Text>
+                    </View>
+                    <Text style={{ color: colors.secondaryForeground, fontSize: 13, lineHeight: 19, marginTop: 3 }}>{idea.summary}</Text>
+                  </Pressable>
+                ))}
+                {ideasNote ? <Text style={{ color: colors.mutedForeground, fontSize: 12.5, lineHeight: 18 }}>{ideasNote}</Text> : null}
+                <Pressable accessibilityRole="button" disabled={!!busy} onPress={() => void loadIdeas()} style={{ alignSelf: 'flex-start', paddingVertical: 4 }}>
+                  <Text style={{ color: colors.accent, fontSize: 13, fontWeight: W.medium }}>↻ {copy.ideasMore}</Text>
+                </Pressable>
+              </View>
+            )}
+            {busy === 'draft' ? <Text style={{ color: colors.mutedForeground, fontSize: 12, textAlign: 'center', marginTop: 8 }}>{copy.preparing}</Text> : null}
+
+            {label(copy.custom)}
             <TextInput testID="video-focus" value={focus} onChangeText={setFocus} placeholder={copy.focusHint} placeholderTextColor={colors.mutedForeground} maxLength={300}
               style={[styles.input, { color: colors.foreground, borderColor: colors.glassLine, backgroundColor: colors.glass }]} />
-            <Pressable testID="video-prepare" accessibilityRole="button" disabled={!!busy} onPress={() => void prepare()}
-              style={[styles.primary, { backgroundColor: colors.primary, opacity: busy ? 0.7 : 1 }]}>
+            <View style={[styles.chips, { marginTop: 8 }]}>
+              {(info?.durations ?? [5, 10, 15]).map((d) => <Chip key={d} testID={`video-length-${d}`} label={`${d}s`} selected={duration === d} onPress={() => setDuration(d)} />)}
+            </View>
+            <Pressable testID="video-prepare" accessibilityRole="button" disabled={!!busy || !focus.trim()} onPress={() => void prepare()}
+              style={[styles.primary, { backgroundColor: colors.primary, opacity: busy || !focus.trim() ? 0.6 : 1 }]}>
               {busy === 'draft' ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={{ color: colors.primaryForeground, fontWeight: W.semibold, fontSize: 15 }}>{copy.prepare}</Text>}
             </Pressable>
-            {busy === 'draft' ? <Text style={{ color: colors.mutedForeground, fontSize: 12, textAlign: 'center', marginTop: 8 }}>{copy.preparing}</Text> : null}
           </> : <>
             {draft.scene ? <>
               {label(copy.scene)}
@@ -208,7 +276,7 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
             {label(copy.length)}
             <View style={styles.chips}>
               {(info?.durations ?? [5, 10, 15]).map((d) => (
-                <Chip key={d} label={`${d}s`} selected={duration === d} onPress={() => { if (d === duration || busy) return; setDuration(d); void prepare(d); }} />
+                <Chip key={d} label={`${d}s`} selected={duration === d} onPress={() => { if (d === duration || busy) return; void prepare(d, usedFocus); }} />
               ))}
             </View>
             <Text style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 4 }}>{busy === 'draft' ? copy.preparing : copy.relength}</Text>
@@ -299,6 +367,7 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   input: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
+  idea: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 },
   prompt: { minHeight: 150, textAlignVertical: 'top', fontSize: 12.5, lineHeight: 18 },
   primary: { minHeight: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', marginTop: 16 },
   video: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
