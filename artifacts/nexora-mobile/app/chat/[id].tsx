@@ -16,6 +16,8 @@ import { Avatar, Chip, Portrait, StatePanel, W } from '@/components/NexoraUI';
 import { mediaUri } from '@/lib/media';
 import { useContent } from '@/contexts/ContentContext';
 import { MessageText } from '@/components/MessageText';
+import { VideoBubble, VideoButton, VideoSheet, useVideoPolling } from '@/components/ChatVideo';
+import type { ChatTurn, ChatVideo } from '@/contexts/ChatContext';
 
 export default function ChatScreen() {
   const params = useLocalSearchParams<{ id: string }>();
@@ -35,6 +37,7 @@ export default function ChatScreen() {
   const bottomInset = Platform.OS === 'web' ? Math.max(insets.bottom, 8) : insets.bottom;
   const [draft, setDraft] = useState('');
   const [infoOpen, setInfoOpen] = useState(false);
+  const [videoOpen, setVideoOpen] = useState(false);
   const ko = locale === 'ko';
   const ta = isRTL ? 'right' as const : 'left' as const;
   const row = isRTL ? styles.rowRTL : styles.row;
@@ -116,7 +119,16 @@ export default function ChatScreen() {
   // 내가 만든 캐릭터: 수정하면 스레드의 설정도 최신으로 맞춘다.
   useEffect(() => { if (myChar) ensureThread(mySnapshot(myChar)); }, [myChar, ensureThread]);
   const pending = thread?.status === 'pending';
-  const reversed = useMemo(() => (thread ? [...thread.turns].reverse() : []), [thread]);
+  // 대화 메시지와 채팅 중에 만든 영상을 시간 순으로 섞어 보여 준다
+  const reversed = useMemo(() => {
+    if (!thread) return [] as ListItem[];
+    const items: ListItem[] = [
+      ...thread.turns.map((turn) => ({ key: turn.id, at: turn.createdAt, turn })),
+      ...(thread.videos ?? []).map((video) => ({ key: `video-${video.id}`, at: video.createdAt, video })),
+    ];
+    return items.sort((a, b) => a.at - b.at).reverse();
+  }, [thread]);
+  useVideoPolling(id, thread?.videos);
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   const shell = (node: React.ReactNode) => (
@@ -210,6 +222,7 @@ export default function ChatScreen() {
               <Ionicons name="people-outline" size={22} color={colors.accent} />
             </Pressable>
           ) : null}
+          <VideoButton disabled={!thread || turns.length < 2} onPress={() => setVideoOpen(true)} />
           <Pressable testID="chat-info" accessibilityRole="button" accessibilityLabel={copy.info} accessibilityState={{ expanded: infoOpen }} onPress={() => setInfoOpen((v) => !v)} style={styles.iconBtn}>
             <Ionicons name={infoOpen ? 'information-circle' : 'information-circle-outline'} size={23} color={colors.primary} />
           </Pressable>
@@ -248,7 +261,7 @@ export default function ChatScreen() {
         <FlatList
           inverted
           data={reversed}
-          keyExtractor={(turn) => turn.id}
+          keyExtractor={(item) => item.key}
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -272,7 +285,15 @@ export default function ChatScreen() {
             )}
           </View>}
           ListFooterComponent={intro}
-          renderItem={({ item: turn }) => {
+          renderItem={({ item }) => {
+            if (item.video) {
+              return (
+                <View style={[styles.bubbleRow, { justifyContent: isRTL ? 'flex-end' : 'flex-start' }]}>
+                  <VideoBubble video={item.video} />
+                </View>
+              );
+            }
+            const turn = item.turn!;
             const mine = turn.role === 'user';
             const alignEnd = mine !== isRTL;
             return (
@@ -325,9 +346,12 @@ export default function ChatScreen() {
           )}
         </View>
       </KeyboardAvoidingView>
+      {thread && id ? <VideoSheet visible={videoOpen} onClose={() => setVideoOpen(false)} characterId={id} thread={thread} /> : null}
     </View>
   );
 }
+
+type ListItem = { key: string; at: number; turn?: ChatTurn; video?: ChatVideo };
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row' },

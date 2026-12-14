@@ -36,6 +36,19 @@ export type ChatCharacterSnapshot = Pick<AiCharacter, 'id' | 'name' | 'portrait'
     custom?: CustomCharacter;
   };
 
+/** 채팅 중에 만든 영상 (대화 메시지와 별도로 보관하고, 화면에서 시간 순으로 끼워 보여 준다. LLM 에는 보내지 않는다) */
+export type ChatVideo = {
+  /** 서버 영상 작업 ID */
+  id: string;
+  createdAt: number;
+  model: string;
+  status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'BLOCKED';
+  url: string | null;
+  error: string | null;
+  aspectRatio: string;
+  title?: string;
+};
+
 export type ChatThread = {
   character: ChatCharacterSnapshot;
   turns: ChatTurn[];
@@ -48,6 +61,7 @@ export type ChatThread = {
   memory?: string;
   /** memory 가 turns[0 .. memoryUpto) 까지 담고 있다 */
   memoryUpto?: number;
+  videos?: ChatVideo[];
 };
 
 type ChatContextValue = {
@@ -57,6 +71,8 @@ type ChatContextValue = {
   send: (characterId: string, text: string) => void;
   retry: (characterId: string) => void;
   cancel: (characterId: string) => void;
+  /** 영상 추가·갱신 (같은 ID 면 덮어쓴다) */
+  upsertVideo: (characterId: string, video: ChatVideo) => void;
   isGuest: boolean;
   guestTrial: GuestTrial | null;
   guestTrialLoading: boolean;
@@ -390,12 +406,22 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     if (userId) patch(userId, characterId, (t) => (t.status === 'pending' ? { ...t, status: 'cancelled', error: null } : t));
   }, [patch, userId]);
 
+  const upsertVideo = useCallback((characterId: string, video: ChatVideo) => {
+    if (!userId) return;
+    patch(userId, characterId, (t) => {
+      const list = t.videos ?? [];
+      const i = list.findIndex((v) => v.id === video.id);
+      const videos = i < 0 ? [...list, video].slice(-30) : list.map((v, j) => (j === i ? { ...v, ...video, createdAt: v.createdAt } : v));
+      return { ...t, videos, ...(i < 0 ? { updatedAt: Date.now() } : {}) };
+    });
+  }, [patch, userId]);
+
   const value = useMemo<ChatContextValue>(() => {
     const visible = store.owner === userId ? store.threads : {};
     return {
       threads: Object.values(visible).filter((t) => t.turns.length > 0).sort((a, b) => b.updatedAt - a.updatedAt),
       getThread: (id) => visible[id],
-      ensureThread, send, retry, cancel,
+      ensureThread, send, retry, cancel, upsertVideo,
       isGuest,
       guestTrial: trialQuery.data ?? null,
       guestTrialLoading: trialQuery.isPending,
@@ -403,7 +429,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       trialExhausted: isGuest && trialQuery.data?.remaining === 0,
       refreshGuestTrial: async () => { await trialQuery.refetch(); },
     };
-  }, [store, userId, ensureThread, send, retry, cancel, isGuest, trialQuery.data, trialQuery.isPending, trialQuery.error, trialQuery.refetch]);
+  }, [store, userId, ensureThread, send, retry, cancel, upsertVideo, isGuest, trialQuery.data, trialQuery.isPending, trialQuery.error, trialQuery.refetch]);
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }

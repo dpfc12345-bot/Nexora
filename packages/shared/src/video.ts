@@ -1,0 +1,129 @@
+import { z } from 'zod';
+import { customCharacterSchema } from './qa-chat';
+
+/**
+ * 채팅 → 영상 만들기.
+ * 1) draft: 최근 대화를 사내 LLM 이 '장면'으로 정리하고, 고른 영상 모델에 맞는 프롬프트로 바꿔 보여 준다.
+ * 2) jobs: (사용자가 고친) 프롬프트로 영상 생성 작업을 만든다. 생성은 비동기라 상태를 조회한다.
+ * 실제 영상 업체는 서버의 VideoProvider 어댑터로 붙인다. 기본은 비용이 들지 않는 mock.
+ */
+
+/** 영상 모델 계열. 실제 버전(예: 업체 API 의 모델 ID)은 서버 설정에서 정한다. */
+export const VIDEO_MODEL_IDS = ['seedance', 'wan'] as const;
+export type VideoModelId = (typeof VIDEO_MODEL_IDS)[number];
+
+export const VIDEO_ASPECT_RATIOS = ['9:16', '16:9', '1:1'] as const;
+export type VideoAspectRatio = (typeof VIDEO_ASPECT_RATIOS)[number];
+
+export const VIDEO_DURATIONS = [5, 10] as const;
+
+export const VIDEO_LIMITS = {
+  /** 장면 정리에 쓰는 최근 메시지 수 */
+  maxMessages: 24,
+  maxMessageLength: 2000,
+  maxPromptLength: 2000,
+} as const;
+
+export const videoModelInfoSchema = z.object({
+  id: z.enum(VIDEO_MODEL_IDS),
+  label: z.string(),
+  /** 실제로 호출되는 업체 모델 이름 (mock 이면 'mock') */
+  providerModel: z.string(),
+  durations: z.array(z.number().int()),
+  aspectRatios: z.array(z.enum(VIDEO_ASPECT_RATIOS)),
+  /** 캐릭터 대표 이미지를 첫 장면(참조 이미지)으로 쓸 수 있는지 */
+  imageReference: z.boolean(),
+});
+export type VideoModelInfo = z.infer<typeof videoModelInfoSchema>;
+
+export const videoModelsResponseSchema = z.object({
+  provider: z.string(),
+  models: z.array(videoModelInfoSchema),
+  /** 오늘 더 만들 수 있는 횟수 */
+  remainingToday: z.number().int().nonnegative(),
+});
+export type VideoModelsResponse = z.infer<typeof videoModelsResponseSchema>;
+
+const chatMessage = z.object({
+  role: z.enum(['user', 'assistant']),
+  content: z.string().max(VIDEO_LIMITS.maxMessageLength),
+});
+
+export const videoDraftRequestSchema = z.object({
+  characterId: z.string().min(1).max(64),
+  model: z.enum(VIDEO_MODEL_IDS),
+  locale: z.string().max(8).optional(),
+  messages: z.array(chatMessage).min(1).max(VIDEO_LIMITS.maxMessages),
+  /** 앱의 대화 요약 메모 (오래된 대화) */
+  memory: z.string().max(2000).optional(),
+  customCharacter: customCharacterSchema.optional(),
+  /** 사용자가 원하는 장면 (비우면 최근 대화의 가장 인상적인 순간) */
+  focus: z.string().max(300).optional(),
+}).strict();
+export type VideoDraftRequest = z.input<typeof videoDraftRequestSchema>;
+
+/** LLM 이 정리한 장면 (모델별 프롬프트로 바꾸기 전의 공통 형태) */
+export const videoSceneSchema = z.object({
+  title: z.string().max(120),
+  style: z.enum(['realistic', 'anime']),
+  characters: z.array(z.object({
+    name: z.string().max(60),
+    who: z.enum(['character', 'user']),
+    appearance: z.string().max(300),
+  })).min(1).max(3),
+  setting: z.string().max(300),
+  time: z.string().max(80),
+  lighting: z.string().max(120),
+  /** 시간 순서대로 일어나는 동작 2~4개 */
+  beats: z.array(z.string().max(200)).min(1).max(4),
+  mood: z.string().max(120),
+  camera: z.string().max(200),
+  /** 짧은 대사 한 줄 (없어도 됨) */
+  line: z.string().max(120).optional(),
+});
+export type VideoScene = z.infer<typeof videoSceneSchema>;
+
+export const videoDraftResponseSchema = z.object({
+  model: z.enum(VIDEO_MODEL_IDS),
+  scene: videoSceneSchema.nullable(),
+  prompt: z.string(),
+  negativePrompt: z.string().optional(),
+  /** 영상으로 만들 수 없는 대화 (노골적인 장면 등) */
+  blocked: z.enum(['explicit', 'minor', 'no_scene']).optional(),
+  durationSec: z.number().int(),
+  aspectRatio: z.enum(VIDEO_ASPECT_RATIOS),
+});
+export type VideoDraftResponse = z.infer<typeof videoDraftResponseSchema>;
+
+export const videoJobRequestSchema = z.object({
+  characterId: z.string().min(1).max(64),
+  model: z.enum(VIDEO_MODEL_IDS),
+  prompt: z.string().trim().min(10).max(VIDEO_LIMITS.maxPromptLength),
+  negativePrompt: z.string().max(600).optional(),
+  durationSec: z.number().int().refine((n) => (VIDEO_DURATIONS as readonly number[]).includes(n)),
+  aspectRatio: z.enum(VIDEO_ASPECT_RATIOS),
+  /** 재시도해도 두 번 만들지 않도록 앱이 만든 고유 키 */
+  requestId: z.string().min(12).max(96).regex(/^[A-Za-z0-9_-]+$/),
+}).strict();
+export type VideoJobRequest = z.input<typeof videoJobRequestSchema>;
+
+export const VIDEO_JOB_STATUSES = ['QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'BLOCKED'] as const;
+export type VideoJobStatus = (typeof VIDEO_JOB_STATUSES)[number];
+
+export const videoJobSchema = z.object({
+  id: z.string(),
+  characterId: z.string(),
+  model: z.enum(VIDEO_MODEL_IDS),
+  provider: z.string(),
+  status: z.enum(VIDEO_JOB_STATUSES),
+  prompt: z.string(),
+  durationSec: z.number().int(),
+  aspectRatio: z.enum(VIDEO_ASPECT_RATIOS),
+  /** 결과 영상 (mp4 등). mock 은 움직이는 테스트 그림(svg) */
+  url: z.string().nullable(),
+  error: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type VideoJob = z.infer<typeof videoJobSchema>;
+
+export const videoJobResponseSchema = z.object({ job: videoJobSchema });

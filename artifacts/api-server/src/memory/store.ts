@@ -29,7 +29,7 @@ export interface MemoryInput {
 /** 기억의 주인: 로그인 유저 또는 게스트 체험 세션 */
 export type MemoryOwner = { kind: 'user' | 'guest'; id: string };
 export const ownerKey = (o: MemoryOwner) => `${o.kind}:${o.id}`;
-const ownerWhere = (o: MemoryOwner) => (o.kind === 'user' ? { userId: o.id } : { guestTrialId: o.id });
+export const ownerWhere = (o: MemoryOwner) => (o.kind === 'user' ? { userId: o.id } : { guestTrialId: o.id });
 
 export interface MemoryStore {
   list(owner: MemoryOwner, characterId: string): Promise<MemoryRecord[]>;

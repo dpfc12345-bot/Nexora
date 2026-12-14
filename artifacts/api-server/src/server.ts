@@ -17,6 +17,9 @@ import { appSettings } from './content/state';
 import { createMemoryStore } from './memory/store';
 import { createLocalEmbedder } from './memory/embedder';
 import { createMemoryService } from './memory/service';
+import { createVideoProvider } from './video/provider';
+import { createVideoJobStore } from './video/store';
+import { createVideoService } from './video/service';
 
 const env = getEnv();
 const authEnv = getAuthEnv();
@@ -45,8 +48,17 @@ const embedder = createLocalEmbedder();
 void embedder.warmUp();
 const memory = createMemoryService({ store: createMemoryStore(prisma), embedder, llm });
 
+// 채팅 → 영상: 장면 정리는 사내 LLM, 생성은 영상 업체 어댑터 (기본 mock = 비용 0)
+const video = createVideoService({
+  llm,
+  provider: createVideoProvider(env),
+  store: createVideoJobStore(prisma),
+  dailyLimit: env.VIDEO_DAILY_LIMIT,
+});
+
 const app = createApp({
   memory,
+  video,
   people: createPeopleStore(prisma),
   media: {
     credits: createCreditStore(prisma),

@@ -59,6 +59,7 @@ model User {
   creditTransactions CreditTransaction[]
   mediaGenerations   MediaGeneration[]
   chatMemories       ChatMemory[]
+  videoJobs          VideoJob[]
 
   @@map("users")
 }
@@ -257,6 +258,7 @@ model GuestTrial {
   createdAt DateTime            @default(now()) @db.Timestamptz(3)
   requests  GuestTrialRequest[]
   chatMemories ChatMemory[]
+  videoJobs    VideoJob[]
 
   @@index([expiresAt])
   @@map("guest_trials")
@@ -354,4 +356,34 @@ model ChatMemory {
   @@index([userId, characterId])
   @@index([guestTrialId, characterId])
   @@map("chat_memories")
+}
+
+// 채팅 → 영상 생성 작업. 주인은 회원 또는 게스트 체험 세션 중 하나 (체험이 끝나면 함께 지워진다).
+model VideoJob {
+  id             String      @id @default(cuid())
+  requestId      String      @unique @db.VarChar(96)
+  userId         String?
+  user           User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  guestTrialId   String?
+  guestTrial     GuestTrial? @relation(fields: [guestTrialId], references: [id], onDelete: Cascade)
+  characterId    String      @db.VarChar(64)
+  model          String      @db.VarChar(32)
+  provider       String      @db.VarChar(32)
+  providerModel  String      @db.VarChar(96)
+  /// QUEUED | RUNNING | SUCCEEDED | FAILED | BLOCKED
+  status         String      @default("QUEUED") @db.VarChar(16)
+  prompt         String      @db.Text
+  negativePrompt String?     @db.VarChar(600)
+  durationSec    Int         @db.SmallInt
+  aspectRatio    String      @db.VarChar(8)
+  imageUrl       String?     @db.VarChar(600)
+  providerJobId  String?     @db.VarChar(200)
+  resultUrl      String?     @db.VarChar(1000)
+  error          String?     @db.VarChar(300)
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime    @updatedAt @db.Timestamptz(3)
+
+  @@index([userId, createdAt])
+  @@index([guestTrialId, createdAt])
+  @@map("video_jobs")
 }

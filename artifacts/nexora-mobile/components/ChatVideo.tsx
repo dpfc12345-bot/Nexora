@@ -1,0 +1,289 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import {
+  VIDEO_LIMITS,
+  videoDraftResponseSchema,
+  videoJobResponseSchema,
+  videoModelsResponseSchema,
+  type VideoAspectRatio,
+  type VideoDraftResponse,
+  type VideoJob,
+  type VideoModelId,
+  type VideoModelsResponse,
+} from '@nexora/shared';
+import { ApiError, apiRequest } from '@/lib/query-client';
+import { mediaUri } from '@/lib/media';
+import { useColors } from '@/hooks/useColors';
+import { useLocale } from '@/contexts/LocaleContext';
+import { toApiMessages, useChat, type ChatThread, type ChatVideo } from '@/contexts/ChatContext';
+import { Chip, W } from '@/components/NexoraUI';
+
+/**
+ * 채팅 → 영상 만들기.
+ * 1) 모델 고르기 (+ 원하는 장면을 한 줄로 적을 수 있다)
+ * 2) 서버가 최근 대화를 장면으로 정리해 모델용 프롬프트를 만들어 준다 → 확인·수정
+ * 3) 생성 시작 → 채팅에 영상 말풍선이 생기고, 완성되면 재생된다
+ */
+
+type Copy = {
+  open: string; title: string; model: string; focus: string; focusHint: string; prepare: string; preparing: string;
+  scene: string; prompt: string; length: string; ratio: string; make: string; making: string; back: string; close: string;
+  left: (n: number) => string; mock: string;
+  blocked: Record<'explicit' | 'minor' | 'no_scene', string>;
+  failed: string; limit: string; promptBlocked: string;
+  bubbleRunning: string; bubbleFailed: string; bubbleBlocked: string;
+};
+
+const KO: Copy = {
+  open: '영상으로 만들기', title: '대화를 영상으로', model: '영상 모델', focus: '원하는 장면 (선택)', focusHint: '예: 비 오는 날 우산 같이 쓰는 장면',
+  prepare: '장면 만들기', preparing: '대화를 장면으로 정리하는 중…', scene: '정리된 장면', prompt: '프롬프트 (고칠 수 있어요)',
+  length: '길이', ratio: '비율', make: '영상 만들기', making: '시작하는 중…', back: '다시 고르기', close: '닫기',
+  left: (n) => `오늘 ${n}번 더 만들 수 있어요`, mock: '테스트 모드: 실제 영상 대신 움직이는 테스트 그림이 나와요',
+  blocked: {
+    explicit: '이 대화는 영상으로 만들 수 없는 장면이에요. 원하는 장면을 따로 적어 보세요.',
+    minor: '미성년자가 나오는 영상은 만들 수 없어요.',
+    no_scene: '장면을 정리하지 못했어요. 원하는 장면을 적고 다시 시도해 주세요.',
+  },
+  failed: '지금은 장면을 만들 수 없어요. 잠시 후 다시 시도해 주세요.', limit: '오늘 만들 수 있는 영상을 모두 썼어요.',
+  promptBlocked: '프롬프트에 영상으로 만들 수 없는 내용이 있어요.',
+  bubbleRunning: '영상 만드는 중…', bubbleFailed: '영상을 만들지 못했어요', bubbleBlocked: '영상으로 만들 수 없는 장면이에요',
+};
+const EN: Copy = {
+  open: 'Make a video', title: 'Turn this chat into a video', model: 'Video model', focus: 'Scene you want (optional)', focusHint: 'e.g. sharing an umbrella in the rain',
+  prepare: 'Prepare scene', preparing: 'Turning your chat into a scene…', scene: 'Scene', prompt: 'Prompt (you can edit it)',
+  length: 'Length', ratio: 'Ratio', make: 'Make video', making: 'Starting…', back: 'Choose again', close: 'Close',
+  left: (n) => `${n} more today`, mock: 'Test mode: you get a moving test image instead of a real video',
+  blocked: {
+    explicit: 'This part of the chat can’t be made into a video. Describe the scene you want instead.',
+    minor: 'Videos can’t include minors.',
+    no_scene: 'Couldn’t find a scene. Describe the one you want and try again.',
+  },
+  failed: 'The scene couldn’t be prepared right now. Try again in a moment.', limit: 'You’ve used today’s videos.',
+  promptBlocked: 'The prompt contains something that can’t be made into a video.',
+  bubbleRunning: 'Making your video…', bubbleFailed: 'The video couldn’t be made', bubbleBlocked: 'This scene can’t be made into a video',
+};
+const useCopy = () => (useLocale().locale === 'ko' ? KO : EN);
+
+const newRequestId = () => `vid_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+
+const toChatVideo = (job: VideoJob, title?: string): ChatVideo => ({
+  id: job.id, createdAt: Date.parse(job.createdAt) || Date.now(), model: job.model, status: job.status,
+  url: job.url, error: job.error, aspectRatio: job.aspectRatio, ...(title ? { title } : {}),
+});
+
+export function VideoButton({ onPress, disabled }: { onPress: () => void; disabled?: boolean }) {
+  const colors = useColors();
+  const copy = useCopy();
+  return (
+    <Pressable testID="chat-make-video" accessibilityRole="button" accessibilityLabel={copy.open} disabled={disabled} onPress={onPress}
+      style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 }}>
+      <Ionicons name="videocam-outline" size={23} color={colors.accent} />
+    </Pressable>
+  );
+}
+
+export function VideoSheet({ visible, onClose, characterId, thread }: { visible: boolean; onClose: () => void; characterId: string; thread: ChatThread }) {
+  const colors = useColors();
+  const copy = useCopy();
+  const { locale } = useLocale();
+  const chat = useChat();
+  const [models, setModels] = useState<VideoModelsResponse | null>(null);
+  const [model, setModel] = useState<VideoModelId>('seedance');
+  const [focus, setFocus] = useState('');
+  const [draft, setDraft] = useState<VideoDraftResponse | null>(null);
+  const [prompt, setPrompt] = useState('');
+  const [duration, setDuration] = useState(5);
+  const [ratio, setRatio] = useState<VideoAspectRatio>('9:16');
+  const [busy, setBusy] = useState<'draft' | 'job' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!visible) return;
+    setDraft(null); setError(null); setBusy(null);
+    apiRequest('v1/video/models').then((r) => setModels(videoModelsResponseSchema.parse(r))).catch(() => setModels(null));
+  }, [visible]);
+
+  const info = models?.models.find((m) => m.id === model);
+
+  async function prepare() {
+    setBusy('draft'); setError(null);
+    try {
+      const messages = toApiMessages(thread.turns, VIDEO_LIMITS.maxMessages).map((m) => ({ ...m, content: m.content.slice(0, VIDEO_LIMITS.maxMessageLength) }));
+      const res = videoDraftResponseSchema.parse(await apiRequest('v1/video/draft', {
+        method: 'POST',
+        body: JSON.stringify({
+          characterId, model, locale, messages,
+          ...(thread.memory ? { memory: thread.memory.slice(0, 2000) } : {}),
+          ...(focus.trim() ? { focus: focus.trim().slice(0, 300) } : {}),
+          ...(thread.character.custom ? { customCharacter: thread.character.custom } : {}),
+        }),
+      }));
+      if (res.blocked) { setError(copy.blocked[res.blocked]); return; }
+      setDraft(res); setPrompt(res.prompt); setDuration(res.durationSec); setRatio(res.aspectRatio);
+    } catch {
+      setError(copy.failed);
+    } finally { setBusy(null); }
+  }
+
+  async function make() {
+    if (!draft) return;
+    setBusy('job'); setError(null);
+    try {
+      const { job } = videoJobResponseSchema.parse(await apiRequest('v1/video/jobs', {
+        method: 'POST',
+        body: JSON.stringify({
+          characterId, model: draft.model, prompt: prompt.trim(), durationSec: duration, aspectRatio: ratio, requestId: newRequestId(),
+          ...(draft.negativePrompt ? { negativePrompt: draft.negativePrompt } : {}),
+        }),
+      }));
+      chat.upsertVideo(characterId, toChatVideo(job, draft.scene?.title));
+      onClose();
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : undefined;
+      setError(code === 'VIDEO_DAILY_LIMIT' ? copy.limit : code === 'VIDEO_PROMPT_BLOCKED' ? copy.promptBlocked : err instanceof Error && err.message ? err.message : copy.failed);
+    } finally { setBusy(null); }
+  }
+
+  const label = (t: string) => <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: W.semibold, marginTop: 14, marginBottom: 6 }}>{t}</Text>;
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={copy.close} />
+      <View testID="video-sheet" style={[styles.sheet, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
+        <View style={styles.head}>
+          <Ionicons name="videocam" size={18} color={colors.accent} />
+          <Text style={{ flex: 1, color: colors.foreground, fontSize: 16, fontWeight: W.semibold }}>{copy.title}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={copy.close} onPress={onClose} hitSlop={8}>
+            <Ionicons name="close" size={22} color={colors.mutedForeground} />
+          </Pressable>
+        </View>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 20 }}>
+          {models ? (
+            <Text style={{ color: colors.mutedForeground, fontSize: 12, marginTop: 4 }}>
+              {copy.left(models.remainingToday)}{models.provider === 'mock' ? ` · ${copy.mock}` : ''}
+            </Text>
+          ) : null}
+
+          {!draft ? <>
+            {label(copy.model)}
+            <View style={styles.chips}>
+              {(models?.models ?? [{ id: 'seedance', label: 'Seedance' }, { id: 'wan', label: 'Wan' }]).map((m) => (
+                <Chip key={m.id} testID={`video-model-${m.id}`} label={m.label} selected={model === m.id} onPress={() => setModel(m.id as VideoModelId)} />
+              ))}
+            </View>
+            {label(copy.focus)}
+            <TextInput testID="video-focus" value={focus} onChangeText={setFocus} placeholder={copy.focusHint} placeholderTextColor={colors.mutedForeground} maxLength={300}
+              style={[styles.input, { color: colors.foreground, borderColor: colors.glassLine, backgroundColor: colors.glass }]} />
+            <Pressable testID="video-prepare" accessibilityRole="button" disabled={!!busy} onPress={() => void prepare()}
+              style={[styles.primary, { backgroundColor: colors.primary, opacity: busy ? 0.7 : 1 }]}>
+              {busy === 'draft' ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={{ color: colors.primaryForeground, fontWeight: W.semibold, fontSize: 15 }}>{copy.prepare}</Text>}
+            </Pressable>
+            {busy === 'draft' ? <Text style={{ color: colors.mutedForeground, fontSize: 12, textAlign: 'center', marginTop: 8 }}>{copy.preparing}</Text> : null}
+          </> : <>
+            {draft.scene ? <>
+              {label(copy.scene)}
+              <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: W.semibold }}>{draft.scene.title}</Text>
+              <Text style={{ color: colors.secondaryForeground, fontSize: 13, lineHeight: 19, marginTop: 4 }}>
+                {draft.scene.beats.join(' → ')}
+              </Text>
+            </> : null}
+            {label(copy.prompt)}
+            <TextInput testID="video-prompt" value={prompt} onChangeText={setPrompt} multiline maxLength={VIDEO_LIMITS.maxPromptLength}
+              style={[styles.input, styles.prompt, { color: colors.foreground, borderColor: colors.glassLine, backgroundColor: colors.glass }]} />
+            {label(copy.length)}
+            <View style={styles.chips}>
+              {(info?.durations ?? [5, 10]).map((d) => <Chip key={d} label={`${d}s`} selected={duration === d} onPress={() => setDuration(d)} />)}
+            </View>
+            {label(copy.ratio)}
+            <View style={styles.chips}>
+              {(info?.aspectRatios ?? ['9:16', '16:9', '1:1']).map((r) => <Chip key={r} label={r} selected={ratio === r} onPress={() => setRatio(r)} />)}
+            </View>
+            <Pressable testID="video-make" accessibilityRole="button" disabled={!!busy || prompt.trim().length < 10} onPress={() => void make()}
+              style={[styles.primary, { backgroundColor: colors.primary, opacity: busy || prompt.trim().length < 10 ? 0.6 : 1 }]}>
+              {busy === 'job' ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={{ color: colors.primaryForeground, fontWeight: W.semibold, fontSize: 15 }}>{copy.make}</Text>}
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => { setDraft(null); setError(null); }} style={{ alignItems: 'center', paddingVertical: 10 }}>
+              <Text style={{ color: colors.accent, fontSize: 13.5, fontWeight: W.medium }}>{copy.back}</Text>
+            </Pressable>
+          </>}
+          {error ? <Text accessibilityRole="alert" style={{ color: colors.destructive, fontSize: 13, lineHeight: 19, marginTop: 10 }}>{error}</Text> : null}
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+/** 진행 중인 영상은 몇 초마다 상태를 물어 갱신한다 */
+export function useVideoPolling(characterId: string | undefined, videos: ChatVideo[] | undefined) {
+  const chat = useChat();
+  const pending = (videos ?? []).filter((v) => v.status === 'QUEUED' || v.status === 'RUNNING').map((v) => v.id).join(',');
+  const upsert = useRef(chat.upsertVideo);
+  upsert.current = chat.upsertVideo;
+  useEffect(() => {
+    if (!characterId || !pending) return;
+    let alive = true;
+    const tick = async () => {
+      for (const id of pending.split(',')) {
+        try {
+          const { job } = videoJobResponseSchema.parse(await apiRequest(`v1/video/jobs/${encodeURIComponent(id)}`));
+          if (alive && job.status !== 'QUEUED' && job.status !== 'RUNNING') upsert.current(characterId, toChatVideo(job));
+        } catch (err) {
+          // 작업이 사라졌으면 (게스트 체험 만료 등) 실패로 표시
+          if (alive && err instanceof ApiError && err.status === 404) {
+            upsert.current(characterId, { id, createdAt: 0, model: '', status: 'FAILED', url: null, error: null, aspectRatio: '9:16' });
+          }
+        }
+      }
+    };
+    const timer = setInterval(() => void tick(), 3000);
+    void tick();
+    return () => { alive = false; clearInterval(timer); };
+  }, [characterId, pending]);
+}
+
+/** 채팅 안의 영상 말풍선 */
+export function VideoBubble({ video }: { video: ChatVideo }) {
+  const colors = useColors();
+  const copy = useCopy();
+  const [w, h] = video.aspectRatio === '16:9' ? [260, 146] : video.aspectRatio === '1:1' ? [220, 220] : [180, 320];
+  const src = mediaUri(video.url);
+  const box = [styles.video, { width: w, height: h, backgroundColor: colors.secondary, borderColor: colors.glassLine }];
+
+  if (video.status === 'SUCCEEDED' && src) {
+    const isSvg = /\.svg(\?|$)/.test(src);
+    return (
+      <View testID={`chat-video-${video.id}`} style={box}>
+        {isSvg || Platform.OS !== 'web'
+          ? <Image source={{ uri: src }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+          : React.createElement('video', { src, controls: true, playsInline: true, preload: 'metadata', style: { width: '100%', height: '100%', objectFit: 'cover', borderRadius: 16 } })}
+        <View style={[styles.badge, { backgroundColor: 'rgba(0,0,0,0.45)' }]}>
+          <Ionicons name="videocam" size={11} color="#fff" />
+          <Text style={{ color: '#fff', fontSize: 10.5, fontWeight: W.semibold }}>{video.model}</Text>
+        </View>
+      </View>
+    );
+  }
+  const failed = video.status === 'FAILED' || video.status === 'BLOCKED';
+  return (
+    <View testID={`chat-video-${video.id}`} style={[box, { alignItems: 'center', justifyContent: 'center', gap: 8, padding: 12 }]}>
+      {failed ? <Ionicons name="alert-circle-outline" size={22} color={colors.destructive} /> : <ActivityIndicator color={colors.accent} />}
+      <Text style={{ color: failed ? colors.destructive : colors.secondaryForeground, fontSize: 12.5, textAlign: 'center' }}>
+        {video.status === 'BLOCKED' ? copy.bubbleBlocked : failed ? copy.bubbleFailed : copy.bubbleRunning}
+      </Text>
+      {video.title && !failed ? <Text numberOfLines={2} style={{ color: colors.mutedForeground, fontSize: 11.5, textAlign: 'center' }}>{video.title}</Text> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)' },
+  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '88%', borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, paddingHorizontal: 16, paddingTop: 14, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  input: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
+  prompt: { minHeight: 150, textAlignVertical: 'top', fontSize: 12.5, lineHeight: 18 },
+  primary: { minHeight: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', marginTop: 16 },
+  video: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
+  badge: { position: 'absolute', top: 8, left: 8, flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 10, paddingHorizontal: 6, paddingVertical: 2 },
+});

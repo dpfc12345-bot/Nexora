@@ -1,0 +1,137 @@
+import type { VideoAspectRatio, VideoDraftResponse, VideoModelId, VideoModelInfo } from '@nexora/shared';
+import type { LlmAdapter } from '../ai/types';
+import type { CharacterPersona } from '../conversation/types';
+import { extractScene } from './scene';
+import { formatVideoPrompt, promptBlockReason } from './prompts';
+import type { VideoProvider } from './provider';
+import { TERMINAL_STATUSES, isOwnedBy, type VideoJobRow, type VideoJobStore, type VideoOwner } from './store';
+
+export interface VideoServiceDeps {
+  llm: LlmAdapter;
+  provider: VideoProvider;
+  store: VideoJobStore;
+  /** 주인별 하루(24시간) 최대 생성 수 */
+  dailyLimit: number;
+}
+
+export interface DraftInput {
+  character: CharacterPersona;
+  visualStyle?: string;
+  look?: string;
+  model: VideoModelId;
+  messages: { role: 'user' | 'assistant'; content: string }[];
+  memory?: string;
+  focus?: string;
+}
+
+export interface JobInput {
+  requestId: string;
+  characterId: string;
+  model: VideoModelId;
+  prompt: string;
+  negativePrompt?: string;
+  durationSec: number;
+  aspectRatio: VideoAspectRatio;
+  /** 캐릭터 대표 이미지 (전체 주소) */
+  imageUrl?: string;
+}
+
+export type JobResult =
+  | { kind: 'ok'; job: VideoJobRow }
+  | { kind: 'blocked'; reason: 'explicit' | 'minor' }
+  | { kind: 'limit' }
+  | { kind: 'conflict' }
+  | { kind: 'unsupported' };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** 업체가 이 시간 안에 끝내지 못하면 실패로 본다 */
+const JOB_TIMEOUT_MS = 15 * 60 * 1000;
+
+export function createVideoService({ llm, provider, store, dailyLimit }: VideoServiceDeps) {
+  const modelInfo = (id: VideoModelId): VideoModelInfo | undefined => provider.models().find((m) => m.id === id);
+
+  async function remainingToday(owner: VideoOwner): Promise<number> {
+    return Math.max(0, dailyLimit - (await store.countSince(owner, new Date(Date.now() - DAY_MS))));
+  }
+
+  /** 대화 → 장면 → 모델별 프롬프트 (아직 생성하지 않는다. 앱이 보여 주고 고칠 수 있게) */
+  async function draft(input: DraftInput, signal?: AbortSignal): Promise<VideoDraftResponse> {
+    const info = modelInfo(input.model);
+    const durationSec = info?.durations[0] ?? 5;
+    const aspectRatio: VideoAspectRatio = '9:16';
+    const result = await extractScene(llm, input, signal);
+    if ('blocked' in result) return { model: input.model, scene: null, prompt: '', blocked: result.blocked, durationSec, aspectRatio };
+    const { prompt, negativePrompt } = formatVideoPrompt(input.model, result.scene);
+    return { model: input.model, scene: result.scene, prompt, ...(negativePrompt ? { negativePrompt } : {}), durationSec, aspectRatio };
+  }
+
+  /** 생성 작업 만들기. 같은 requestId 로 다시 오면 새로 만들지 않고 그 작업을 돌려준다. */
+  async function createJob(owner: VideoOwner, input: JobInput): Promise<JobResult> {
+    const previous = await store.findByRequestId(input.requestId);
+    if (previous) return isOwnedBy(previous, owner) ? { kind: 'ok', job: previous } : { kind: 'conflict' };
+    const info = modelInfo(input.model);
+    if (!info || !info.durations.includes(input.durationSec) || !info.aspectRatios.includes(input.aspectRatio)) return { kind: 'unsupported' };
+    // 사용자가 프롬프트를 고칠 수 있으므로 다시 검사한다
+    const reason = promptBlockReason(input.prompt);
+    if (reason) return { kind: 'blocked', reason };
+    if ((await remainingToday(owner)) <= 0) return { kind: 'limit' };
+
+    let job = await store.create(owner, {
+      requestId: input.requestId,
+      characterId: input.characterId,
+      model: input.model,
+      provider: provider.name,
+      providerModel: info.providerModel,
+      prompt: input.prompt,
+      durationSec: input.durationSec,
+      aspectRatio: input.aspectRatio,
+      ...(input.negativePrompt ? { negativePrompt: input.negativePrompt } : {}),
+      ...(input.imageUrl && info.imageReference ? { imageUrl: input.imageUrl } : {}),
+    });
+    try {
+      const { providerJobId } = await provider.submit({
+        id: job.id,
+        model: input.model,
+        providerModel: info.providerModel,
+        prompt: input.prompt,
+        durationSec: input.durationSec,
+        aspectRatio: input.aspectRatio,
+        ...(input.negativePrompt ? { negativePrompt: input.negativePrompt } : {}),
+        ...(job.imageUrl ? { imageUrl: job.imageUrl } : {}),
+      });
+      job = await store.update(job.id, { status: 'RUNNING', providerJobId });
+    } catch (err) {
+      console.error(`[video] ${provider.name} submit failed: ${err instanceof Error ? err.message : 'unknown'}`);
+      job = await store.update(job.id, { status: 'FAILED', error: 'The video could not be started.' });
+    }
+    return { kind: 'ok', job };
+  }
+
+  /** 작업 조회. 아직 진행 중이면 업체에 상태를 물어 갱신한다. */
+  async function getJob(owner: VideoOwner, id: string, signal?: AbortSignal): Promise<VideoJobRow | null> {
+    const job = await store.get(owner, id);
+    if (!job || TERMINAL_STATUSES.includes(job.status as never) || !job.providerJobId) return job;
+    if (Date.now() - job.createdAt.getTime() > JOB_TIMEOUT_MS) {
+      return store.update(job.id, { status: 'FAILED', error: 'The video took too long.' });
+    }
+    try {
+      const s = await provider.status({ id: job.id, providerJobId: job.providerJobId, createdAt: job.createdAt, aspectRatio: job.aspectRatio }, signal);
+      if (s.state === 'succeeded') return store.update(job.id, { status: 'SUCCEEDED', resultUrl: s.url });
+      if (s.state === 'failed') return store.update(job.id, { status: 'FAILED', error: s.error.slice(0, 300) });
+    } catch (err) {
+      console.error(`[video] ${provider.name} status failed: ${err instanceof Error ? err.message : 'unknown'}`);
+    }
+    return job;
+  }
+
+  return {
+    providerName: provider.name,
+    models: () => provider.models(),
+    remainingToday,
+    draft,
+    createJob,
+    getJob,
+  };
+}
+
+export type VideoService = ReturnType<typeof createVideoService>;

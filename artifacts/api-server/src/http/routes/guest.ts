@@ -17,16 +17,19 @@ const summary = (trial: TrialRecord): GuestTrial => ({
   remaining: Math.max(0, appSettings().operations.guestTrialLimit - trial.used), expiresAt: trial.expiresAt.toISOString(),
 });
 
+/** 요청의 게스트 체험 세션 (쿠키). 없거나 만료됐으면 null */
+export async function resolveGuestTrial(req: Request, { store, session }: Pick<GuestDependencies, 'store' | 'session'>): Promise<TrialRecord | null> {
+  const token = readCookie(req, GUEST_COOKIE);
+  if (!token) return null;
+  const trial = await store.find(hashToken(token, session.secret));
+  return trial && trial.expiresAt.getTime() > Date.now() ? trial : null;
+}
+
 /** memory: 장기 기억 RAG (게스트는 체험 세션 = 24시간 동안 기억한다) */
 export function guestRouter({ store, session, chat }: GuestDependencies, memory?: MemoryService): Router {
   const router = Router();
   router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
-  const resolve = async (req: Request) => {
-    const token = readCookie(req, GUEST_COOKIE);
-    if (!token) return null;
-    const trial = await store.find(hashToken(token, session.secret));
-    return trial && trial.expiresAt.getTime() > Date.now() ? trial : null;
-  };
+  const resolve = (req: Request) => resolveGuestTrial(req, { store, session });
   router.get('/characters', (_req, res) => res.json({ characters: publishedCharacters() }));
   router.get('/characters/:characterId', (req, res) => {
     const character = findCharacter(req.params.characterId);

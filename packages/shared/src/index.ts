@@ -12,3 +12,4 @@ export * from './people';
 export * from './media';
 export * from './content';
 export * from './admin';
+export * from './video';
