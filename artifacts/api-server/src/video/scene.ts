@@ -19,6 +19,8 @@ export interface SceneInput {
   messages: { role: 'user' | 'assistant'; content: string }[];
   memory?: string;
   focus?: string;
+  /** 영상 길이(초) */
+  durationSec?: number;
 }
 
 export type SceneResult =
@@ -31,10 +33,27 @@ function transcript(input: SceneInput): string {
     .join('\n');
 }
 
+/** 길이별 구간 수: 한 구간은 2~5초가 자연스럽다 */
+export function shotCountFor(durationSec: number): { min: number; max: number } {
+  if (durationSec <= 5) return { min: 2, max: 2 };
+  if (durationSec <= 10) return { min: 3, max: 3 };
+  return { min: 3, max: 5 };
+}
+
+/** 예시 타임라인 (LLM 에 보여 줄 구간 나누기) */
+function exampleCuts(durationSec: number): string {
+  if (durationSec <= 5) return '0-2, 2-5';
+  if (durationSec <= 10) return '0-3, 3-7, 7-10';
+  return '0-3, 3-7, 7-11, 11-15';
+}
+
 export function buildSceneMessages(input: SceneInput) {
   const c = input.character;
   const style = input.visualStyle === 'ILLUSTRATED' ? 'anime' : 'realistic';
-  const system = `You turn a role-play chat into ONE short video scene (5–10 seconds) for an AI video model.
+  const dur = input.durationSec ?? 5;
+  const count = shotCountFor(dur);
+  const countText = count.min === count.max ? `${count.min}` : `${count.min}–${count.max}`;
+  const system = `You turn a role-play chat into ONE ${dur}-second video for an AI video model, written as a timeline of shots.
 Write everything in English. Describe only what a camera can see and hear — no inner thoughts, no backstory.
 
 The character:
@@ -52,6 +71,13 @@ Pick the moment:
 - Everyone in the scene is an adult. If the chat suggests anyone is under 18, return {"blocked":"minor"}.
 - If nothing visual happens in the chat at all, invent a fitting small moment from the chat's mood and the character's world (e.g. ${c.name} at their workplace smiling at the camera).
 
+Build the timeline (${dur} seconds, ${countText} shots, e.g. ${exampleCuts(dur)}):
+- The shots tell the moment as a tiny story: set-up → the key action → reaction / payoff. Follow the order things happened in the chat.${dur >= 10 ? `\n- A ${dur}-second video can cover a short run of consecutive moments from the chat (e.g. the approach, the confession, the reaction) — all in the same place.` : ''}
+- Shots cover 0 to ${dur} with no gaps: each shot starts where the previous ended, the last ends at ${dur}. Each shot is 2–5 seconds.
+- Each shot: ONE or two simple visible actions that fit its length; start with who does it; include facial expression or body language.
+- Each shot may have its own camera (shot size + movement). Vary them: e.g. wide → medium → close-up.
+- At most two shots have a short spoken line, in the chat's language, taken from or close to the chat.
+
 Return ONLY a JSON object, no markdown:
 {"title": "short title",
  "style": "${style}",
@@ -59,10 +85,9 @@ Return ONLY a JSON object, no markdown:
  "setting": "concrete place with 2-3 visible details",
  "time": "time of day / season",
  "lighting": "light source, color temperature",
- "beats": ["first action", "second action"],   // 2–3 simple visible actions in order — they must fit in 5 seconds; start each with who does it
+ "shots": [{"start": 0, "end": 3, "camera": "wide shot, slow dolly in", "action": "${c.name} ...", "line": "optional short line or omit"}, ...],
  "mood": "emotional tone",
- "camera": "shot size and movement, e.g. 'medium close-up, slow push-in'",
- "line": "optional one short spoken line in the chat's language, or omit"}`;
+ "camera": "overall camera feel, e.g. 'handheld, intimate, shallow focus'"}`;
   const user = `${input.memory ? `Earlier in the chat (summary): ${input.memory}\n\n` : ''}Chat (oldest first):\n${transcript(input)}`;
   return [
     { role: 'system' as const, content: system },
@@ -70,7 +95,33 @@ Return ONLY a JSON object, no markdown:
   ];
 }
 
-export function parseScene(raw: string): SceneResult {
+/**
+ * LLM 이 준 구간 시간을 바로잡는다: 0초부터 끝까지 빈틈없이, 구간마다 최소 1초(가능하면 2초), 정수 초.
+ * 시간이 이상하면 구간 길이 비율대로 다시 나눈다.
+ */
+export function normalizeShots<T extends { start?: unknown; end?: unknown }>(shots: T[], durationSec: number): (T & { start: number; end: number })[] {
+  const maxShots = Math.max(1, Math.floor(durationSec / 2));
+  const list = shots.slice(0, Math.min(6, maxShots));
+  const weights = list.map((s) => {
+    const a = Number(s.start), b = Number(s.end);
+    return Number.isFinite(a) && Number.isFinite(b) && b > a ? b - a : 1;
+  });
+  const total = weights.reduce((x, y) => x + y, 0);
+  const minLen = durationSec >= list.length * 2 ? 2 : 1;
+  let acc = 0;
+  let prev = 0;
+  return list.map((s, i) => {
+    acc += weights[i]!;
+    const left = list.length - 1 - i;
+    let end = i === list.length - 1 ? durationSec : Math.round((acc / total) * durationSec);
+    end = Math.min(Math.max(end, prev + minLen), durationSec - left * minLen);
+    const shot = { ...s, start: prev, end };
+    prev = end;
+    return shot;
+  });
+}
+
+export function parseScene(raw: string, durationSec = 5): SceneResult {
   const json = raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1);
   if (!json) return { blocked: 'no_scene' };
   let data: unknown;
@@ -94,8 +145,16 @@ export function parseScene(raw: string): SceneResult {
     lighting: clip(d.lighting, 120),
     mood: clip(d.mood, 120),
     camera: clip(d.camera, 200),
-    ...(typeof d.line === 'string' && d.line.trim() ? { line: clip(d.line, 120) } : { line: undefined }),
-    beats: Array.isArray(d.beats) ? d.beats.slice(0, 4).map((b) => clip(b, 200)) : d.beats,
+    shots: Array.isArray(d.shots)
+      ? normalizeShots(d.shots.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object' && typeof (x as Record<string, unknown>).action === 'string'), durationSec)
+          .map((x) => ({
+            start: x.start,
+            end: x.end,
+            action: clip(x.action, 240),
+            ...(typeof x.camera === 'string' && x.camera.trim() ? { camera: clip(x.camera, 120) } : {}),
+            ...(typeof x.line === 'string' && x.line.trim() ? { line: clip(x.line, 120) } : {}),
+          }))
+      : d.shots,
     characters: Array.isArray(d.characters)
       ? d.characters.slice(0, 3).map((c) => ({ ...(c as object), name: clip((c as Record<string, unknown>).name, 60), appearance: clip((c as Record<string, unknown>).appearance, 300) }))
       : d.characters,
@@ -108,6 +167,6 @@ export function parseScene(raw: string): SceneResult {
 
 export async function extractScene(llm: LlmAdapter, input: SceneInput, signal?: AbortSignal): Promise<SceneResult> {
   if (input.messages.some((m) => m.role === 'user' && POSSIBLE_MINOR.test(m.content))) return { blocked: 'minor' };
-  const result = await llm.chat({ messages: buildSceneMessages(input), temperature: 0.4, maxOutputTokens: 900 }, signal);
-  return parseScene(result.content);
+  const result = await llm.chat({ messages: buildSceneMessages(input), temperature: 0.4, maxOutputTokens: 1400 }, signal);
+  return parseScene(result.content, input.durationSec ?? 5);
 }

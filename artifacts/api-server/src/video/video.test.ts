@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { VideoScene } from '@nexora/shared';
 import type { LlmAdapter } from '../ai/types';
 import type { CharacterPersona } from '../conversation/types';
-import { buildSceneMessages, parseScene } from './scene';
+import { buildSceneMessages, normalizeShots, parseScene } from './scene';
 import { formatVideoPrompt, promptBlockReason } from './prompts';
 import { MockVideoProvider } from './provider';
 import { createInMemoryVideoJobStore } from './store';
@@ -24,10 +24,13 @@ const scene: VideoScene = {
   setting: 'small cozy café, espresso machine, rain on the window',
   time: 'late evening',
   lighting: 'warm tungsten light, neon glow from outside',
-  beats: ['Yuna peeks out from behind the counter', 'she lets out a relieved laugh', 'she reaches for the barista’s hand'],
+  shots: [
+    { start: 0, end: 3, camera: 'wide shot, slow dolly in', action: 'Yuna peeks out from behind the counter, eyes darting to the door' },
+    { start: 3, end: 7, camera: 'medium close-up', action: 'she lets out a relieved laugh and slumps against the counter', line: '갔다… 고마워요' },
+    { start: 7, end: 10, action: 'Yuna reaches for the barista’s hand and smiles shyly' },
+  ],
   mood: 'nervous, then playful',
-  camera: 'medium close-up, slow push-in',
-  line: '갔다… 고마워요',
+  camera: 'handheld, intimate, shallow focus',
 };
 
 const fakeLlm = (content: string): LlmAdapter => ({
@@ -37,19 +40,20 @@ const fakeLlm = (content: string): LlmAdapter => ({
 });
 
 describe('video prompts', () => {
-  it('formats a cinematic one-paragraph Seedance prompt with ordered beats and camera', () => {
+  it('formats a Seedance prompt as a timeline of shots with camera and dialogue', () => {
     const { prompt, negativePrompt } = formatVideoPrompt('seedance', scene);
     expect(prompt).toMatch(/^Cinematic live-action/);
-    expect(prompt).toContain('then she lets out a relieved laugh');
-    expect(prompt).toContain('Camera: medium close-up, slow push-in.');
-    expect(prompt).toContain('"갔다… 고마워요"');
+    const lines = prompt.split('\n');
+    expect(lines[1]).toBe('[0-3s] Wide shot, slow dolly in: Yuna peeks out from behind the counter, eyes darting to the door.');
+    expect(lines[2]).toBe('[3-7s] Medium close-up: She lets out a relieved laugh and slumps against the counter. Yuna Rose says softly: "갔다… 고마워요"');
+    expect(lines[3]).toBe('[7-10s] Yuna reaches for the barista’s hand and smiles shyly.');
     expect(negativePrompt).toBeUndefined();
   });
   it('formats a detailed Wan prompt with a negative prompt', () => {
     const { prompt, negativePrompt } = formatVideoPrompt('wan', scene);
     expect(prompt).toContain('Subject: Yuna Rose (adult)');
     expect(prompt).toContain('Their partner: barista');
-    expect(prompt).toContain('Motion: Yuna peeks out');
+    expect(prompt).toContain('Timeline:\n[0-3s] Wide shot');
     expect(negativePrompt).toMatch(/nudity/);
   });
   it('uses an anime lead for illustrated characters', () => {
@@ -76,7 +80,20 @@ describe('scene extraction', () => {
   it('passes through blocked answers and rejects junk', () => {
     expect(parseScene('{"blocked":"explicit"}')).toEqual({ blocked: 'explicit' });
     expect(parseScene('no json here')).toEqual({ blocked: 'no_scene' });
-    expect(parseScene(JSON.stringify({ ...scene, beats: ['she takes off her clothes, fully naked'] }))).toEqual({ blocked: 'explicit' });
+    expect(parseScene(JSON.stringify({ ...scene, shots: [{ start: 0, end: 5, action: 'she takes off her clothes, fully naked' }] }))).toEqual({ blocked: 'explicit' });
+  });
+  it('asks for a timeline that fits the chosen length', () => {
+    const sys = buildSceneMessages({ character: yuna, durationSec: 15, messages: [{ role: 'user', content: 'hi' }] })[0]!.content;
+    expect(sys).toContain('ONE 15-second video');
+    expect(sys).toContain('0-3, 3-7, 7-11, 11-15');
+  });
+  it('repairs shot times so they cover the whole video without gaps', () => {
+    // LLM 이 10초 기준으로 썼는데 15초 영상이면 비율대로 늘린다
+    expect(normalizeShots(scene.shots, 15).map((s) => [s.start, s.end])).toEqual([[0, 5], [5, 11], [11, 15]]);
+    // 겹치거나 엉터리 시간
+    expect(normalizeShots([{ start: 0, end: 4 }, { start: 2, end: 1 }, { start: 'x', end: 9 }], 5).map((s) => [s.start, s.end])).toEqual([[0, 3], [3, 5]]);
+    const r = parseScene(JSON.stringify(scene), 15);
+    expect('scene' in r && r.scene.shots.at(-1)!.end).toBe(15);
   });
 });
 

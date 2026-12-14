@@ -22,6 +22,7 @@ export interface DraftInput {
   messages: { role: 'user' | 'assistant'; content: string }[];
   memory?: string;
   focus?: string;
+  durationSec?: number;
 }
 
 export interface JobInput {
@@ -57,9 +58,9 @@ export function createVideoService({ llm, provider, store, dailyLimit }: VideoSe
   /** 대화 → 장면 → 모델별 프롬프트 (아직 생성하지 않는다. 앱이 보여 주고 고칠 수 있게) */
   async function draft(input: DraftInput, signal?: AbortSignal): Promise<VideoDraftResponse> {
     const info = modelInfo(input.model);
-    const durationSec = info?.durations[0] ?? 5;
+    const durationSec = input.durationSec && info?.durations.includes(input.durationSec) ? input.durationSec : info?.durations[0] ?? 5;
     const aspectRatio: VideoAspectRatio = '9:16';
-    const result = await extractScene(llm, input, signal);
+    const result = await extractScene(llm, { ...input, durationSec }, signal);
     if ('blocked' in result) return { model: input.model, scene: null, prompt: '', blocked: result.blocked, durationSec, aspectRatio };
     const { prompt, negativePrompt } = formatVideoPrompt(input.model, result.scene);
     return { model: input.model, scene: result.scene, prompt, ...(negativePrompt ? { negativePrompt } : {}), durationSec, aspectRatio };

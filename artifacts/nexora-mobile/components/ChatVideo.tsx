@@ -29,7 +29,7 @@ import { Chip, W } from '@/components/NexoraUI';
 type Copy = {
   open: string; title: string; model: string; focus: string; focusHint: string; prepare: string; preparing: string;
   scene: string; prompt: string; length: string; ratio: string; make: string; making: string; back: string; close: string;
-  left: (n: number) => string; mock: string;
+  left: (n: number) => string; mock: string; span: (a: number, b: number) => string; relength: string;
   blocked: Record<'explicit' | 'minor' | 'no_scene', string>;
   failed: string; limit: string; promptBlocked: string;
   bubbleRunning: string; bubbleFailed: string; bubbleBlocked: string;
@@ -39,7 +39,8 @@ const KO: Copy = {
   open: '영상으로 만들기', title: '대화를 영상으로', model: '영상 모델', focus: '원하는 장면 (선택)', focusHint: '예: 비 오는 날 우산 같이 쓰는 장면',
   prepare: '장면 만들기', preparing: '대화를 장면으로 정리하는 중…', scene: '정리된 장면', prompt: '프롬프트 (고칠 수 있어요)',
   length: '길이', ratio: '비율', make: '영상 만들기', making: '시작하는 중…', back: '다시 고르기', close: '닫기',
-  left: (n) => `오늘 ${n}번 더 만들 수 있어요`, mock: '테스트 모드: 실제 영상 대신 움직이는 테스트 그림이 나와요',
+  left: (n) => `오늘 ${n}번 더 만들 수 있어요`, span: (a, b) => `${a}–${b}초`, relength: '길이를 바꾸면 장면을 다시 나눠요',
+  mock: '테스트 모드: 실제 영상 대신 움직이는 테스트 그림이 나와요',
   blocked: {
     explicit: '이 대화는 영상으로 만들 수 없는 장면이에요. 원하는 장면을 따로 적어 보세요.',
     minor: '미성년자가 나오는 영상은 만들 수 없어요.',
@@ -53,7 +54,8 @@ const EN: Copy = {
   open: 'Make a video', title: 'Turn this chat into a video', model: 'Video model', focus: 'Scene you want (optional)', focusHint: 'e.g. sharing an umbrella in the rain',
   prepare: 'Prepare scene', preparing: 'Turning your chat into a scene…', scene: 'Scene', prompt: 'Prompt (you can edit it)',
   length: 'Length', ratio: 'Ratio', make: 'Make video', making: 'Starting…', back: 'Choose again', close: 'Close',
-  left: (n) => `${n} more today`, mock: 'Test mode: you get a moving test image instead of a real video',
+  left: (n) => `${n} more today`, span: (a, b) => `${a}–${b}s`, relength: 'Changing the length re-splits the scene',
+  mock: 'Test mode: you get a moving test image instead of a real video',
   blocked: {
     explicit: 'This part of the chat can’t be made into a video. Describe the scene you want instead.',
     minor: 'Videos can’t include minors.',
@@ -106,23 +108,24 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
 
   const info = models?.models.find((m) => m.id === model);
 
-  async function prepare() {
+  async function prepare(durationSec = duration) {
     setBusy('draft'); setError(null);
     try {
       const messages = toApiMessages(thread.turns, VIDEO_LIMITS.maxMessages).map((m) => ({ ...m, content: m.content.slice(0, VIDEO_LIMITS.maxMessageLength) }));
       const res = videoDraftResponseSchema.parse(await apiRequest('v1/video/draft', {
         method: 'POST',
         body: JSON.stringify({
-          characterId, model, locale, messages,
+          characterId, model, locale, messages, durationSec,
           ...(thread.memory ? { memory: thread.memory.slice(0, 2000) } : {}),
           ...(focus.trim() ? { focus: focus.trim().slice(0, 300) } : {}),
           ...(thread.character.custom ? { customCharacter: thread.character.custom } : {}),
         }),
       }));
-      if (res.blocked) { setError(copy.blocked[res.blocked]); return; }
+      if (res.blocked) { setError(copy.blocked[res.blocked]); if (draft) setDuration(draft.durationSec); return; }
       setDraft(res); setPrompt(res.prompt); setDuration(res.durationSec); setRatio(res.aspectRatio);
     } catch {
       setError(copy.failed);
+      if (draft) setDuration(draft.durationSec);
     } finally { setBusy(null); }
   }
 
@@ -172,6 +175,10 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
                 <Chip key={m.id} testID={`video-model-${m.id}`} label={m.label} selected={model === m.id} onPress={() => setModel(m.id as VideoModelId)} />
               ))}
             </View>
+            {label(copy.length)}
+            <View style={styles.chips}>
+              {(info?.durations ?? [5, 10, 15]).map((d) => <Chip key={d} testID={`video-length-${d}`} label={`${d}s`} selected={duration === d} onPress={() => setDuration(d)} />)}
+            </View>
             {label(copy.focus)}
             <TextInput testID="video-focus" value={focus} onChangeText={setFocus} placeholder={copy.focusHint} placeholderTextColor={colors.mutedForeground} maxLength={300}
               style={[styles.input, { color: colors.foreground, borderColor: colors.glassLine, backgroundColor: colors.glass }]} />
@@ -184,17 +191,27 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
             {draft.scene ? <>
               {label(copy.scene)}
               <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: W.semibold }}>{draft.scene.title}</Text>
-              <Text style={{ color: colors.secondaryForeground, fontSize: 13, lineHeight: 19, marginTop: 4 }}>
-                {draft.scene.beats.join(' → ')}
-              </Text>
+              <View testID="video-shots" style={{ marginTop: 6, gap: 6 }}>
+                {draft.scene.shots.map((s) => (
+                  <View key={`${s.start}-${s.end}`} style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
+                    <Text style={{ color: colors.accent, fontSize: 12, fontWeight: W.semibold, minWidth: 52, marginTop: 1.5 }}>{copy.span(s.start, s.end)}</Text>
+                    <Text style={{ flex: 1, color: colors.secondaryForeground, fontSize: 13, lineHeight: 19 }}>
+                      {s.action}{s.line ? ` “${s.line}”` : ''}
+                    </Text>
+                  </View>
+                ))}
+              </View>
             </> : null}
             {label(copy.prompt)}
             <TextInput testID="video-prompt" value={prompt} onChangeText={setPrompt} multiline maxLength={VIDEO_LIMITS.maxPromptLength}
               style={[styles.input, styles.prompt, { color: colors.foreground, borderColor: colors.glassLine, backgroundColor: colors.glass }]} />
             {label(copy.length)}
             <View style={styles.chips}>
-              {(info?.durations ?? [5, 10]).map((d) => <Chip key={d} label={`${d}s`} selected={duration === d} onPress={() => setDuration(d)} />)}
+              {(info?.durations ?? [5, 10, 15]).map((d) => (
+                <Chip key={d} label={`${d}s`} selected={duration === d} onPress={() => { if (d === duration || busy) return; setDuration(d); void prepare(d); }} />
+              ))}
             </View>
+            <Text style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 4 }}>{busy === 'draft' ? copy.preparing : copy.relength}</Text>
             {label(copy.ratio)}
             <View style={styles.chips}>
               {(info?.aspectRatios ?? ['9:16', '16:9', '1:1']).map((r) => <Chip key={r} label={r} selected={ratio === r} onPress={() => setRatio(r)} />)}

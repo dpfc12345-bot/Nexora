@@ -93,6 +93,7 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
         messages: body.messages,
         ...(body.memory ? { memory: body.memory } : {}),
         ...(body.focus ? { focus: body.focus } : {}),
+        ...(body.durationSec ? { durationSec: body.durationSec } : {}),
       }, abort.signal);
       return res.json(draft);
     } catch (err) {

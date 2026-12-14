@@ -15,13 +15,14 @@ export type VideoModelId = (typeof VIDEO_MODEL_IDS)[number];
 export const VIDEO_ASPECT_RATIOS = ['9:16', '16:9', '1:1'] as const;
 export type VideoAspectRatio = (typeof VIDEO_ASPECT_RATIOS)[number];
 
-export const VIDEO_DURATIONS = [5, 10] as const;
+export const VIDEO_DURATIONS = [5, 10, 15] as const;
+const durationSchema = z.number().int().refine((n) => (VIDEO_DURATIONS as readonly number[]).includes(n));
 
 export const VIDEO_LIMITS = {
   /** 장면 정리에 쓰는 최근 메시지 수 */
   maxMessages: 24,
   maxMessageLength: 2000,
-  maxPromptLength: 2000,
+  maxPromptLength: 3000,
 } as const;
 
 export const videoModelInfoSchema = z.object({
@@ -59,8 +60,20 @@ export const videoDraftRequestSchema = z.object({
   customCharacter: customCharacterSchema.optional(),
   /** 사용자가 원하는 장면 (비우면 최근 대화의 가장 인상적인 순간) */
   focus: z.string().max(300).optional(),
+  /** 영상 길이(초). 길이에 맞춰 구간(샷)을 나눈다. 비우면 모델의 가장 짧은 길이 */
+  durationSec: durationSchema.optional(),
 }).strict();
 export type VideoDraftRequest = z.input<typeof videoDraftRequestSchema>;
+
+/** 한 구간: start~end 초 동안 보이는 동작, 카메라, 대사 */
+export const videoShotSchema = z.object({
+  start: z.number().int().min(0).max(60),
+  end: z.number().int().min(1).max(60),
+  action: z.string().max(240),
+  camera: z.string().max(120).optional(),
+  line: z.string().max(120).optional(),
+});
+export type VideoShot = z.infer<typeof videoShotSchema>;
 
 /** LLM 이 정리한 장면 (모델별 프롬프트로 바꾸기 전의 공통 형태) */
 export const videoSceneSchema = z.object({
@@ -74,12 +87,11 @@ export const videoSceneSchema = z.object({
   setting: z.string().max(300),
   time: z.string().max(80),
   lighting: z.string().max(120),
-  /** 시간 순서대로 일어나는 동작 2~4개 */
-  beats: z.array(z.string().max(200)).min(1).max(4),
+  /** 시간 구간별 장면 (0초부터 영상 끝까지 빈틈없이 이어진다) */
+  shots: z.array(videoShotSchema).min(1).max(6),
   mood: z.string().max(120),
+  /** 전체 카메라 느낌 (구간마다 따로 정할 수도 있다) */
   camera: z.string().max(200),
-  /** 짧은 대사 한 줄 (없어도 됨) */
-  line: z.string().max(120).optional(),
 });
 export type VideoScene = z.infer<typeof videoSceneSchema>;
 
@@ -100,7 +112,7 @@ export const videoJobRequestSchema = z.object({
   model: z.enum(VIDEO_MODEL_IDS),
   prompt: z.string().trim().min(10).max(VIDEO_LIMITS.maxPromptLength),
   negativePrompt: z.string().max(600).optional(),
-  durationSec: z.number().int().refine((n) => (VIDEO_DURATIONS as readonly number[]).includes(n)),
+  durationSec: durationSchema,
   aspectRatio: z.enum(VIDEO_ASPECT_RATIOS),
   /** 재시도해도 두 번 만들지 않도록 앱이 만든 고유 키 */
   requestId: z.string().min(12).max(96).regex(/^[A-Za-z0-9_-]+$/),

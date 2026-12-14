@@ -1,10 +1,11 @@
-import type { VideoModelId, VideoScene } from '@nexora/shared';
+import type { VideoModelId, VideoScene, VideoShot } from '@nexora/shared';
 
 /**
  * 장면(VideoScene) → 영상 모델별 프롬프트.
- * 모델마다 잘 먹히는 쓰기 방식이 달라서 따로 만든다. 프롬프트는 영어로 쓴다 (영상 모델은 영어를 가장 잘 따른다).
- * - Seedance: 짧고 영화적인 한 문단. 주체 → 동작 순서("then") → 카메라 지시 → 분위기.
- * - Wan: 주체 + 장소 + 움직임 + 미적 요소(조명·샷 크기·색감) + 스타일을 자세히, 부정 프롬프트를 따로.
+ * 영상은 시간 구간(샷)별로 쓴다: "[0-3s] … [3-7s] …". Seedance·Wan 모두 구간 표기를 따라 동작 순서와 컷을 맞춘다.
+ * 프롬프트는 영어로 쓴다 (영상 모델은 영어를 가장 잘 따른다).
+ * - Seedance: 앞에 스타일·인물·장소를 짧게, 이어서 구간별 "카메라: 동작" 한 줄씩.
+ * - Wan: 항목별(Subject/Scene/Lighting…)로 자세히, 구간별 타임라인, 부정 프롬프트는 따로.
  */
 
 const sentence = (s: string) => {
@@ -12,10 +13,8 @@ const sentence = (s: string) => {
   return !t ? '' : /[.!?]$/.test(t) ? t : `${t}.`;
 };
 
-/** 문장 중간에 이어 붙일 때: 대명사·관사로 시작하면 소문자로 (이름은 그대로) */
-const midSentence = (s: string) =>
-  /^(She|He|They|The|A|An|Her|His|Their|It|Both)\b/.test(s) ? `${s.charAt(0).toLowerCase()}${s.slice(1)}` : s;
 const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? `${s.charAt(0).toLowerCase()}${s.slice(1)}` : s);
+const cap = (s: string) => (s ? `${s.charAt(0).toUpperCase()}${s.slice(1)}` : s);
 
 const styleLead = (scene: VideoScene) =>
   scene.style === 'anime'
@@ -25,18 +24,27 @@ const styleLead = (scene: VideoScene) =>
 const people = (scene: VideoScene) =>
   scene.characters.map((c) => `${c.who === 'user' ? 'Their partner' : `${c.name} (adult)`}: ${c.appearance}`).join('; ');
 
+const speaker = (scene: VideoScene) => scene.characters.find((c) => c.who === 'character')?.name ?? scene.characters[0]!.name;
+
+/** 구간 한 줄: [0-3s] Close-up, slow push-in: Yuna looks up and smiles. She says softly: "…" */
+function shotLine(scene: VideoScene, shot: VideoShot): string {
+  const head = `[${shot.start}-${shot.end}s]`;
+  const action = sentence(cap(shot.action));
+  const line = shot.line ? ` ${speaker(scene)} says softly: "${shot.line.replace(/"/g, "'")}"` : '';
+  return `${head} ${shot.camera ? `${cap(shot.camera.replace(/[.:]+$/, ''))}: ` : ''}${action}${line}`;
+}
+
 function seedancePrompt(scene: VideoScene): string {
-  const beats = scene.beats.map((b, i) => (i === 0 ? b.replace(/[.!]+$/, '') : `then ${midSentence(b.replace(/[.!]+$/, ''))}`)).join(', ');
   return [
-    sentence(styleLead(scene)),
-    sentence(people(scene)),
-    sentence(`${scene.setting}, ${lower(scene.time)}, ${lower(scene.lighting)}`),
-    sentence(beats),
-    scene.line ? sentence(`${scene.characters[0]!.name} says softly: "${scene.line}"`) : '',
-    sentence(`Camera: ${scene.camera}`),
-    sentence(`Mood: ${scene.mood}`),
-    'Consistent faces and outfits throughout, smooth natural motion.',
-  ].filter(Boolean).join(' ');
+    [
+      sentence(styleLead(scene)),
+      sentence(people(scene)),
+      sentence(`${scene.setting}, ${lower(scene.time)}, ${lower(scene.lighting)}`),
+      sentence(`Mood: ${scene.mood}. Overall camera: ${scene.camera}`),
+    ].join(' '),
+    ...scene.shots.map((s) => shotLine(scene, s)),
+    'Same faces and outfits in every shot, smooth natural motion, no on-screen text.',
+  ].join('\n');
 }
 
 function wanPrompt(scene: VideoScene): string {
@@ -44,13 +52,13 @@ function wanPrompt(scene: VideoScene): string {
     sentence(styleLead(scene)),
     sentence(`Subject: ${people(scene)}`),
     sentence(`Scene: ${scene.setting}, ${lower(scene.time)}`),
-    sentence(`Motion: ${scene.beats.join('; ')}`),
-    scene.line ? sentence(`Dialogue: ${scene.characters[0]!.name} softly says "${scene.line}"`) : '',
-    sentence(`Camera: ${scene.camera}`),
     sentence(`Lighting and color: ${scene.lighting}`),
     sentence(`Atmosphere: ${scene.mood}`),
-    'High detail, stable identity, fluid natural motion, 24fps.',
-  ].filter(Boolean).join(' ');
+    sentence(`Camera style: ${scene.camera}`),
+    'Timeline:',
+    ...scene.shots.map((s) => shotLine(scene, s)),
+    'High detail, stable identity across shots, fluid natural motion, 24fps.',
+  ].join('\n');
 }
 
 export const WAN_NEGATIVE_PROMPT =

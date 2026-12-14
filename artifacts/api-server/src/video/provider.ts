@@ -32,8 +32,8 @@ export interface VideoProvider {
 }
 
 const BASE_MODELS: Omit<VideoModelInfo, 'providerModel'>[] = [
-  { id: 'seedance', label: 'Seedance', durations: [5, 10], aspectRatios: ['9:16', '16:9', '1:1'], imageReference: true },
-  { id: 'wan', label: 'Wan', durations: [5, 10], aspectRatios: ['9:16', '16:9', '1:1'], imageReference: true },
+  { id: 'seedance', label: 'Seedance', durations: [5, 10, 15], aspectRatios: ['9:16', '16:9', '1:1'], imageReference: true },
+  { id: 'wan', label: 'Wan', durations: [5, 10, 15], aspectRatios: ['9:16', '16:9', '1:1'], imageReference: true },
 ];
 
 /** 비용 0. 몇 초 뒤 '완료'되고, 이 API 가 그린 움직이는 테스트 그림(SVG)을 결과로 준다. */
