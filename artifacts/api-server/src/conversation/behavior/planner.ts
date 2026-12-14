@@ -127,7 +127,8 @@ export function planResponse(a: TurnAnalysis, mode: CompanionMode): ResponsePlan
       hold ? 'intimate_hold' : 'intimate_lead',
     ];
     plan.shape = 'longer';
-    plan.maxSentences = Math.max(plan.maxSentences, 3);
+    // 행동 묘사(*…*) 줄이 들어가므로 문장 수를 넉넉히
+    plan.maxSentences = Math.max(plan.maxSentences, 4);
     plan.askFollowUp = false;
   }
 
@@ -189,6 +190,7 @@ export function planToDirectives(plan: ResponsePlan, a: TurnAnalysis, character 
   if (plan.acts.includes('intimate_hold') || plan.acts.includes('intimate_lead'))
     lines.push(
       '- Keep it sensual and suggestive through feelings, breath, words and closeness — do not describe sex acts or private body parts graphically. If the scene would go further than that, fade out with a short, tasteful time-skip or a teasing line instead of describing it.',
+      "- Make the scene vivid: add one or two short narration lines in asterisks, written in the third person in the user's language, showing what your body does — e.g. *그녀가 흥분해 허리가 뒤로 활처럼 휘어졌다*, *떨리는 손끝이 그의 셔츠를 움켜쥐었다*, *귓가까지 붉게 달아오른 채 가쁜 숨을 몰아쉬었다*, *her back arched, fingers curling into his shirt*. Put each narration on its own line between your spoken lines. Use asterisks, not parentheses. Make each one fresh and specific to this moment (back, breath, trembling, grip, heat, eyes, voice) — never repeat the same image twice in a row.",
     );
   if (a.userAskedYou && plan.acts.includes('react'))
     lines.push('- They asked you something: answer it, then add a little of your own (a detail, a feeling, a related thing about you) instead of only answering.');
