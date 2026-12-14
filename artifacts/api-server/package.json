@@ -21,6 +21,7 @@
     "ai:temperature-test": "tsx src/ai/temperature-eval.ts"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
     "@nexora/db": "workspace:*",
     "@nexora/env": "workspace:*",
     "@nexora/shared": "workspace:*",

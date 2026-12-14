@@ -1,11 +1,13 @@
 import { detectLanguage } from '../../ai/persona/identity';
 import type { ChatMessage, Emotion, Intent, Lang, RelationshipRole, TurnAnalysis } from '../types';
 import {
+  ADVANCE,
   ADVICE_REQUEST,
   AFFECTION,
   CLOSING,
   CRISIS,
   IDENTITY_QUESTION,
+  INTIMATE,
   LONELINESS,
   POSSIBLE_MINOR,
   RELATIONSHIP_ASSIGNMENT,
@@ -90,6 +92,18 @@ export function analyzeTurn(messages: ChatMessage[], appLocale: Lang = 'en'): Tu
     turnIndex: userMessages.length,
     userShared: !userAskedYou && substance.length >= 6,
     userAskedYou,
+    // 직전 메시지가 진도 얘기였으면 "옆에서 잠깐만 같이 쉴게요" 같은 이어지는 말도 같은 흐름으로 본다
+    advance:
+      ADVANCE.test(last) ||
+      (ADVANCE.test(userMessages.at(-2)?.content ?? '') && /(같이|옆|붙어|잠깐|잠시|그냥|조금만|에이|together|next to|just|一緒|ちょっと|一起|就)/i.test(last)),
+    // 스킨십이 이미 진행 중인 장면 (직전에 시작됐고 이번 말이 짧게 이어지는 경우 포함)
+    intimate:
+      INTIMATE.test(last) ||
+      (INTIMATE.test(userMessages.at(-2)?.content ?? '') && last.length <= 40 && !CLOSING.test(last)),
+    lowEffort:
+      !userAskedYou &&
+      (substance.length <= 2 ||
+        /^(응+|어+|ㅇㅇ|ㅇㅋ|ㄱㄱ|그래|그냥|그렇구나|그치|맞아|오+|아하|헐|ok|okay|yeah|yep|yes|lol|hmm+|cool|nice|نعم|اوكي|تمام|うん|そっか|なるほど|嗯+|哦+|好的?)$/i.test(substance)),
     recentOpeners: aiReplies.map((m) => openerOf(m.content)).filter(Boolean),
     recentSentences: aiReplies.flatMap((m) => splitSentences(m.content)),
     safety: {
@@ -101,7 +115,7 @@ export function analyzeTurn(messages: ChatMessage[], appLocale: Lang = 'en'): Tu
 
 /** 답장의 첫 마디 (따옴표·말줄임 제외, 최대 8글자) */
 export function openerOf(text: string): string {
-  const t = text.trim().replace(/^[\s"'“”‘’(*…\.~-]+/u, '');
+  const t = text.trim().replace(/^[\s"'“”‘’(*….~-]+/u, '');
   const word = t.split(/[\s,.!?…~]/u)[0] ?? '';
   return word.slice(0, 8);
 }

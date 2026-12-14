@@ -14,6 +14,9 @@ import { createCreditStore } from './media/store';
 import { createAdminDataStore } from './admin/store';
 import { createContentStore, initContent, startAutoReload } from './content/store';
 import { appSettings } from './content/state';
+import { createMemoryStore } from './memory/store';
+import { createLocalEmbedder } from './memory/embedder';
+import { createMemoryService } from './memory/service';
 
 const env = getEnv();
 const authEnv = getAuthEnv();
@@ -37,7 +40,13 @@ const adminData = createAdminDataStore(prisma);
 const promoted = await adminData.promoteAdmins(env.ADMIN_EMAILS);
 if (promoted) console.log(`[admin] ADMIN_EMAILS: ${promoted} account(s) promoted to admin`);
 
+// 장기 기억 RAG: 임베딩 모델은 서버 안에서 돌린다 (첫 실행 때 모델 파일을 받아 둔다)
+const embedder = createLocalEmbedder();
+void embedder.warmUp();
+const memory = createMemoryService({ store: createMemoryStore(prisma), embedder, llm });
+
 const app = createApp({
+  memory,
   people: createPeopleStore(prisma),
   media: {
     credits: createCreditStore(prisma),

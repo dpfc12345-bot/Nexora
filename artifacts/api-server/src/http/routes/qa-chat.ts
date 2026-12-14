@@ -4,6 +4,17 @@ import { LlmError } from '../../ai';
 import type { ConversationOrchestrator } from '../../conversation/orchestrator';
 import { rateLimitPerMinute, sendError } from '../middleware';
 import { characterPersona } from '../../conversation/persona/character';
+import type { AuthDependencies } from '../../auth/dependencies';
+import { resolveSession } from '../../auth/session';
+import type { MemoryService } from '../../memory/service';
+import { memoryTurn } from '../../memory/turn';
+
+/** 장기 기억 RAG (로그인 유저만). 없으면 기존처럼 동작한다. */
+export interface ChatMemoryDeps {
+  auth: AuthDependencies;
+  memory: MemoryService;
+}
+
 
 const LLM_ERROR_STATUS: Record<LlmError['kind'], number> = {
   timeout: 504,
@@ -40,7 +51,7 @@ function writeEvent(res: Response, event: QaChatStreamEvent): void {
  * - 시스템 프롬프트는 서버(Conversation Orchestrator)가 항상 조립한다.
  * - stream=false: JSON 응답(+QA용 턴 메타) / stream=true : text/event-stream (delta → done | error)
  */
-export function qaChatRouter(chat: ConversationOrchestrator, ratePerMinute: number): Router {
+export function qaChatRouter(chat: ConversationOrchestrator, ratePerMinute: number, memoryDeps?: ChatMemoryDeps): Router {
   const router = Router();
 
   /** 장기 기억 메모 갱신 (대화창에서 밀려나는 오래된 메시지를 요약해 기존 메모에 합친다) */
@@ -82,6 +93,25 @@ export function qaChatRouter(chat: ConversationOrchestrator, ratePerMinute: numb
     const { messages, stream, mode, companionGender, userGender, arabicDialect, locale, characterId, customCharacter, memory, timing } =
       parsed.data;
     const character = characterPersona(characterId, locale, customCharacter);
+    // 장기 기억: 로그인 유저 × 캐릭터 대화일 때만. 실패해도 대화는 그대로 진행한다.
+    const memoryUser =
+      memoryDeps && characterId
+        ? await resolveSession(req, memoryDeps.auth.store, memoryDeps.auth.session).catch(() => null)
+        : null;
+    const turn =
+      memoryDeps && memoryUser && characterId
+        ? memoryTurn(memoryDeps.memory, {
+            owner: { kind: 'user', id: memoryUser.user.id },
+            characterId,
+            characterName: character?.name ?? characterId,
+            ...(locale ? { locale } : {}),
+            messages,
+            ...(timing?.localTime ? { localTime: timing.localTime } : {}),
+          })
+        : null;
+    const recalled = turn ? await turn.recall() : '';
+    const learnAfter = (reply: string) => turn?.learnAfter(reply);
+
     const options = {
       mode,
       companionGender,
@@ -90,6 +120,7 @@ export function qaChatRouter(chat: ConversationOrchestrator, ratePerMinute: numb
       appLocale: locale,
       ...(character ? { character } : {}),
       ...(memory ? { memory } : {}),
+      ...(recalled ? { recalled } : {}),
       ...(timing ? { timing } : {}),
     };
     const started = performance.now();
@@ -108,6 +139,7 @@ export function qaChatRouter(chat: ConversationOrchestrator, ratePerMinute: numb
           latencyMs: Math.round(performance.now() - started),
           meta: result.meta,
         };
+        learnAfter(result.content);
         return res.json(body);
       } catch (err) {
         if (!(err instanceof LlmError)) throw err;
@@ -119,6 +151,7 @@ export function qaChatRouter(chat: ConversationOrchestrator, ratePerMinute: numb
 
     // 첫 조각을 받은 뒤 헤더를 보내 LLM 오류 시 일반 HTTP 오류로 응답할 수 있게 한다.
     let iterator: AsyncGenerator<string>;
+    let streamed = '';
     try {
       iterator = chat.streamChat(messages, { ...options, signal: abort.signal });
       const first = await iterator.next();
@@ -129,7 +162,10 @@ export function qaChatRouter(chat: ConversationOrchestrator, ratePerMinute: numb
         'X-Accel-Buffering': 'no',
       });
       res.flushHeaders();
-      if (!first.done) writeEvent(res, { type: 'delta', text: first.value });
+      if (!first.done) {
+        streamed += first.value;
+        writeEvent(res, { type: 'delta', text: first.value });
+      }
     } catch (err) {
       if (!(err instanceof LlmError)) throw err;
       logLlmError(err);
@@ -138,7 +174,11 @@ export function qaChatRouter(chat: ConversationOrchestrator, ratePerMinute: numb
     }
 
     try {
-      for await (const text of iterator) writeEvent(res, { type: 'delta', text });
+      for await (const text of iterator) {
+        streamed += text;
+        writeEvent(res, { type: 'delta', text });
+      }
+      learnAfter(streamed);
       writeEvent(res, {
         type: 'done',
         model: chat.model,

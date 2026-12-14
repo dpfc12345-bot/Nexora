@@ -7,6 +7,8 @@ import type { TrialRecord } from '../../guest/store';
 import { appSettings, findCharacter, publishedCharacters } from '../../content/state';
 import { characterPersona } from '../../conversation/persona/character';
 import { rateLimitPerMinute, sendError } from '../middleware';
+import type { MemoryService } from '../../memory/service';
+import { memoryTurn } from '../../memory/turn';
 
 export const GUEST_COOKIE = 'justu_trial';
 const hashToken = (token: string, secret: string) => sessionTokenHash(`guest:${token}`, secret);
@@ -15,7 +17,8 @@ const summary = (trial: TrialRecord): GuestTrial => ({
   remaining: Math.max(0, appSettings().operations.guestTrialLimit - trial.used), expiresAt: trial.expiresAt.toISOString(),
 });
 
-export function guestRouter({ store, session, chat }: GuestDependencies): Router {
+/** memory: 장기 기억 RAG (게스트는 체험 세션 = 24시간 동안 기억한다) */
+export function guestRouter({ store, session, chat }: GuestDependencies, memory?: MemoryService): Router {
   const router = Router();
   router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   const resolve = async (req: Request) => {
@@ -112,6 +115,17 @@ export function guestRouter({ store, session, chat }: GuestDependencies): Router
       trial = await resolve(req) ?? trial;
       return res.json({ reply: reservation.request.reply, trial: summary(trial) });
     }
+    const turn = memory
+      ? memoryTurn(memory, {
+          owner: { kind: 'guest', id: trial.id },
+          characterId: body.characterId,
+          characterName: persona?.name ?? body.characterId,
+          ...(body.locale ? { locale: body.locale } : {}),
+          messages: body.messages,
+          ...(body.timing?.localTime ? { localTime: body.timing.localTime } : {}),
+        })
+      : null;
+    const recalled = turn ? await turn.recall() : '';
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), 30_000);
     res.on('close', () => { if (!res.writableEnded) abort.abort(); });
@@ -123,10 +137,12 @@ export function guestRouter({ store, session, chat }: GuestDependencies): Router
         ...(persona ? { character: persona } : {}),
         // 장기 기억 메모와 시간 감각 (체험 요청 중복 확인 해시에는 넣지 않는다)
         ...(body.memory ? { memory: body.memory } : {}),
+        ...(recalled ? { recalled } : {}),
         ...(body.timing ? { timing: body.timing } : {}),
       });
       if (abort.signal.aborted || !result.content.trim()) throw new Error('No completed reply');
       await store.complete(reservation.request.id, result.content);
+      turn?.learnAfter(result.content);
       trial = await resolve(req) ?? trial;
       return res.json({ reply: result.content, trial: summary(trial) });
     } catch {

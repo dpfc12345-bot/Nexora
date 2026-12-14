@@ -20,6 +20,8 @@ import type { PeopleStore } from '../people/store';
 import { creditsRouter, mediaRouter, type MediaDependencies } from '../media/routes';
 import { contentRouter, filesRouter } from './routes/content';
 import { adminRouter, type AdminDependencies } from './routes/admin';
+import { memoriesRouter } from './routes/memories';
+import type { MemoryService } from '../memory/service';
 
 export interface AppDeps {
   env: Pick<ApiEnv, 'NODE_ENV' | 'QA_CHAT_ENABLED' | 'QA_CHAT_RATE_LIMIT_PER_MIN'> &
@@ -45,11 +47,13 @@ export interface AppDeps {
   media?: MediaDependencies;
   /** 어드민 페이지 API + 업로드 파일 */
   admin?: AdminDependencies;
+  /** 장기 기억 RAG (auth 와 함께 있을 때만 쓰인다) */
+  memory?: MemoryService;
   /** Avatar 사용량 JSONL 로그 경로 (없으면 메모리만) */
   avatarUsageLogFile?: string;
 }
 
-export function createApp({ env, llm, auth, google, guestPreview, people, media, admin, avatarUsageLogFile }: AppDeps): Express {
+export function createApp({ env, llm, auth, google, guestPreview, people, media, admin, memory, avatarUsageLogFile }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   // X-Forwarded-* 헤더는 신뢰하지 않는다 (사내 전용, 프록시는 같은 PC의 Vite 뿐).
@@ -57,7 +61,7 @@ export function createApp({ env, llm, auth, google, guestPreview, people, media,
 
   app.use(internalNetworkOnly);
   app.use(express.json({ limit: '64kb' }));
-  if (guestPreview) app.use('/v1/guest', guestRouter(guestPreview));
+  if (guestPreview) app.use('/v1/guest', guestRouter(guestPreview, memory));
   // 앱 콘텐츠(세계관·홈 배너·공지·설정): 공개
   app.use('/v1/content', contentRouter());
   if (admin) app.use('/v1/files', filesRouter(admin.uploadsDir));
@@ -73,6 +77,7 @@ export function createApp({ env, llm, auth, google, guestPreview, people, media,
     app.use('/v1/me/swipes', swipeRouter(auth));
     app.use('/v1/me/preferences', preferencesRouter(auth));
     app.use('/v1/me/audience', audienceRouter(auth));
+    if (memory) app.use('/v1/me/memories', memoriesRouter(auth, memory.store));
     if (people) app.use('/v1/people', peopleRouter(auth, people));
     if (admin) app.use('/v1/admin', adminRouter(auth, admin));
     if (media) {
@@ -91,6 +96,7 @@ export function createApp({ env, llm, auth, google, guestPreview, people, media,
           ...(env.AI_CHAT_TEMPERATURE !== undefined ? { temperature: env.AI_CHAT_TEMPERATURE } : {}),
         }),
         env.QA_CHAT_RATE_LIMIT_PER_MIN,
+        auth && memory ? { auth, memory } : undefined,
       ),
     );
 

@@ -58,6 +58,7 @@ model User {
   creditAccount      CreditAccount?
   creditTransactions CreditTransaction[]
   mediaGenerations   MediaGeneration[]
+  chatMemories       ChatMemory[]
 
   @@map("users")
 }
@@ -255,6 +256,7 @@ model GuestTrial {
   expiresAt DateTime            @db.Timestamptz(3)
   createdAt DateTime            @default(now()) @db.Timestamptz(3)
   requests  GuestTrialRequest[]
+  chatMemories ChatMemory[]
 
   @@index([expiresAt])
   @@map("guest_trials")
@@ -324,4 +326,32 @@ model AdminAuditLog {
 
   @@index([createdAt])
   @@map("admin_audit_logs")
+}
+
+// 장기 기억 (RAG): 로그인 유저 × 캐릭터별로 대화에서 뽑은 사실 한 줄씩.
+// 임베딩은 서버에서 돌리는 오픈소스 모델(multilingual-e5-small)로 만들고, 검색은 서버에서 코사인 유사도로 한다.
+// 주인은 로그인 유저 또는 게스트 체험 세션(24시간) 중 하나. 계정·체험 세션을 지우면 함께 지워진다.
+model ChatMemory {
+  id             String      @id @default(cuid())
+  userId         String?
+  user           User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  guestTrialId   String?
+  guestTrial     GuestTrial? @relation(fields: [guestTrialId], references: [id], onDelete: Cascade)
+  characterId    String    @db.VarChar(64)
+  /// profile | preference | people | event | relationship | story
+  kind           String    @db.VarChar(16)
+  text           String    @db.VarChar(300)
+  /// 1(사소함) ~ 5(아주 중요)
+  importance     Int       @default(3) @db.SmallInt
+  /// 날짜가 있는 일 (면접, 생일, 여행 …)
+  eventDate      DateTime? @db.Date
+  embedding      Float[]   @db.Real
+  embeddingModel String?   @db.VarChar(80)
+  lastUsedAt     DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([userId, characterId])
+  @@index([guestTrialId, characterId])
+  @@map("chat_memories")
 }

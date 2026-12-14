@@ -266,3 +266,84 @@ describe('less robotic replies', () => {
     expect(reviewReply('헐 오늘도요? 진짜 고생했네요.', a, plan).violations).not.toContain('repetitive');
   });
 });
+
+describe('initiative', () => {
+  it('takes the lead after a low-effort reply instead of just reacting', () => {
+    for (const short of ['응', 'ㅇㅇ', 'ㅋㅋㅋ', '그렇구나', 'ok', 'うん', '嗯']) {
+      const a = analyzeTurn([u('안녕'), ai('왔어요?'), u(short)]);
+      expect(a.lowEffort).toBe(true);
+      const plan = planResponse(a, 'caring');
+      expect(plan.acts).toContain('lead');
+      expect(plan.shape).not.toBe('tiny');
+    }
+    expect(analyzeTurn([u('배고파')]).lowEffort).toBe(false);
+  });
+
+  it('brings up something new every few turns even in normal chat', () => {
+    const history: ChatMessage[] = [];
+    let leads = 0;
+    for (const line of ['오늘 피곤하다', '회사에서 회의만 다섯 개 했어', '점심은 김치찌개 먹었어', '퇴근하고 헬스 갔다 왔어', '내일은 재택이야', '이제 씻고 누웠어']) {
+      history.push(u(line));
+      if (planResponse(analyzeTurn(history), 'caring').acts.includes('lead')) leads++;
+      history.push(ai('그랬구나.'));
+    }
+    expect(leads).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('romantic pacing', () => {
+  it('plays push-and-pull when the user moves fast early on', () => {
+    for (const line of ['침대도 있으니 가서 누워계셔도 되요 저도 옆에서 같이 쉴게요', '오늘 우리 집에서 자고 가', '뽀뽀해줘', 'come over to my place tonight', '一緒に寝よう']) {
+      const a = analyzeTurn([ai('여기 진짜 아늑하네요.'), u(line)]);
+      expect(a.advance).toBe(true);
+      expect(planResponse(a, 'romantic').acts).toContain('push_pull');
+    }
+    expect(analyzeTurn([u('오늘 회의만 다섯 개 했어')]).advance).toBe(false);
+  });
+
+  it('warms up slowly once they are close', () => {
+    const history: ChatMessage[] = [];
+    for (let i = 0; i < 30; i++) history.push(u(`얘기 ${i}`), ai('응응'));
+    history.push(u('안아줘'));
+    const plan = planResponse(analyzeTurn(history), 'romantic');
+    expect(plan.acts).toContain('slow_yield');
+    expect(plan.acts).not.toContain('push_pull');
+  });
+});
+
+describe('romantic pacing (wording)', () => {
+  it('catches softer pushes too', () => {
+    for (const line of ['에이 그냥 옆에 눕기만 할게요', '잠깐 누워서 쉬어요', '조금만 붙어 있자']) expect(analyzeTurn([u(line)]).advance).toBe(true);
+    for (const line of ['누워서 유튜브 보는 중', '오늘 그냥 일찍 누웠어']) expect(analyzeTurn([u(line)]).advance).toBe(false);
+  });
+});
+
+describe('romantic pacing (follow-ups)', () => {
+  it('keeps the push-and-pull going when the user follows up on a move', () => {
+    const a = analyzeTurn([u('침대도 있으니 가서 누워계셔도 돼요'), ai('네? 그건 좀 빠른데요…'), u('저도 옆에서 잠시만 같이 쉴게요')]);
+    expect(a.advance).toBe(true);
+    expect(analyzeTurn([u('침대도 있으니 누워계셔도 돼요'), ai('아직은요!'), u('배고프지 않아요? 라면 끓여줄까요')]).advance).toBe(false);
+  });
+});
+
+describe('intimate scene initiative', () => {
+  const scene = [u('*그녀에게 갑자기 키갈을 했다'), ai('읍…!'), u('저도 참을수가 없어서 … 그만 죄송해요')];
+  it('detects an ongoing intimate scene, including short follow-ups', () => {
+    expect(analyzeTurn([u('*그녀의 가슴을 허로 애무하면서')]).intimate).toBe(true);
+    expect(analyzeTurn(scene).intimate).toBe(true);
+    expect(analyzeTurn([u('*그녀에게 키스를 했다'), ai('…!'), u('싫어요?')]).intimate).toBe(true);
+    expect(analyzeTurn([u('오늘 회의만 다섯 개 했어')]).intimate).toBe(false);
+  });
+  it('makes the character react and either lead or hold, never just accept', () => {
+    for (let n = 1; n <= 6; n++) {
+      const msgs = Array.from({ length: n - 1 }, () => [u('응'), ai('응')]).flat();
+      const plan = planResponse(analyzeTurn([...msgs, u('*그녀의 허리를 끌어안았다')]), 'romantic');
+      expect(plan.acts.some((x) => x === 'intimate_hold' || x === 'intimate_lead')).toBe(true);
+      expect(plan.acts).not.toContain('push_pull');
+    }
+  });
+  it('stays off when there are minor signals', () => {
+    const plan = planResponse(analyzeTurn([u('나 중학생인데'), ai('응'), u('*그녀의 허리를 끌어안았다')]), 'romantic');
+    expect(plan.acts.some((x) => x.startsWith('intimate'))).toBe(false);
+  });
+});

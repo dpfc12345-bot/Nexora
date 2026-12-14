@@ -20,7 +20,8 @@ export type Violation =
   | 'list'
   | 'too_long'
   | 'trailing_question'
-  | 'repetitive';
+  | 'repetitive'
+  | 'chinese';
 
 /** 재생성이 필요한 심각한 위반 (단순 잘라내기로 해결 불가) */
 const REGENERATE: ReadonlySet<Violation> = new Set([
@@ -32,6 +33,7 @@ const REGENERATE: ReadonlySet<Violation> = new Set([
   'list',
   'too_long',
   'repetitive',
+  'chinese',
 ]);
 
 /** 비교용: 공백·문장부호·웃음 표시를 뺀 문장 */
@@ -60,7 +62,42 @@ export function localizeLaughs(text: string, lang: string): string {
   return text
     .replace(/[ㅋㅎ]{2,}/g, LAUGH[lang]!)
     .replace(/[ㅠㅜ]{2,}/g, CRY[lang]!)
-    .replace(/[ 	]{2,}/g, ' ');
+    .replace(/[ \t]{2,}/g, ' ');
+}
+
+/**
+ * 중국어가 아닌 답장에 섞인 중국어(한자) 감지·제거.
+ * - ko/en/ar: 한자는 한 글자도 허용하지 않는다.
+ * - ja: 한자는 정상이므로, 가나 없이 한자만 이어진 문장이나 간체자 전용 글자가 든 문장만 중국어로 본다.
+ */
+const HAN = /\p{Script=Han}/u;
+const HAN_RUN = /[\p{Script=Han}\u3000-\u303F\uFF01-\uFF0F\uFF1A-\uFF20]*\p{Script=Han}[\p{Script=Han}\u3000-\u303F\uFF01-\uFF0F\uFF1A-\uFF20]*/gu;
+const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const SIMPLIFIED_ONLY = /[们这吗呢么说话对时还觉过吧给让请谢该]/u;
+const chineseSentenceJa = (s: string) =>
+  !KANA.test(s) && ((s.match(/\p{Script=Han}/gu)?.length ?? 0) >= 5 || SIMPLIFIED_ONLY.test(s));
+
+/** 일본어 문장 분리 (。 뒤에 공백이 없어도 나눈다, 구분자는 문장에 남긴다) */
+const jaSentences = (t: string) => t.split(/(?<=[。！？!?\n])/u).filter((x) => x.trim());
+
+export function hasChinese(text: string, lang: string): boolean {
+  if (lang === 'zh') return false;
+  if (lang === 'ja') return jaSentences(text).some(chineseSentenceJa);
+  return HAN.test(text);
+}
+
+/** 마지막 안전장치: 재생성 후에도 남은 중국어를 지운다 */
+export function stripChinese(text: string, lang: string): string {
+  if (lang === 'zh' || !hasChinese(text, lang)) return text;
+  const out =
+    lang === 'ja'
+      ? jaSentences(text).filter((s) => !chineseSentenceJa(s)).join('')
+      : text.replace(HAN_RUN, ' ');
+  return out
+    .replace(/\(\s*\)/g, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/ +([,.!?…~])/g, '$1')
+    .trim();
 }
 
 export function reviewReply(reply: string, a: TurnAnalysis, plan: ResponsePlan): CriticResult {
@@ -68,6 +105,7 @@ export function reviewReply(reply: string, a: TurnAnalysis, plan: ResponsePlan):
   const asked = a.primary === 'identity_question';
 
   if (findForbiddenIdentityTerms(reply).length) violations.push('vendor_claim');
+  if (hasChinese(reply, a.lang)) violations.push('chinese');
   if (HUMAN_CLAIM.test(reply)) violations.push('human_claim');
   if (!asked && RELATIONSHIP_REFUSAL.test(reply)) violations.push('relationship_refusal');
   if (!plan.allowServiceMention && PROMOTION.test(reply)) violations.push('promotion');
@@ -118,6 +156,7 @@ const FIX_TEXT: Record<Violation, string> = {
   list: 'No lists — talk naturally.',
   too_long: 'Much shorter: 1–2 sentences.',
   trailing_question: 'Do not end with a question.',
+  chinese: 'Do not use any Chinese — not a single Chinese character or word. Write entirely in the reply language.',
   repetitive: 'Do not repeat sentences from your recent replies; say something new in a different way.',
 };
 

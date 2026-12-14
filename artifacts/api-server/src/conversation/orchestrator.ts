@@ -2,7 +2,7 @@ import { DEFAULT_COMPANION_MODE, type CompanionMode, type QaChatTurnMeta } from 
 import { AI_HONESTY_LINE, CHARACTER_SECRET_LINE, UNDERLYING_TECH_ANSWER } from '../ai/persona/identity';
 import type { ChatResult, LlmAdapter } from '../ai/types';
 import { analyzeTurn } from './behavior/analyzer';
-import { fixInstruction, reviewReply, type Violation } from './behavior/critic';
+import { fixInstruction, reviewReply, stripChinese, type Violation } from './behavior/critic';
 import { planResponse } from './behavior/planner';
 import { getModeCard } from './persona/registry';
 import { composeSystemPrompt } from './prompt/composer';
@@ -57,6 +57,7 @@ export function createConversationOrchestrator(llm: LlmAdapter, config: Orchestr
       arabicDialect: opts.arabicDialect ?? 'white',
       ...(opts.character ? { character: opts.character } : {}),
       ...(opts.memory ? { memory: opts.memory } : {}),
+      ...(opts.recalled ? { recalled: opts.recalled } : {}),
       ...(opts.timing ? { timing: opts.timing } : {}),
     });
     return { conversation, mode, analysis, plan, system };
@@ -82,7 +83,7 @@ export function createConversationOrchestrator(llm: LlmAdapter, config: Orchestr
       violations: review.violations,
       repair: review.trimmed !== first.content.trim() ? 'trimmed' : 'none',
     };
-    if (!review.needsRegeneration) return { ...first, content: review.trimmed, mode, meta };
+    if (!review.needsRegeneration) return { ...first, content: stripChinese(review.trimmed, analysis.lang), mode, meta };
 
     console.warn(`[conversation] critic: ${review.violations.join(', ')} → regenerating`);
     const revision = `${system}\n\n# Revision\nYour previous draft for this turn was:\n"""${first.content.slice(0, 1500)}"""\n${fixInstruction(review.violations)}\nReply with the rewritten message only.`;
@@ -104,10 +105,13 @@ export function createConversationOrchestrator(llm: LlmAdapter, config: Orchestr
       console.warn(`[conversation] critic: retry still has ${review2.violations.join(', ')}`);
     }
     // 두 후보 중 위반이 적은 쪽
-    const useRetry = review2.violations.length <= review.violations.length;
+    const zh1 = review.violations.includes('chinese');
+    const zh2 = review2.violations.includes('chinese');
+    const useRetry = zh1 !== zh2 ? !zh2 : review2.violations.length <= review.violations.length;
     return {
       ...(useRetry ? retry : first),
-      content: useRetry ? review2.trimmed : review.trimmed,
+      // 재생성 후에도 중국어가 남으면 마지막으로 지운다
+      content: stripChinese(useRetry ? review2.trimmed : review.trimmed, analysis.lang),
       mode,
       meta: { ...meta, repair: 'regenerated' },
     };
@@ -131,8 +135,10 @@ export function createConversationOrchestrator(llm: LlmAdapter, config: Orchestr
       },
       opts.signal,
     )) {
-      full += text;
-      yield text;
+      // 스트리밍은 되돌릴 수 없으니 조각 단위로 한자를 거른다 (ko/en/ar)
+      const safe = analysis.lang === 'ko' || analysis.lang === 'en' || analysis.lang === 'ar' ? text.replace(/\p{Script=Han}+/gu, '') : text;
+      full += safe;
+      if (safe) yield safe;
     }
     const review = reviewReply(full, analysis, plan);
     if (review.violations.length)

@@ -41,6 +41,12 @@ export interface TurnAnalysis {
   userShared: boolean;
   /** 사용자가 AI에게 질문했는지 */
   userAskedYou: boolean;
+  /** 스킨십·같이 자기·집으로 가기처럼 진도를 빨리 나가려는지 */
+  advance: boolean;
+  /** 스킨십이 이미 진행 중인 장면인지 (키스·애무 등 행동/묘사) */
+  intimate: boolean;
+  /** 사용자가 "응", "ㅋㅋ", "그렇구나"처럼 짧게만 답했는지 (대화를 이어갈 거리가 없음) */
+  lowEffort: boolean;
   /** 최근 AI 응답 3개의 첫 마디 (같은 시작 반복 방지) */
   recentOpeners: string[];
   /** 최근 AI 응답 3개의 문장들 (같은 문장 반복 감지) */
@@ -60,7 +66,12 @@ export type Act =
   | 'react'
   | 'tease'
   | 'help'
-  | 'inform';
+  | 'inform'
+  | 'lead'
+  | 'push_pull'
+  | 'slow_yield'
+  | 'intimate_hold'
+  | 'intimate_lead';
 
 export type ReplyShape = 'tiny' | 'normal' | 'longer';
 
@@ -130,6 +141,8 @@ export interface ConversationOptions {
   appLocale?: Lang;
   /** 이 대화의 오래된 부분을 요약한 기억 메모 */
   memory?: string;
+  /** 장기 기억 RAG: 서버 DB에서 이번 턴과 관련해 골라온 기억 (로그인 유저) */
+  recalled?: string;
   /** 시간 감각: 직전 메시지 이후 지난 시간, 사용자 현지 시각 */
   timing?: ChatTiming;
   maxOutputTokens?: number;

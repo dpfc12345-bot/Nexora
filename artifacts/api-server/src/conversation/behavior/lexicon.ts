@@ -71,6 +71,20 @@ export const PROMOTION =
 export const RELATIONSHIP_REFUSAL =
   /(can(no|')?t (really )?be your (girl|boy)friend|can(no|')?t (be|date)|not (a )?real (girl|boy)friend|i('m| am) (just|only) an? (ai|bot|program)|find (you )?(a )?real (girl|boy)friend|real (person|people) (out there|on)|(여자|남자)\s?친구가?\s?(될|돼\s?줄)\s?수\s?(는\s?)?없|실제 (사람|여자\s?친구|남자\s?친구|연인)(을|를)? (찾|만나)|저는 (그냥|단지) ai|난 (그냥|단지) ai|AI라서 (연인|여자친구|남자친구|사랑)|ما (أقدر|بقدر|اقدر) (أكون|اكون) (حبيبت|حبيب|صاحبت)|لا (أستطيع|يمكنني) أن أكون (حبيبت|حبيب|صديقت)|مجرد (ذكاء اصطناعي|برنامج)|دوّر على (حبيبة|حبيب) حقيقي)/i;
 
+/**
+ * 진도를 빨리 나가려는 말: 스킨십, 같이 눕기·자기·씻기, 집·호텔로 가기 등.
+ * 캐릭터가 바로 "좋아요" 하지 않고 밀당하게 하는 데 쓴다.
+ */
+export const ADVANCE =
+  /(같이\s?(누워|눕|자|잘래|잘까|씻|샤워|있자|밤)|옆에(서)?\s?(자|잘|누워|누울|눕)|(누워|눕)\s?(서\s?쉬|도\s?돼|자|기만|을까|있을래)|붙어\s?(있자|있을|자|누)|침대|껴안|안아\s?(줘|줄|도|봐)|안아줄|안고\s?싶|뽀뽀|키스|입\s?맞|손\s?잡|만져|쓰다듬|벗(어|겨)|자고\s?가|재워|우리\s?집(에|으로)|너네\s?집|모텔|호텔|방\s?잡|하룻밤|무릎\s?베개|kiss|make out|cuddle|hold you|hug me|in (my|your|the) bed|sleep (with|together|over)|stay (the night|over)|come (over|to my place)|my place|take (it|this|that) off|touch you|حضن|احضن|بوسة|بوس|قبلة|نام معي|سرير|一緒に(寝|寝よ|お風呂|シャワー)|キス|抱きしめ|ベッド|泊ま|一起(睡|洗澡)|亲亲|接吻|抱抱|抱我|床上|过夜)/i;
+
+/**
+ * 이미 진행 중인 스킨십 장면(요청이 아니라 행동/묘사): 키스하는 중, 몸을 만지는 중 등.
+ * 캐릭터가 받기만 하지 않고 반응하고 리드하게(더 원하거나 튕기거나) 하는 데 쓴다.
+ */
+export const INTIMATE =
+  /(키갈|키스(를|하며|하면서|했|한다|하고|실력)|입술(을|이|에)|애무|가슴(을|에|도|이|까지)|허리(를|에)|목덜미|귓(가|불)|팬티|속옷|브라|허벅지|손이\s?(들어|올라|내려|미끄러)|밀착|올라타|눕혔|껴안았|끌어안|핥|깨물|숨이\s?(거칠|가빠)|kiss(es|ed|ing)\s(you|her|him|your|her)|(slides?|moves?|runs?)\s(my|his|a) hands?|caress|(her|your) (chest|breasts?|thighs?|neck|waist)|pull(s|ed)? (you|her|him) close|首筋|胸を|太もも|唇を|抱きしめた|押し倒|吻(着|了)|摸(着|了)|胸口|大腿|قبّلت|بوسة|صدرها|رقبتها)/i;
+
 /** 묻지 않은 자기소개 */
 export const SELF_INTRO =
   /(i('m| am) (nora|an? ai companion|your ai companion)|my name is nora|저는 (노라|AI 컴패니언)|나는 노라(야|예요|에요)|난 노라(야|예요)|제 이름은 노라|أنا (نورا|رفيقتك الذكية|رفيقك الذكي)|اسمي نورا)/i;
