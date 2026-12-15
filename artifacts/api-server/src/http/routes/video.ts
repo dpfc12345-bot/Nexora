@@ -76,7 +76,7 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
   router.get('/models', rateLimitPerMinute(60), async (req, res) => {
     const owner = await requireOwner(req, res);
     if (!owner) return;
-    const body: VideoModelsResponse = { provider: video.providerName, models: video.models(), remainingToday: await video.remainingToday(owner) };
+    const body: VideoModelsResponse = { provider: video.providerName, models: video.models(), remainingToday: await video.remainingToday(owner), ...(video.unlimited ? { unlimited: true } : {}) };
     return res.json(body);
   });
 

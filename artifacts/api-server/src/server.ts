@@ -56,7 +56,9 @@ const video = createVideoService({
   provider: createVideoProvider(env),
   store: createVideoJobStore(prisma),
   dailyLimit: env.VIDEO_DAILY_LIMIT,
+  unlimited: env.VIDEO_UNLIMITED,
 });
+if (env.VIDEO_UNLIMITED) console.warn(`[video] daily limit OFF (VIDEO_UNLIMITED=true, provider ${env.VIDEO_PROVIDER})`);
 
 const app = createApp({
   memory,

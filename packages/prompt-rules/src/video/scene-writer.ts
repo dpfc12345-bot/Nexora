@@ -50,16 +50,19 @@ export function exampleCuts(durationSec: number): string {
 }
 
 /**
- * 같은 채팅방의 인물 유지: 앞 영상의 상대역 A 가 계속 나오면 A 그대로, 사람이 바뀌었으면 새 인물.
+ * 같은 채팅방의 인물 유지.
+ * - 상대역(who: user)은 사용자 본인이라 채팅방 안에서 절대 바뀌지 않는다 → 이름·외모(머리 길이·모양·색, 옷) 그대로.
+ * - 그 밖의 인물(who: other)만, 채팅에서 다른 사람이 됐으면 새 인물로.
  */
 export function castRules(characterName: string, cast: ScenePerson[] = []): string {
   if (!cast.length) return '';
   const rows = cast.map((m) => `- "${m.name}" (${m.who === 'character' ? characterName : m.who === 'user' ? 'the partner' : 'another person'}): ${m.appearance}`).join('\n');
   return `People who already appeared in earlier videos of this chat:
 ${rows}
-- The same person must look exactly the same: if any of them is in this scene, copy their "name" and "appearance" word for word.
+- The same person must look exactly the same: if any of them is in this scene, copy their "name" and "appearance" word for word — same hair length, hairstyle, hair colour, build and outfit. Never change hair length (short ↔ long), hairstyle or hair colour between videos.
 - ${characterName} is always the same person.
-- If the chat shows that the partner (or another person) is now someone different — a new date, a different person in the story — do NOT reuse the old one: give the new person a new short name and a clearly different appearance.
+- The partner is the user, the same person in every video of this chat: always reuse the partner above, word for word.
+- Only for another person (not ${characterName}, not the partner): if the chat shows they are now someone different, give the new person a new short name and a clearly different appearance.
 
 `;
 }
@@ -67,7 +70,7 @@ ${rows}
 /** 상대역(사용자)의 외모: 캐릭터와 확실히 다르게 (영상 모델이 두 사람을 섞지 않게) */
 export function partnerRule(c: WriterCharacter): string {
   const pronoun = c.gender === 'male' ? 'his' : 'her';
-  return `The user appears in the scene as ${c.name}'s partner: an adult whose looks are not described in chat. Give the partner ONE concrete, clearly different look (gender as the chat suggests, otherwise a ${c.gender === 'male' ? 'woman' : 'man'}; hair length and colour, build, outfit) that does NOT share ${c.name}'s hairstyle, hair colour or outfit — the video model must never mix the two people up. Use what the chat says about the partner if it says anything. Never write "the user" or "the viewer" anywhere: call them "${pronoun} partner" or by a short visual description ("the man in the dark shirt").`;
+  return `The user appears in the scene as ${c.name}'s partner: an adult whose looks are not described in chat. Give the partner ONE concrete, clearly different look (gender as the chat suggests, otherwise a ${c.gender === 'male' ? 'woman' : 'man'}; exact hair length, hairstyle and colour, build, outfit) that does NOT share ${c.name}'s hairstyle, hair colour or outfit — the video model must never mix the two people up. Use what the chat says about the partner if it says anything. Never write "the user" or "the viewer" anywhere: call them "${pronoun} partner" or by a short visual description ("the man in the dark shirt").`;
 }
 
 /** 촬영 규칙 (인물 유지·투샷·좌우 고정·대사 언어) */

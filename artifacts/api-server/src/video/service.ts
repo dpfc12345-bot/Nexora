@@ -14,6 +14,8 @@ export interface VideoServiceDeps {
   store: VideoJobStore;
   /** 주인별 하루(24시간) 최대 생성 수 */
   dailyLimit: number;
+  /** true 면 하루 제한 없음 (테스트 기간용) */
+  unlimited?: boolean;
 }
 
 export interface DraftInput {
@@ -61,7 +63,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** 업체가 이 시간 안에 끝내지 못하면 실패로 본다 */
 const JOB_TIMEOUT_MS = 15 * 60 * 1000;
 
-export function createVideoService({ llm, provider, store, dailyLimit }: VideoServiceDeps) {
+export function createVideoService({ llm, provider, store, dailyLimit, unlimited = false }: VideoServiceDeps) {
   const modelInfo = (id: VideoModelId): VideoModelInfo | undefined => provider.models().find((m) => m.id === id);
 
   async function remainingToday(owner: VideoOwner): Promise<number> {
@@ -96,7 +98,7 @@ export function createVideoService({ llm, provider, store, dailyLimit }: VideoSe
     // 사용자가 프롬프트를 고칠 수 있으므로 다시 검사한다
     const reason = promptBlockReason(input.prompt);
     if (reason) return { kind: 'blocked', reason };
-    if ((await remainingToday(owner)) <= 0) return { kind: 'limit' };
+    if (!unlimited && (await remainingToday(owner)) <= 0) return { kind: 'limit' };
     // 딥페이크 방지: 최종 프롬프트에 실존 인물이 있는지 사내 LLM 이 한 번 더 본다. 판단이 안 되면 만들지 않는다.
     try {
       if ((await checkRealPerson(llm, input.prompt, input.fictionalNames ?? [])) === 'real_person') return { kind: 'blocked', reason: 'real_person' };
@@ -158,6 +160,7 @@ export function createVideoService({ llm, provider, store, dailyLimit }: VideoSe
 
   return {
     providerName: provider.name,
+    unlimited,
     models: () => provider.models(),
     remainingToday,
     ideas,

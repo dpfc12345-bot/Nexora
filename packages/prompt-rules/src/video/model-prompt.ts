@@ -45,7 +45,7 @@ export function castLock(scene: SceneLike): string {
   const usesRef = scene.characters.some((c) => c.who === 'character' && /Image 1/.test(c.appearance));
   const otherNames = others.map(partnerLabel).join(' and ');
   return [
-    `Exactly ${scene.characters.length} different people in this video, the same people in every shot; nobody changes identity or is duplicated.`,
+    `Exactly ${scene.characters.length} different people in this video, the same people in every shot; nobody changes identity or is duplicated, and each keeps the same hair length, hairstyle, hair colour and outfit from the first frame to the last.`,
     usesRef
       ? `Only ${main} has the appearance from Image 1; ${otherNames} must NOT share ${main}'s hairstyle, outfit or facial features.`
       : `${otherNames} must NOT share ${main}'s hairstyle, outfit or facial features.`,

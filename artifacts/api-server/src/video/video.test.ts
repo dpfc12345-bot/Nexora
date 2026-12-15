@@ -113,7 +113,7 @@ describe('video prompts', () => {
     const ref = withReferenceLook(scene, true);
     for (const model of ['vivix', 'seedance', 'wan'] as const) {
       const p = formatVideoPrompt(model, ref).prompt;
-      expect(p, model).toContain('Exactly 2 different people in this video, the same people in every shot; nobody changes identity or is duplicated.');
+      expect(p, model).toContain('Exactly 2 different people in this video, the same people in every shot; nobody changes identity or is duplicated');
       expect(p, model).toContain("Only Yuna Rose has the appearance from Image 1; the partner must NOT share Yuna Rose's hairstyle, outfit or facial features.");
       // 우리 규칙 문구가 실존 인물 검사에 걸리면 안 된다 (Ava 사례)
       expect(promptBlockReason(p), model).toBeNull();
@@ -209,7 +209,15 @@ describe('same people across a chat’s videos', () => {
     const sys = buildSceneMessages({ character: yuna, cast, messages: [{ role: 'user', content: 'hi' }] })[0]!.content;
     expect(sys).toContain('"Minjun" (the partner): tall man, short black hair, navy coat');
     expect(sys).toContain('copy their "name" and "appearance" word for word');
-    expect(sys).toContain('do NOT reuse the old one');
+    expect(sys).toContain('The partner is the user, the same person in every video of this chat');
+    expect(sys).toContain('Never change hair length');
+  });
+  it('keeps the partner the same person even when the writer renames them', () => {
+    const renamed: VideoScene = { ...scene, characters: [
+      { name: 'Yuna Rose', who: 'character', appearance: 'x' },
+      { name: 'Partner', who: 'user', appearance: 'man with long silver hair' },
+    ] };
+    expect(applyCast(renamed, cast).characters[1]).toEqual({ name: 'Minjun', who: 'user', appearance: 'tall man, short black hair, navy coat' });
   });
   it('restores the saved look for the same person and keeps new people new', () => {
     const drifted: VideoScene = { ...scene, characters: [
@@ -300,6 +308,13 @@ describe('video service', () => {
     expect((await svc.createJob(owner, job('req_cccccccccccc'))).kind).toBe('ok');
     expect((await svc.createJob(owner, job('req_dddddddddddd'))).kind).toBe('limit');
     expect(await svc.remainingToday(owner)).toBe(0);
+  });
+  it('skips the daily limit when unlimited, but still blocks real-person edits', async () => {
+    const svc = createVideoService({ llm: fakeLlm('', 'FICTIONAL'), provider: new MockVideoProvider(0), store: createInMemoryVideoJobStore(), dailyLimit: 1, unlimited: true });
+    expect(svc.unlimited).toBe(true);
+    expect((await svc.createJob(owner, job('req_hhhhhhhhhhh1'))).kind).toBe('ok');
+    expect((await svc.createJob(owner, job('req_hhhhhhhhhhh2'))).kind).toBe('ok');
+    expect((await svc.createJob(owner, job('req_hhhhhhhhhhh3', 'Yuna kisses a lookalike of Brad Pitt in the rain'))).kind).toBe('blocked');
   });
   it('rejects options the model does not support', async () => {
     expect((await make().createJob(owner, { ...job('req_eeeeeeeeeeee'), durationSec: 20 })).kind).toBe('unsupported');

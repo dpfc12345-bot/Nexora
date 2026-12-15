@@ -50,6 +50,8 @@ export const videoModelsResponseSchema = z.object({
   models: z.array(videoModelInfoSchema),
   /** 오늘 더 만들 수 있는 횟수 */
   remainingToday: z.number().int().nonnegative(),
+  /** 하루 제한 없음 (테스트 기간). true 면 남은 횟수를 보여 주지 않는다 */
+  unlimited: z.boolean().optional(),
 });
 export type VideoModelsResponse = z.infer<typeof videoModelsResponseSchema>;
 

@@ -79,16 +79,18 @@ const castKey = (m: Pick<CastMember, 'name' | 'who'>) => `${m.who}:${m.name.trim
 
 /**
  * 같은 사람은 같은 모습으로: LLM 이 이름은 맞췄는데 외모를 조금 바꿔 쓴 경우 앞선 영상의 외모로 되돌린다.
- * 캐릭터 본인은 언제나 같은 사람이다. 이름이 다른 인물은 새 인물로 둔다.
+ * 캐릭터 본인과 상대역(사용자)은 언제나 같은 사람이다 (상대역은 이름이 달라도 앞선 영상의 상대역 그대로).
+ * 그 밖에 이름이 다른 인물은 새 인물로 둔다.
  */
 export function applyCast(scene: VideoScene, cast: CastMember[] = []): VideoScene {
   if (!cast.length) return scene;
   const byKey = new Map(cast.map((m) => [castKey(m), m]));
   const self = cast.find((m) => m.who === 'character');
+  const partner = cast.find((m) => m.who === 'user');
   return {
     ...scene,
     characters: scene.characters.map((c) => {
-      const known = c.who === 'character' ? self : byKey.get(castKey(c));
+      const known = c.who === 'character' ? self : c.who === 'user' ? partner : byKey.get(castKey(c));
       return known ? { ...c, name: known.name, appearance: known.appearance } : c;
     }),
   };

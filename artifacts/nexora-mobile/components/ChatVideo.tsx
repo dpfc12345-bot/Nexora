@@ -93,7 +93,7 @@ const toChatVideo = (job: VideoJob, title?: string, cast?: ChatVideo['cast']): C
 
 /**
  * 이 채팅방의 앞선 영상에 나온 인물 (최근 영상 우선, 같은 사람은 한 번만).
- * 다음 영상에서 같은 사람은 같은 모습으로 나오고, 상대가 바뀌었으면 서버가 새 인물을 만든다.
+ * 다음 영상에서 같은 사람은 같은 모습으로 나온다. 캐릭터와 상대역(사용자)은 한 명씩만 (가장 최근 모습).
  */
 function castFrom(videos: ChatVideo[] | undefined): NonNullable<ChatVideo['cast']> {
   const seen = new Set<string>();
@@ -101,7 +101,7 @@ function castFrom(videos: ChatVideo[] | undefined): NonNullable<ChatVideo['cast'
   for (const v of [...(videos ?? [])].sort((a, b) => b.createdAt - a.createdAt)) {
     if (v.status === 'FAILED' || v.status === 'BLOCKED') continue;
     for (const m of v.cast ?? []) {
-      const key = m.who === 'character' ? 'character' : `${m.who}:${m.name.trim().toLowerCase()}`;
+      const key = m.who === 'other' ? `other:${m.name.trim().toLowerCase()}` : m.who;
       if (seen.has(key) || out.length >= 6) continue;
       seen.add(key);
       out.push({ name: m.name.slice(0, 60), who: m.who, appearance: m.appearance.slice(0, 300) });
@@ -230,9 +230,9 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
           </Pressable>
         </View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 20 }}>
-          {models ? (
+          {models && (!models.unlimited || models.provider === 'mock') ? (
             <Text style={{ color: colors.mutedForeground, fontSize: 12, marginTop: 4 }}>
-              {copy.left(models.remainingToday)}{models.provider === 'mock' ? ` · ${copy.mock}` : ''}
+              {[models.unlimited ? '' : copy.left(models.remainingToday), models.provider === 'mock' ? copy.mock : ''].filter(Boolean).join(' · ')}
             </Text>
           ) : null}
 
