@@ -52,8 +52,9 @@ Nexora의 프롬프트 규칙 모음. 채팅(캐릭터 말투·나레이션·진
 | 좌우 고정 (캐릭터 왼쪽, 상대역 오른쪽), 반대편 앵글 금지, 끊김 없는 한 테이크 | `screenSides`, `shotRules` | 컷이 바뀔 때 두 사람 자리가 뒤바뀜 |
 | 대사는 채팅 언어로, 원어민 발음·입 모양 | `dialogueNote`, `shotRules` | 한국어 채팅인데 영어 대사 |
 | 대사마다 누가 말하는지 표시 | `spokenLine` | 상대역 대사를 캐릭터가 말함 |
-| 같은 채팅방의 인물 유지 (같은 사람은 이름·외모 그대로, 사람이 바뀌면 새 인물) | `castRules` | 영상마다 상대역 얼굴이 달라짐 |
-| 화면 글자·자막·워터마크 금지 | `CLOSING`, `WAN_NEGATIVE_PROMPT` | 영상에 글자가 찍힘 |
+| 같은 채팅방의 인물 유지 (같은 사람은 이름·외모 그대로. 상대역은 사용자 본인이라 이름이 달라도 항상 같은 사람, 그 밖의 인물만 바뀔 수 있음) | `castRules` (+ 서버 `applyCast`) | 영상마다 상대역 얼굴·머리 모양이 달라짐 |
+| 머리 길이·모양·색, 옷은 영상 안에서도, 영상끼리도 그대로 (단발↔긴 머리 금지) | `castRules`, `castLock`, `partnerRule` | 앞 영상은 단발인데 다음 영상은 긴 머리 |
+| 화면 글자·자막·워터마크 금지 | `VIDEO_CLOSING`, `WAN_NEGATIVE_PROMPT` | 영상에 글자가 찍힘 |
 
 ## 채팅 흐름
 
@@ -64,6 +65,12 @@ Nexora의 프롬프트 규칙 모음. 채팅(캐릭터 말투·나레이션·진
 ```
 
 새 동반자 모드를 추가할 때: `src/chat/modes/<mode>.ts` 작성 → `types.ts` 의 `CompanionMode` 에 추가 → 앱 `@nexora/shared` 의 `COMPANION_MODES` 에 추가 → `api-server/src/conversation/persona/registry.ts` 에 등록. 두 모드 목록이 다르면 타입 검사에서 바로 걸린다.
+
+### 채팅 품질 규칙
+
+| 규칙 | 함수·상수 | 막는 문제 |
+|---|---|---|
+| 오프닝 장면 유지: 첫 대사의 상황(위기·추격·도움 요청)이 풀리기 전까지는 그 상황 안에서 반응 | `OPENING_SCENE_RULE` (`composer.ts`) | 좀비에게 쫓기는 중인데 느긋하게 자기소개를 함 |
 
 ## 다른 곳에서 쓰기
 

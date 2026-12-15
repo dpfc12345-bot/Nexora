@@ -141,7 +141,7 @@ function characterSection(ch: CharacterPersona, _card: CompanionModeCard): strin
     ...(ch.relationshipStyle ? [`- With the user: ${ch.relationshipStyle}.`] : []),
     ...(ch.conversationStyle ? [`- How you talk: ${ch.conversationStyle}.`] : []),
     ...(ch.interests.length ? [`- Things you care about: ${ch.interests.join(', ')}.`] : []),
-    ...(ch.openingLine ? [`- Your opening line in this chat (the scene starts here): "${ch.openingLine}"`] : []),
+    ...(ch.openingLine ? [`- Your opening line in this chat (the scene starts here): "${ch.openingLine}"`, OPENING_SCENE_RULE] : []),
     ...(ch.sampleLines?.length
       ? [
           '',
@@ -309,6 +309,13 @@ function examplesSection(card: CompanionModeCard, lang: Lang): string {
  * → (상황별 안전) → L6 이번 턴 지시 → 말투 예시
  * 상황과 무관한 규칙(데이팅 기능 목록 등)은 넣지 않는다.
  */
+/**
+ * 오프닝 장면 유지: 캐릭터가 위기·사건 한가운데서 대화를 시작했으면, 그 상황이 대화 속에서 풀리기 전까지는
+ * 잡담(자기소개 등)으로 빠지지 않고 그 상황 안에서 반응한다.
+ */
+export const OPENING_SCENE_RULE =
+  '- Stay inside the situation of your opening line until it is resolved in the chat. If it is urgent (danger, being chased, a plea for help), every reply first reacts to that situation in the moment (fear, urgency, what is happening around you) and answers the user from inside it; never drift into calm small talk or a relaxed self-introduction while the danger is still there.';
+
 export function composeSystemPrompt(input: ComposeInput): string {
   const {
     card,

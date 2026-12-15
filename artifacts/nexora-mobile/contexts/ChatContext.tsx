@@ -107,6 +107,12 @@ export function memoryRange(turnCount: number, upto = 0): { start: number; end: 
  * 서버로 보낼 대화: 말풍선 여러 개로 나뉜 연속 메시지는 하나로 합친다
  * (user/assistant 가 번갈아 와야 하는 LLM 템플릿 대비). 최근 limit 개만.
  */
+/** 앱 언어에 맞는 오프닝 대사 (그 언어 대사가 없으면 없음) */
+function openingFor(c: ChatCharacterSnapshot, locale: string): string | undefined {
+  if (c.custom) return c.custom.openingLine;
+  return locale === 'ko' ? c.ko?.openingLine : locale === 'ja' ? c.ja?.openingLine : locale === 'zh' ? c.zh?.openingLine : locale === 'ar' ? c.ar?.openingLine : locale === 'en' ? c.openingLine : undefined;
+}
+
 export function toApiMessages(turns: Pick<ChatTurn, 'role' | 'content'>[], limit: number = QA_CHAT_LIMITS.maxMessages): QaChatMessage[] {
   const merged: QaChatMessage[] = [];
   for (const { role, content } of turns) {
@@ -368,14 +374,19 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         ...(character.imageUrl ? { imageUrl: character.imageUrl } : {}),
         ...(character.custom ? { custom: character.custom } : {}),
       };
+      // 오프닝 대사: 영어/한국어 화면에서 해당 언어로 (아랍어 대사는 아직 없음).
+      const opening = openingFor(character, localeRef.current);
       if (existing) {
+        // 대화를 시작한 뒤에 오프닝 대사가 생긴 캐릭터: 첫 메시지로 맨 위에 넣는다 (캐릭터가 먼저 말을 건다).
+        if (opening && !openingFor(existing.character, localeRef.current) && existing.turns[0]?.role !== 'assistant') {
+          const first = existing.turns[0]?.createdAt ?? Date.now();
+          return { owner: userId, threads: { ...prev.threads, [character.id]: { ...existing, character: snapshot, turns: [{ id: newId(), role: 'assistant', content: opening, createdAt: first - 1 }, ...existing.turns] } } };
+        }
         if (existing.character.name === snapshot.name && existing.character.portrait === snapshot.portrait && existing.character.imageUrl === snapshot.imageUrl && existing.character.gender === snapshot.gender && JSON.stringify(existing.character.custom) === JSON.stringify(snapshot.custom)) return prev;
         return { owner: userId, threads: { ...prev.threads, [character.id]: { ...existing, character: snapshot } } };
       }
       // Zeta처럼 캐릭터가 먼저 말을 건다: 첫 메시지는 캐릭터의 오프닝 대사.
       const now = Date.now();
-      // 오프닝 대사: 영어/한국어 화면에서 해당 언어로 (아랍어 대사는 아직 없음).
-      const opening = character.custom ? character.custom.openingLine : localeRef.current === 'ko' ? character.ko?.openingLine : localeRef.current === 'ja' ? character.ja?.openingLine : localeRef.current === 'zh' ? character.zh?.openingLine : localeRef.current === 'ar' ? character.ar?.openingLine : localeRef.current === 'en' ? character.openingLine : undefined;
       const turns: ChatTurn[] = opening
         ? [{ id: newId(), role: 'assistant', content: opening, createdAt: now }]
         : [];
