@@ -316,6 +316,22 @@ describe('video service', () => {
     expect((await svc.createJob(owner, job('req_hhhhhhhhhhh2'))).kind).toBe('ok');
     expect((await svc.createJob(owner, job('req_hhhhhhhhhhh3', 'Yuna kisses a lookalike of Brad Pitt in the rain'))).kind).toBe('blocked');
   });
+  it('rebuilds the prompt from a scene the user edited, with the same rules', () => {
+    const svc = make();
+    const edited: VideoScene = { ...scene, shots: [{ ...scene.shots[0]!, action: 'Yuna spins around and laughs under the neon sign', line: '같이 춤출래요?' }, ...scene.shots.slice(1)] };
+    const out = svc.format('vivix', edited);
+    expect(out.blocked).toBeUndefined();
+    expect(out.prompt).toContain('Yuna spins around and laughs under the neon sign');
+    expect(out.prompt).toContain('같이 춤출래요?');
+    expect(out.prompt).toContain('Screen positions never change');
+  });
+  it('blocks edited scenes that bring in a real person or a minor', () => {
+    const svc = make();
+    const real: VideoScene = { ...scene, shots: [{ ...scene.shots[0]!, action: 'Yuna dances with a lookalike of Brad Pitt' }] };
+    expect(svc.format('vivix', real)).toEqual({ prompt: '', blocked: 'real_person' });
+    const minor: VideoScene = { ...scene, shots: [{ ...scene.shots[0]!, action: 'Yuna walks with a 15-year-old schoolgirl' }] };
+    expect(svc.format('vivix', minor)).toEqual({ prompt: '', blocked: 'minor' });
+  });
   it('rejects options the model does not support', async () => {
     expect((await make().createJob(owner, { ...job('req_eeeeeeeeeeee'), durationSec: 20 })).kind).toBe('unsupported');
     expect((await make().createJob(owner, { ...job('req_eeeeeeeeeeef'), model: 'wan' })).kind).toBe('unsupported');

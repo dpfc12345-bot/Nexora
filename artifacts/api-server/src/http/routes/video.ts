@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { CUSTOM_CHARACTER_PREFIX, videoDraftRequestSchema, videoIdeasRequestSchema, videoJobRequestSchema, type VideoModelsResponse } from '@nexora/shared';
+import { CUSTOM_CHARACTER_PREFIX, videoDraftRequestSchema, videoFormatRequestSchema, videoIdeasRequestSchema, videoJobRequestSchema, type VideoModelsResponse } from '@nexora/shared';
 import type { AuthDependencies } from '../../auth/dependencies';
 import { resolveSession } from '../../auth/session';
 import type { GuestDependencies } from '../../guest/dependencies';
@@ -140,6 +140,16 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
       console.error(`[video] draft failed: ${err instanceof Error ? err.message : 'unknown'}`);
       if (!res.destroyed) return sendError(res, 502, 'VIDEO_DRAFT_FAILED', 'The scene could not be prepared right now.');
     } finally { clearTimeout(timeout); }
+  });
+
+  // 사용자가 고친 장면 → 프롬프트 (LLM·업체 호출 없음, 비용 0)
+  router.post('/format', rateLimitPerMinute(30), async (req, res) => {
+    if (!req.is('application/json')) return sendError(res, 415, 'JSON_REQUIRED', 'Send this request as JSON.');
+    if (crossSite(req, res)) return;
+    const parsed = videoFormatRequestSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_VIDEO_SCENE', 'Send a model and a scene.');
+    if (!(await requireOwner(req, res))) return;
+    return res.json(video.format(parsed.data.model, parsed.data.scene));
   });
 
   router.post('/jobs', rateLimitPerMinute(10), async (req, res) => {

@@ -155,6 +155,21 @@ export const videoDraftResponseSchema = z.object({
 });
 export type VideoDraftResponse = z.infer<typeof videoDraftResponseSchema>;
 
+/** 사용자가 고친 장면 → 모델용 프롬프트로 다시 만들기 */
+export const videoFormatRequestSchema = z.object({
+  model: z.enum(VIDEO_MODEL_IDS),
+  scene: videoSceneSchema,
+});
+export type VideoFormatRequest = z.input<typeof videoFormatRequestSchema>;
+
+export const videoFormatResponseSchema = z.object({
+  prompt: z.string(),
+  negativePrompt: z.string().optional(),
+  /** 고친 장면에 영상으로 만들 수 없는 내용이 있으면 프롬프트 없이 이유만 */
+  blocked: z.enum(['minor', 'real_person']).optional(),
+});
+export type VideoFormatResponse = z.infer<typeof videoFormatResponseSchema>;
+
 export const videoJobRequestSchema = z.object({
   characterId: z.string().min(1).max(64),
   model: z.enum(VIDEO_MODEL_IDS),

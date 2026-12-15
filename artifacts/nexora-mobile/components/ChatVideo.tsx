@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   VIDEO_LIMITS,
   videoDraftResponseSchema,
+  videoFormatResponseSchema,
   videoIdeasResponseSchema,
   videoJobResponseSchema,
   videoModelsResponseSchema,
@@ -14,6 +15,7 @@ import {
   type VideoModelId,
   type VideoModelsResponse,
   type VideoResolution,
+  type VideoShot,
   VIDEO_DURATIONS,
 } from '@nexora/shared';
 import { ApiError, apiRequest } from '@/lib/query-client';
@@ -34,7 +36,7 @@ import { VideoPlayer, VideoViewer } from '@/components/VideoPlayer';
 type Copy = {
   open: string; title: string; model: string; focus: string; focusHint: string; prepare: string; preparing: string;
   quality: string; qualityName: (q: VideoResolution) => string;
-  scene: string; prompt: string; length: string; ratio: string; make: string; making: string; back: string; close: string;
+  scene: string; sceneHint: string; applyScene: string; lineLabel: string; prompt: string; length: string; ratio: string; make: string; making: string; back: string; close: string;
   ideas: string; ideasLoading: string; ideasRetry: string; ideasMore: string; custom: string;
   left: (n: number) => string; mock: string; span: (a: number, b: number) => string; relength: string;
   blocked: Record<'explicit' | 'minor' | 'real_person' | 'no_scene', string>;
@@ -44,7 +46,7 @@ type Copy = {
 
 const KO: Copy = {
   open: '영상으로 만들기', title: '대화를 영상으로', model: '영상 모델', focus: '원하는 장면 (선택)', focusHint: '예: 비 오는 날 우산 같이 쓰는 장면',
-  prepare: '장면 만들기', preparing: '대화를 장면으로 정리하는 중…', scene: '정리된 장면', prompt: '프롬프트 (고칠 수 있어요)',
+  prepare: '장면 만들기', preparing: '대화를 장면으로 정리하는 중…', scene: '정리된 장면 (고칠 수 있어요)', sceneHint: '장면을 고친 뒤 아래 버튼을 누르면 프롬프트가 다시 만들어져요', applyScene: '장면 수정 반영', lineLabel: '대사', prompt: '프롬프트 (고칠 수 있어요)',
   quality: '화질', qualityName: (q) => ({ '720p': '720p 일반', '1080p': '1080p 고화질', '1440p': '1440p 초고화질' })[q],
   length: '길이', ratio: '비율', make: '영상 만들기', making: '시작하는 중…', back: '다시 고르기', close: '닫기',
   ideas: '이런 장면은 어때요?', ideasLoading: '대화를 살펴보고 장면을 고르는 중…', ideasRetry: '장면 추천을 불러오지 못했어요. 다시 시도',
@@ -63,7 +65,7 @@ const KO: Copy = {
 };
 const EN: Copy = {
   open: 'Make a video', title: 'Turn this chat into a video', model: 'Video model', focus: 'Scene you want', focusHint: 'e.g. sharing an umbrella in the rain',
-  prepare: 'Prepare scene', preparing: 'Turning your chat into a scene…', scene: 'Scene', prompt: 'Prompt (you can edit it)',
+  prepare: 'Prepare scene', preparing: 'Turning your chat into a scene…', scene: 'Scene (you can edit it)', sceneHint: 'After editing, tap the button below to rebuild the prompt', applyScene: 'Apply scene edits', lineLabel: 'Line', prompt: 'Prompt (you can edit it)',
   quality: 'Quality', qualityName: (q) => ({ '720p': '720p', '1080p': '1080p HD', '1440p': '1440p 2K' })[q],
   length: 'Length', ratio: 'Ratio', make: 'Make video', making: 'Starting…', back: 'Choose again', close: 'Close',
   ideas: 'How about one of these?', ideasLoading: 'Reading your chat for good scenes…', ideasRetry: 'Couldn’t load suggestions. Try again',
@@ -83,6 +85,8 @@ const EN: Copy = {
 const useCopy = () => (useLocale().locale === 'ko' ? KO : EN);
 
 const DEFAULT_DURATIONS: number[] = [...VIDEO_DURATIONS];
+/** 구간 입력칸 높이: 글 길이로 줄 수를 어림한다 (한 줄 약 40자, 줄 높이 19, 위아래 여백 16). 넘치면 칸 안에서 스크롤된다. */
+const shotBoxHeight = (text: string) => 16 + 19 * Math.min(6, Math.max(1, Math.ceil(text.length / 40)));
 
 const newRequestId = () => `vid_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
 
@@ -126,7 +130,10 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
   const [duration, setDuration] = useState(5);
   const [ratio, setRatio] = useState<VideoAspectRatio>('9:16');
   const [resolution, setResolution] = useState<VideoResolution | null>(null);
-  const [busy, setBusy] = useState<'draft' | 'job' | null>(null);
+  const [busy, setBusy] = useState<'draft' | 'job' | 'format' | null>(null);
+  /** 사용자가 고치는 장면 구간 (반영 버튼을 누르면 프롬프트를 다시 만든다) */
+  const [shots, setShots] = useState<VideoShot[]>([]);
+  const [shotsDirty, setShotsDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ideas, setIdeas] = useState<VideoIdea[] | null>(null);
   const [ideasState, setIdeasState] = useState<'loading' | 'error' | 'done'>('loading');
@@ -190,25 +197,56 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
       if (res.blocked) { setError(copy.blocked[res.blocked]); if (draft) setDuration(draft.durationSec); return; }
       setUsedFocus(sceneFocus);
       setDraft(res); setPrompt(res.prompt); setDuration(res.durationSec); setRatio(res.aspectRatio);
+      setShots(res.scene?.shots ?? []); setShotsDirty(false);
     } catch {
       setError(copy.failed);
       if (draft) setDuration(draft.durationSec);
     } finally { setBusy(null); }
   }
 
+  const editShot = (i: number, patch: Partial<VideoShot>) => {
+    setShots((prev) => prev.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+    setShotsDirty(true);
+  };
+
+  /** 고친 장면 → 같은 규칙으로 프롬프트를 다시 만든다 (서버, 비용 0) */
+  async function applyShots(): Promise<{ prompt: string; draft: VideoDraftResponse } | null> {
+    if (!draft?.scene) return null;
+    setBusy('format'); setError(null);
+    try {
+      const scene = { ...draft.scene, shots: shots.map((s) => ({ ...s, action: s.action.trim() || '…', ...(s.line !== undefined ? { line: s.line.trim() } : {}) })).map(({ line, ...s }) => (line ? { ...s, line } : s)) };
+      const res = videoFormatResponseSchema.parse(await apiRequest('v1/video/format', { method: 'POST', body: JSON.stringify({ model: draft.model, scene }) }));
+      if (res.blocked) { setError(copy.blocked[res.blocked]); return null; }
+      const next = { ...draft, scene, prompt: res.prompt, ...(res.negativePrompt ? { negativePrompt: res.negativePrompt } : {}) };
+      setDraft(next); setPrompt(res.prompt); setShotsDirty(false);
+      return { prompt: res.prompt, draft: next };
+    } catch {
+      setError(copy.failed);
+      return null;
+    } finally { setBusy(null); }
+  }
+
   async function make() {
     if (!draft) return;
+    // 장면을 고치고 반영을 안 눌렀으면 먼저 반영한다
+    let current = { prompt, draft };
+    if (shotsDirty) {
+      const applied = await applyShots();
+      if (!applied) return;
+      current = applied;
+    }
+    const draftNow = current.draft;
     setBusy('job'); setError(null);
     try {
       const { job } = videoJobResponseSchema.parse(await apiRequest('v1/video/jobs', {
         method: 'POST',
         body: JSON.stringify({
-          characterId, model: draft.model, prompt: prompt.trim(), durationSec: duration, aspectRatio: ratio, requestId: newRequestId(),
+          characterId, model: draftNow.model, prompt: current.prompt.trim(), durationSec: duration, aspectRatio: ratio, requestId: newRequestId(),
           ...(resolution ?? info?.resolutions[0] ? { resolution: resolution ?? info?.resolutions[0] } : {}),
-          ...(draft.negativePrompt ? { negativePrompt: draft.negativePrompt } : {}),
+          ...(draftNow.negativePrompt ? { negativePrompt: draftNow.negativePrompt } : {}),
         }),
       }));
-      chat.upsertVideo(characterId, toChatVideo(job, draft.scene?.title, draft.scene?.characters));
+      chat.upsertVideo(characterId, toChatVideo(job, draftNow.scene?.title, draftNow.scene?.characters));
       onClose();
     } catch (err) {
       const code = err instanceof ApiError ? err.code : undefined;
@@ -289,16 +327,29 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
             {draft.scene ? <>
               {label(copy.scene)}
               <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: W.semibold }}>{draft.scene.title}</Text>
-              <View testID="video-shots" style={{ marginTop: 6, gap: 6 }}>
-                {draft.scene.shots.map((s) => (
+              <View testID="video-shots" style={{ marginTop: 6, gap: 8 }}>
+                {shots.map((s, i) => (
                   <View key={`${s.start}-${s.end}`} style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
-                    <Text style={{ color: colors.accent, fontSize: 12, fontWeight: W.semibold, minWidth: 52, marginTop: 1.5 }}>{copy.span(s.start, s.end)}</Text>
-                    <Text style={{ flex: 1, color: colors.secondaryForeground, fontSize: 13, lineHeight: 19 }}>
-                      {s.action}{s.line ? ` “${s.line}”` : ''}
-                    </Text>
+                    <Text style={{ color: colors.accent, fontSize: 12, fontWeight: W.semibold, minWidth: 52, marginTop: 9 }}>{copy.span(s.start, s.end)}</Text>
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <TextInput testID={`video-shot-${i}`} value={s.action} onChangeText={(t) => editShot(i, { action: t })} multiline maxLength={240}
+                        style={[styles.input, styles.shot, { color: colors.foreground, borderColor: colors.glassLine, backgroundColor: colors.glass, height: shotBoxHeight(s.action) }]} />
+                      {s.line !== undefined ? (
+                        <TextInput testID={`video-line-${i}`} value={s.line} onChangeText={(t) => editShot(i, { line: t })} maxLength={120}
+                          accessibilityLabel={copy.lineLabel} placeholder={copy.lineLabel} placeholderTextColor={colors.mutedForeground}
+                          style={[styles.input, styles.shot, { color: colors.foreground, borderColor: colors.glassLine, backgroundColor: colors.glass }]} />
+                      ) : null}
+                    </View>
                   </View>
                 ))}
               </View>
+              {shotsDirty ? <>
+                <Text style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 6 }}>{copy.sceneHint}</Text>
+                <Pressable testID="video-apply-scene" accessibilityRole="button" disabled={!!busy} onPress={() => void applyShots()}
+                  style={[styles.secondaryBtn, { borderColor: colors.primaryLine, opacity: busy ? 0.6 : 1 }]}>
+                  {busy === 'format' ? <ActivityIndicator color={colors.primary} /> : <Text style={{ color: colors.primary, fontWeight: W.semibold, fontSize: 14 }}>{copy.applyScene}</Text>}
+                </Pressable>
+              </> : null}
             </> : null}
             {label(copy.prompt)}
             <TextInput testID="video-prompt" value={prompt} onChangeText={setPrompt} multiline maxLength={VIDEO_LIMITS.maxPromptLength}
@@ -410,6 +461,8 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   input: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
   idea: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 },
+  shot: { paddingVertical: 7, fontSize: 13, lineHeight: 19 },
+  secondaryBtn: { marginTop: 8, borderWidth: 1, borderRadius: 14, paddingVertical: 11, alignItems: 'center' },
   prompt: { minHeight: 150, textAlignVertical: 'top', fontSize: 12.5, lineHeight: 18 },
   primary: { minHeight: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', marginTop: 16 },
   video: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },

@@ -1,4 +1,4 @@
-import type { VideoAspectRatio, VideoResolution, VideoDraftResponse, VideoIdeasResponse, VideoModelId, VideoModelInfo } from '@nexora/shared';
+import type { VideoAspectRatio, VideoResolution, VideoDraftResponse, VideoFormatResponse, VideoIdeasResponse, VideoModelId, VideoModelInfo, VideoScene } from '@nexora/shared';
 import type { LlmAdapter } from '../ai/types';
 import type { CharacterPersona } from '../conversation/types';
 import { extractScene, type CastMember } from './scene';
@@ -68,6 +68,17 @@ export function createVideoService({ llm, provider, store, dailyLimit, unlimited
 
   async function remainingToday(owner: VideoOwner): Promise<number> {
     return Math.max(0, dailyLimit - (await store.countSince(owner, new Date(Date.now() - DAY_MS))));
+  }
+
+  /**
+   * 사용자가 고친 장면 → 모델용 프롬프트 (같은 규칙으로 다시 조립). 고친 글은 미성년·실존 인물 검사를 다시 한다.
+   * 생성 직전 검사(createJob)는 그대로 한 번 더 한다.
+   */
+  function format(model: VideoModelId, scene: VideoScene): VideoFormatResponse {
+    const edited = [scene.title, scene.setting, ...scene.characters.map((c) => `${c.name} ${c.appearance}`), ...scene.shots.map((s) => `${s.action} ${s.line ?? ''}`)].join('\n');
+    const reason = promptBlockReason(edited);
+    if (reason) return { prompt: '', blocked: reason };
+    return formatVideoPrompt(model, scene);
   }
 
   /** 대화 → 영상으로 만들 만한 장면 후보 */
@@ -163,6 +174,7 @@ export function createVideoService({ llm, provider, store, dailyLimit, unlimited
     unlimited,
     models: () => provider.models(),
     remainingToday,
+    format,
     ideas,
     draft,
     createJob,
