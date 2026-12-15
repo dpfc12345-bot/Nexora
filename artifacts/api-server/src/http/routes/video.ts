@@ -130,6 +130,7 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
         messages: body.messages,
         ...(body.memory ? { memory: body.memory } : {}),
         ...(body.focus ? { focus: body.focus } : {}),
+        ...(body.locale ? { locale: body.locale } : {}),
         ...(body.durationSec ? { durationSec: body.durationSec } : {}),
         ...(body.cast?.length ? { cast: body.cast } : {}),
         referenceImage: !!referenceFor(req, body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? undefined : findCharacter(body.characterId)),

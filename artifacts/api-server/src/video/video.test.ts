@@ -6,7 +6,7 @@ import { PORTRAIT_FILES, portraitPath } from './portraits';
 import type { VideoScene } from '@nexora/shared';
 import type { LlmAdapter } from '../ai/types';
 import type { CharacterPersona } from '../conversation/types';
-import { applyCast, buildSceneMessages, exampleCuts, normalizeShots, parseScene, REFERENCE_LOOK, withReferenceLook } from './scene';
+import { applyCast, buildSceneMessages, chatLanguage, exampleCuts, normalizeShots, parseScene, REFERENCE_LOOK, withReferenceLook } from './scene';
 import { VivixVideoProvider } from './vivix';
 import { formatVideoPrompt, mentionsRealPerson, promptBlockReason } from './prompts';
 import { MockVideoProvider } from './provider';
@@ -85,6 +85,29 @@ describe('video prompts', () => {
     expect(out.characters[0]!.appearance).toBe(REFERENCE_LOOK);
     expect(out.characters[1]!.appearance).toBe(scene.characters[1]!.appearance);
     expect(withReferenceLook(scene, false)).toBe(scene);
+  });
+  it('detects the chat language from what the user writes', () => {
+    const u = (c: string) => [{ role: 'user', content: c }];
+    expect(chatLanguage(u('비 오는데 우산 같이 쓸래요?'))).toBe('Korean');
+    expect(chatLanguage(u('一緒に傘に入りませんか？'))).toBe('Japanese');
+    expect(chatLanguage(u('要不要一起撑伞？'))).toBe('Chinese');
+    expect(chatLanguage(u('هل نتشارك المظلة؟'))).toBe('Arabic');
+    expect(chatLanguage(u('Want to share my umbrella?'))).toBe('English');
+    expect(chatLanguage(u('ㅋ'), 'ko')).toBe('Korean');
+  });
+  it('writes dialogue in the chat language and drops lines in another language', () => {
+    const sys = buildSceneMessages({ character: yuna, messages: [{ role: 'user', content: '비 오는데 우산 같이 쓸래요?' }] })[0]!.content;
+    expect(sys).toContain('Every line MUST be written in Korean');
+    const raw = JSON.stringify({ ...scene, shots: [
+      { start: 0, end: 3, action: 'Yuna smiles', line: '같이 가요', speaker: 'character' },
+      { start: 3, end: 10, action: 'They walk', line: 'Let us go together', speaker: 'partner' },
+    ] });
+    const r = parseScene(raw, 10, 'Korean');
+    expect('scene' in r && r.scene.shots.map((x) => x.line)).toEqual(['같이 가요', undefined]);
+    expect('scene' in r && r.scene.dialogueLanguage).toBe('Korean');
+    const prompt = 'scene' in r ? formatVideoPrompt('vivix', r.scene).prompt : '';
+    expect(prompt).toContain('Yuna Rose says softly in Korean: "같이 가요"');
+    expect(prompt).toContain('All spoken dialogue is in Korean, exactly as written in quotes, with natural native Korean pronunciation and matching lip sync.');
   });
   it('splits any length into example cuts', () => {
     expect(exampleCuts(7)).toBe('0-2, 2-5, 5-7');

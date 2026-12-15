@@ -25,9 +25,17 @@ const people = (scene: VideoScene) =>
   scene.characters.map((c) => `${c.who === 'user' ? 'Their partner' : `${c.name} (adult)`}: ${c.appearance}`).join('; ');
 
 const characterName = (scene: VideoScene) => scene.characters.find((c) => c.who === 'character')?.name ?? scene.characters[0]!.name;
-/** 대사 한 줄: 누가 말하는지 붙인다 (상대역의 대사를 캐릭터가 말하지 않게) */
+/** 대사 한 줄: 누가, 무슨 언어로 말하는지 붙인다 (상대역의 대사를 캐릭터가 말하지 않게) */
 const spoken = (scene: VideoScene, shot: VideoShot) =>
-  shot.line ? ` ${shot.speaker === 'partner' ? 'Their partner' : characterName(scene)} says softly: "${shot.line.replace(/"/g, "'")}"` : '';
+  shot.line
+    ? ` ${shot.speaker === 'partner' ? 'Their partner' : characterName(scene)} says softly${scene.dialogueLanguage ? ` in ${scene.dialogueLanguage}` : ''}: "${shot.line.replace(/"/g, "'")}"`
+    : '';
+
+/** 대사가 있으면 언어·발음·입 모양을 못 박는다 */
+const dialogueNote = (scene: VideoScene) =>
+  scene.dialogueLanguage && scene.shots.some((s) => s.line)
+    ? `All spoken dialogue is in ${scene.dialogueLanguage}, exactly as written in quotes, with natural native ${scene.dialogueLanguage} pronunciation and matching lip sync.`
+    : '';
 
 /** 구간 한 줄: [0-3s] Close-up, slow push-in: Yuna looks up and smiles. She says softly: "…" */
 function shotLine(scene: VideoScene, shot: VideoShot): string {
@@ -46,8 +54,9 @@ function seedancePrompt(scene: VideoScene): string {
       sentence(`Mood: ${scene.mood}. Overall camera: ${scene.camera}`),
     ].join(' '),
     ...scene.shots.map((s) => shotLine(scene, s)),
+    dialogueNote(scene),
     'Same faces and outfits in every shot, smooth natural motion, no on-screen text.',
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 }
 
 function wanPrompt(scene: VideoScene): string {
@@ -60,8 +69,9 @@ function wanPrompt(scene: VideoScene): string {
     sentence(`Camera style: ${scene.camera}`),
     'Timeline:',
     ...scene.shots.map((s) => shotLine(scene, s)),
+    dialogueNote(scene),
     'High detail, stable identity across shots, fluid natural motion, 24fps.',
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 }
 
 /**
@@ -82,8 +92,9 @@ function vivixPrompt(scene: VideoScene): string {
       sentence(`Mood: ${scene.mood}. Camera: ${scene.camera}`),
     ].join(' '),
     ...shots,
+    dialogueNote(scene),
     'Same faces and outfits throughout, smooth natural motion. No on-screen text, subtitles, watermarks or logos.',
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 }
 
 export const WAN_NEGATIVE_PROMPT =

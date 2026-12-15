@@ -26,6 +26,8 @@ export interface DraftInput {
   focus?: string;
   durationSec?: number;
   cast?: CastMember[];
+  /** 앱 언어 (대화로 언어를 알 수 없을 때만 쓴다) */
+  locale?: string;
   /** 대표 이미지를 참조 이미지로 쓰는 캐릭터인지 */
   referenceImage?: boolean;
 }

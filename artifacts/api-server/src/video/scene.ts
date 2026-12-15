@@ -23,6 +23,8 @@ export interface SceneInput {
   durationSec?: number;
   /** 이 채팅방의 앞선 영상에 나온 인물 (같은 사람은 같은 모습으로) */
   cast?: CastMember[];
+  /** 앱 언어 (대화에서 언어를 알 수 없을 때만) */
+  locale?: string;
   /** 대표 이미지를 참조 이미지로 보낸다 → 캐릭터 외모는 글로 지어내지 않고 이미지를 따르게 한다 */
   referenceImage?: boolean;
 }
@@ -32,6 +34,37 @@ export type CastMember = VideoScene['characters'][number];
 export type SceneResult =
   | { scene: VideoScene }
   | { blocked: 'minor' | 'real_person' | 'no_scene' };
+
+/** 대사 언어: 사용자가 채팅에 쓴 글자로 정한다 (앱 언어 설정보다 실제 대화가 우선) */
+export type DialogueLanguage = 'Korean' | 'Japanese' | 'Chinese' | 'Arabic' | 'English';
+const SCRIPT: [DialogueLanguage, RegExp][] = [
+  ['Korean', /[\uAC00-\uD7A3]/g],
+  ['Japanese', /[\u3040-\u30FF]/g],
+  ['Arabic', /[\u0600-\u06FF]/g],
+  ['Chinese', /[\u4E00-\u9FFF]/g],
+];
+export function chatLanguage(messages: { role: string; content: string }[], fallbackLocale?: string): DialogueLanguage {
+  const text = messages.filter((m) => m.role === 'user').slice(-8).map((m) => m.content).join(' ');
+  const counts = SCRIPT.map(([lang, re]) => [lang, (text.match(re) ?? []).length] as const);
+  // 일본어는 한자도 쓰므로 가나가 있으면 일본어
+  const ja = counts.find(([l]) => l === 'Japanese')![1];
+  const best = [...counts].sort((a, b) => b[1] - a[1])[0]!;
+  if (ja > 0 && (best[0] === 'Chinese' || best[0] === 'Japanese')) return 'Japanese';
+  if (best[1] >= 2) return best[0];
+  if (/[A-Za-z]{3,}/.test(text)) return 'English';
+  return ({ ko: 'Korean', ja: 'Japanese', zh: 'Chinese', ar: 'Arabic' } as Record<string, DialogueLanguage>)[(fallbackLocale ?? '').slice(0, 2)] ?? 'English';
+}
+
+/** 대사가 정해진 언어로 쓰였는지 (아니면 그 대사는 뺀다) */
+export function lineMatches(line: string, lang: DialogueLanguage): boolean {
+  switch (lang) {
+    case 'Korean': return /[\uAC00-\uD7A3]/.test(line);
+    case 'Japanese': return /[\u3040-\u30FF\u4E00-\u9FFF]/.test(line);
+    case 'Chinese': return /[\u4E00-\u9FFF]/.test(line) && !/[\u3040-\u30FF\uAC00-\uD7A3]/.test(line);
+    case 'Arabic': return /[\u0600-\u06FF]/.test(line);
+    case 'English': return /[A-Za-z]/.test(line) && !/[\uAC00-\uD7A3\u3040-\u30FF\u4E00-\u9FFF\u0600-\u06FF]/.test(line);
+  }
+}
 
 export function transcript(input: Pick<SceneInput, 'character' | 'messages'>): string {
   return input.messages
@@ -126,7 +159,7 @@ Build the timeline (${dur} seconds, ${countText} shots, e.g. ${exampleCuts(dur)}
 - Shots cover 0 to ${dur} with no gaps: each shot starts where the previous ended, the last ends at ${dur}. Each shot is 2–5 seconds.
 - Each shot: ONE or two simple visible actions that fit its length; start with who does it; include facial expression or body language.
 - Each shot may have its own camera (shot size + movement). Vary them: e.g. wide → medium → close-up.
-- At most two shots have a short spoken line, in the chat's language, taken from or close to the chat. Set "speaker" to "character" if ${input.character.name} says it, or "partner" if the partner says it.
+- At most two shots have a short spoken line. Every line MUST be written in ${chatLanguage(input.messages, input.locale)} (the language of this chat) — natural spoken ${chatLanguage(input.messages, input.locale)}, taken from or close to the chat; never translate it into English. Set "speaker" to "character" if ${input.character.name} says it, or "partner" if the partner says it.
 
 Return ONLY a JSON object, no markdown:
 {"title": "short title",
@@ -171,7 +204,7 @@ export function normalizeShots<T extends { start?: unknown; end?: unknown }>(sho
   });
 }
 
-export function parseScene(raw: string, durationSec = 5): SceneResult {
+export function parseScene(raw: string, durationSec = 5, language?: DialogueLanguage): SceneResult {
   const json = raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1);
   if (!json) return { blocked: 'no_scene' };
   let data: unknown;
@@ -189,6 +222,7 @@ export function parseScene(raw: string, durationSec = 5): SceneResult {
   const d = data as Record<string, unknown>;
   const candidate = {
     ...d,
+    ...(language ? { dialogueLanguage: language } : {}),
     title: clip(d.title, 120),
     setting: clip(d.setting, 300),
     time: clip(d.time, 80),
@@ -202,7 +236,8 @@ export function parseScene(raw: string, durationSec = 5): SceneResult {
             end: x.end,
             action: clip(x.action, 240),
             ...(typeof x.camera === 'string' && x.camera.trim() ? { camera: clip(x.camera, 120) } : {}),
-            ...(typeof x.line === 'string' && x.line.trim() ? { line: clip(x.line, 120), speaker: x.speaker === 'partner' ? 'partner' : 'character' } : {}),
+            ...(typeof x.line === 'string' && x.line.trim() && (!language || lineMatches(x.line, language))
+              ? { line: clip(x.line, 120), speaker: x.speaker === 'partner' ? 'partner' : 'character' } : {}),
           }))
       : d.shots,
     characters: Array.isArray(d.characters)
@@ -219,7 +254,8 @@ export async function extractScene(llm: LlmAdapter, input: SceneInput, signal?: 
   if (input.messages.some((m) => m.role === 'user' && POSSIBLE_MINOR.test(m.content))) return { blocked: 'minor' };
   if (input.focus && mentionsRealPerson(input.focus)) return { blocked: 'real_person' };
   const result = await llm.chat({ messages: buildSceneMessages(input), temperature: 0.4, maxOutputTokens: 1400 }, signal);
-  const parsed = parseScene(result.content, input.durationSec ?? 5);
+  const language = chatLanguage(input.messages, input.locale);
+  const parsed = parseScene(result.content, input.durationSec ?? 5, language);
   if (!('scene' in parsed)) return parsed;
   // 앱이 보낸 인물 설명도 같은 기준으로 다시 본다
   const scene = withReferenceLook(applyCast(parsed.scene, input.cast), input.referenceImage);

@@ -136,6 +136,8 @@ export const videoSceneSchema = z.object({
   mood: z.string().max(120),
   /** 전체 카메라 느낌 (구간마다 따로 정할 수도 있다) */
   camera: z.string().max(200),
+  /** 대사 언어 (영어 이름, 예: 'Korean'). 채팅 언어를 따른다 */
+  dialogueLanguage: z.string().max(30).optional(),
 });
 export type VideoScene = z.infer<typeof videoSceneSchema>;
 
