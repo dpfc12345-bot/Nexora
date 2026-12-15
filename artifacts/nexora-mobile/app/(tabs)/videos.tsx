@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, ActivityIndicator } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,11 +13,13 @@ import { useVideoPolling } from '@/components/ChatVideo';
 import { VideoPlayer, VideoViewer } from '@/components/VideoPlayer';
 
 /**
- * 영상모음: 모든 채팅방에서 만든 영상을 최신순으로 모아 본다.
+ * 영상모음: 채팅방별로 묶어서 본다 (한 채팅방에서 영상을 여러 개 만들 수 있으므로).
+ * 최근에 영상을 만든 채팅방이 위로, 채팅방 안에서는 최신 영상이 왼쪽부터 (가로로 넘겨 본다).
  * 영상 목록은 채팅과 함께 이 기기에 저장된다 (채팅방마다 최근 30개).
  */
 
 type Item = { video: ChatVideo; thread: ChatThread };
+type Group = { thread: ChatThread; videos: ChatVideo[] };
 
 /** 진행 중인 영상은 이 화면에서도 상태를 갱신한다 (채팅방마다 하나씩) */
 function ThreadPoller({ thread }: { thread: ChatThread }) {
@@ -36,20 +38,22 @@ export default function VideosScreen() {
   const ta = isRTL ? 'right' as const : 'left' as const;
   const [open, setOpen] = useState<Item | null>(null);
   const copy = pick(locale, {
-    ko: { title: '영상모음', note: '내가 만든 영상이 모두 여기 모여요 · 이 기기에 저장돼요', empty: '아직 만든 영상이 없어요', emptyBody: '채팅 화면의 🎥 동그라미 버튼을 눌러 대화를 영상으로 만들어 보세요.', go: '채팅으로 가기', running: '만드는 중…', failed: '만들지 못했어요', chat: '대화 보기' },
-    en: { title: 'Videos', note: 'Every video you made, saved on this device', empty: 'No videos yet', emptyBody: 'Tap the round 🎥 button in a chat to turn the conversation into a video.', go: 'Go to chats', running: 'Making…', failed: 'Couldn’t be made', chat: 'Open chat' },
-    ja: { title: '動画', note: '作った動画はすべてここに保存されます（この端末）', empty: 'まだ動画がありません', emptyBody: 'チャット画面の丸い 🎥 ボタンで会話を動画にしてみよう。', go: 'チャットへ', running: '作成中…', failed: '作成できませんでした', chat: '会話を見る' },
-    zh: { title: '视频合集', note: '你做的所有视频都在这里 · 保存在此设备上', empty: '还没有视频', emptyBody: '在聊天页面点圆形 🎥 按钮，把对话做成视频吧。', go: '去聊天', running: '制作中…', failed: '未能生成', chat: '查看对话' },
-    ar: { title: 'الفيديوهات', note: 'كل الفيديوهات التي صنعتها محفوظة على هذا الجهاز', empty: 'لا فيديوهات بعد', emptyBody: 'اضغط زر 🎥 الدائري في المحادثة لتحويلها إلى فيديو.', go: 'إلى المحادثات', running: 'جارٍ الإنشاء…', failed: 'تعذّر الإنشاء', chat: 'فتح المحادثة' },
+    ko: { title: '영상모음', note: '채팅방별로 모아 보여요 · 이 기기에 저장돼요', empty: '아직 만든 영상이 없어요', emptyBody: '채팅 화면의 🎥 동그라미 버튼을 눌러 대화를 영상으로 만들어 보세요.', go: '채팅으로 가기', running: '만드는 중…', failed: '만들지 못했어요', chat: '대화 보기' , count: (n: number) => `영상 ${n}개` },
+    en: { title: 'Videos', note: 'Grouped by chat, saved on this device', empty: 'No videos yet', emptyBody: 'Tap the round 🎥 button in a chat to turn the conversation into a video.', go: 'Go to chats', running: 'Making…', failed: 'Couldn’t be made', chat: 'Open chat' , count: (n: number) => `${n} video${n === 1 ? '' : 's'}` },
+    ja: { title: '動画', note: 'チャットごとにまとめて表示（この端末に保存）', empty: 'まだ動画がありません', emptyBody: 'チャット画面の丸い 🎥 ボタンで会話を動画にしてみよう。', go: 'チャットへ', running: '作成中…', failed: '作成できませんでした', chat: '会話を見る' , count: (n: number) => `動画 ${n}本` },
+    zh: { title: '视频合集', note: '按聊天分组 · 保存在此设备上', empty: '还没有视频', emptyBody: '在聊天页面点圆形 🎥 按钮，把对话做成视频吧。', go: '去聊天', running: '制作中…', failed: '未能生成', chat: '查看对话' , count: (n: number) => `${n} 个视频` },
+    ar: { title: 'الفيديوهات', note: 'مجمّعة حسب المحادثة ومحفوظة على هذا الجهاز', empty: 'لا فيديوهات بعد', emptyBody: 'اضغط زر 🎥 الدائري في المحادثة لتحويلها إلى فيديو.', go: 'إلى المحادثات', running: 'جارٍ الإنشاء…', failed: 'تعذّر الإنشاء', chat: 'فتح المحادثة' , count: (n: number) => `${n} فيديو` },
   });
 
-  const items = useMemo<Item[]>(() => threads
-    .flatMap((thread) => (thread.videos ?? []).filter((v) => v.status !== 'BLOCKED').map((video) => ({ video, thread })))
-    .sort((a, b) => b.video.createdAt - a.video.createdAt), [threads]);
+  const groups = useMemo<Group[]>(() => threads
+    .map((thread) => ({ thread, videos: (thread.videos ?? []).filter((v) => v.status !== 'BLOCKED').sort((x, y) => y.createdAt - x.createdAt) }))
+    .filter((g) => g.videos.length)
+    .sort((a, b) => b.videos[0]!.createdAt - a.videos[0]!.createdAt), [threads]);
 
-  const cols = width >= 900 ? 4 : width >= 600 ? 3 : 2;
-  const listWidth = Math.min(width, 960) - 32;
-  const cardW = (listWidth - (cols - 1) * 12) / cols;
+  // 가로 줄: 폰에서는 카드 2장 반이 보이게 (더 있다는 걸 알 수 있게), 넓은 화면은 4장 반
+  const rowWidth = Math.min(width, 960) - 32;
+  const perRow = width >= 900 ? 4.5 : width >= 600 ? 3.5 : 2.3;
+  const cardW = Math.floor((rowWidth - Math.floor(perRow) * 12) / perRow);
   const nameOf = (t: ChatThread) => (locale === 'ko' ? t.character.ko?.name : locale === 'ja' ? t.character.ja?.name : locale === 'zh' ? t.character.zh?.name : locale === 'ar' ? t.character.ar?.name : undefined) ?? t.character.name;
 
   return (
@@ -57,12 +61,9 @@ export default function VideosScreen() {
       <StatusBar style="light" />
       {threads.map((t) => (t.videos?.length ? <ThreadPoller key={t.character.id} thread={t} /> : null))}
       <FlatList
-        key={cols}
-        data={items}
-        numColumns={cols}
-        keyExtractor={(i) => i.video.id}
+        data={groups}
+        keyExtractor={(g) => g.thread.character.id}
         contentContainerStyle={styles.list}
-        columnWrapperStyle={cols > 1 ? { gap: 12 } : undefined}
         ListHeaderComponent={
           <View style={{ marginBottom: 12, marginTop: 8 }}>
             <Text style={[styles.title, { color: colors.foreground, textAlign: ta }]}>{copy.title}</Text>
@@ -72,29 +73,46 @@ export default function VideosScreen() {
         ListEmptyComponent={
           <StatePanel icon={<Ionicons name="film-outline" size={22} color={colors.primary} />} title={copy.empty} body={copy.emptyBody} action={copy.go} onAction={() => router.navigate('/chats')} testID="videos-empty" />
         }
-        renderItem={({ item }) => {
-          const { video, thread } = item;
-          const src = mediaUri(video.url);
-          const ratio = video.aspectRatio === '16:9' ? 16 / 9 : video.aspectRatio === '4:3' ? 4 / 3 : video.aspectRatio === '3:4' ? 3 / 4 : video.aspectRatio === '1:1' ? 1 : 9 / 16;
-          const done = video.status === 'SUCCEEDED' && !!src;
+        renderItem={({ item: group }) => {
+          const { thread } = group;
           const name = nameOf(thread);
           return (
-            <View testID={`videos-item-${video.id}`} style={{ width: cardW, marginBottom: 16 }}>
-              <Pressable accessibilityRole="button" accessibilityLabel={video.title ?? name} disabled={!done} onPress={() => setOpen(item)}
-                style={[styles.thumb, { height: Math.min(cardW / ratio, cardW * 1.8), backgroundColor: colors.secondary, borderColor: colors.glassLine }]}>
-                {done ? <View pointerEvents="none" style={StyleSheet.absoluteFill}><VideoPlayer src={src!} mode="thumb" /></View> : (
-                  <View style={styles.center}>
-                    {video.status === 'FAILED' ? <Ionicons name="alert-circle-outline" size={22} color={colors.destructive} /> : <ActivityIndicator color={colors.accent} />}
-                    <Text style={{ color: video.status === 'FAILED' ? colors.destructive : colors.secondaryForeground, fontSize: 12, marginTop: 6 }}>{video.status === 'FAILED' ? copy.failed : copy.running}</Text>
-                  </View>
-                )}
-                {done ? <View style={styles.play}><Ionicons name="play" size={20} color="#fff" /></View> : null}
+            <View testID={`videos-chat-${thread.character.id}`} style={styles.group}>
+              <Pressable accessibilityRole="link" accessibilityLabel={`${copy.chat}: ${name}`} onPress={() => router.push(`/chat/${thread.character.id}`)}
+                style={[styles.groupHead, isRTL && { flexDirection: 'row-reverse' }]}>
+                <Avatar portrait={thread.character.portrait} name={name} size={32} uri={mediaUri(thread.character.custom?.imageUrl ?? thread.character.imageUrl)} />
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 16, fontWeight: W.bold, textAlign: ta }}>{name}</Text>
+                  <Text style={{ color: colors.mutedForeground, fontSize: 12, textAlign: ta }}>{copy.count(group.videos.length)} · {relativeTime(group.videos[0]!.createdAt, locale)}</Text>
+                </View>
+                <View style={[styles.chatLink, { borderColor: colors.glassLine }, isRTL && { flexDirection: 'row-reverse' }]}>
+                  <Text style={{ color: colors.secondaryForeground, fontSize: 12, fontWeight: W.semibold }}>{copy.chat}</Text>
+                  <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={14} color={colors.secondaryForeground} />
+                </View>
               </Pressable>
-              <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 13.5, fontWeight: W.semibold, marginTop: 6, textAlign: ta }}>{video.title ?? name}</Text>
-              <Pressable accessibilityRole="link" accessibilityLabel={`${copy.chat}: ${name}`} onPress={() => router.push(`/chat/${thread.character.id}`)} style={[styles.who, isRTL && { flexDirection: 'row-reverse' }]}>
-                <Avatar portrait={thread.character.portrait} name={name} size={20} uri={mediaUri(thread.character.custom?.imageUrl ?? thread.character.imageUrl)} />
-                <Text numberOfLines={1} style={{ flex: 1, color: colors.mutedForeground, fontSize: 12, textAlign: ta }}>{name} · {relativeTime(video.createdAt, locale)}</Text>
-              </Pressable>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.row, isRTL && { flexDirection: 'row-reverse' }]}>
+                {group.videos.map((video) => {
+                  const src = mediaUri(video.url);
+                  const ratio = video.aspectRatio === '16:9' ? 16 / 9 : video.aspectRatio === '4:3' ? 4 / 3 : video.aspectRatio === '3:4' ? 3 / 4 : video.aspectRatio === '1:1' ? 1 : 9 / 16;
+                  const done = video.status === 'SUCCEEDED' && !!src;
+                  return (
+                    <View key={video.id} testID={`videos-item-${video.id}`} style={{ width: cardW }}>
+                      <Pressable accessibilityRole="button" accessibilityLabel={video.title ?? name} disabled={!done} onPress={() => setOpen({ video, thread })}
+                        style={[styles.thumb, { height: Math.min(cardW / ratio, cardW * 1.8), backgroundColor: colors.secondary, borderColor: colors.glassLine }]}>
+                        {done ? <View pointerEvents="none" style={StyleSheet.absoluteFill}><VideoPlayer src={src!} mode="thumb" /></View> : (
+                          <View style={styles.center}>
+                            {video.status === 'FAILED' ? <Ionicons name="alert-circle-outline" size={22} color={colors.destructive} /> : <ActivityIndicator color={colors.accent} />}
+                            <Text style={{ color: video.status === 'FAILED' ? colors.destructive : colors.secondaryForeground, fontSize: 12, marginTop: 6 }}>{video.status === 'FAILED' ? copy.failed : copy.running}</Text>
+                          </View>
+                        )}
+                        {done ? <View style={styles.play}><Ionicons name="play" size={20} color="#fff" /></View> : null}
+                      </Pressable>
+                      <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 13, fontWeight: W.semibold, marginTop: 6, textAlign: ta }}>{video.title ?? name}</Text>
+                      <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 2, textAlign: ta }}>{relativeTime(video.createdAt, locale)}</Text>
+                    </View>
+                  );
+                })}
+              </ScrollView>
             </View>
           );
         }}
@@ -110,5 +128,8 @@ const styles = StyleSheet.create({
   thumb: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   play: { position: 'absolute', alignSelf: 'center', top: '42%', width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' },
-  who: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  group: { marginBottom: 24 },
+  groupHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
+  chatLink: { flexDirection: 'row', alignItems: 'center', gap: 2, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  row: { gap: 12, paddingRight: 4 },
 });
