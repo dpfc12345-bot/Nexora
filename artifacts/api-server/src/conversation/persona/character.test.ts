@@ -3,9 +3,9 @@ import { customCharacterSchema, publicCharacter } from '@nexora/shared';
 import { appSettings, publishedCharacters, resetContentState, setContentState } from '../../content/state';
 import type { ChatRequest, ChatResult, LlmAdapter } from '../../ai/types';
 import { characters } from '../../discovery/catalog';
-import { analyzeTurn } from '../behavior/analyzer';
-import { reviewReply } from '../behavior/critic';
-import { planResponse } from '../behavior/planner';
+import { analyzeTurn } from '@nexora/prompt-rules';
+import { reviewReply } from '@nexora/prompt-rules';
+import { planResponse } from '@nexora/prompt-rules';
 import { createConversationOrchestrator } from '../orchestrator';
 import { characterPersona } from './character';
 

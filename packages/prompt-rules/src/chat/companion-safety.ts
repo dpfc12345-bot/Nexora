@@ -1,4 +1,4 @@
-import type { TurnAnalysis } from '../types';
+import type { TurnAnalysis } from './types';
 
 /**
  * Safety & Trust (Companion).

@@ -1,9 +1,11 @@
 # @nexora/prompt-rules
 
-Nexora의 프롬프트 규칙 모음. 영상 장면 작성, 영상 모델 프롬프트 문구, 안전 검사(미성년·실존 인물)를 한곳에 둔다.
+Nexora의 프롬프트 규칙 모음. 채팅(캐릭터 말투·나레이션·진행 속도·친밀 장면·답장 점검), 영상(장면 작성·영상 모델 문구), 안전 검사(미성년·실존 인물)를 한곳에 둔다.
+
+**새 규칙이나 고친 규칙은 모두 여기에 넣는다.** 앱 코드에 프롬프트 문구를 직접 쓰지 않는다.
 
 - **의존성 없음.** 글과 순수 함수만 있다. 다른 프로젝트에는 `src/` 폴더를 그대로 복사해 쓰면 된다.
-- **앱 코드는 조립만 한다.** `artifacts/api-server/src/video/*` 는 이 패키지의 규칙을 가져다 LLM 호출·JSON 정리·모델별 형식 맞추기만 한다.
+- **앱 코드는 조립만 한다.** `artifacts/api-server` 의 `conversation/orchestrator.ts`(채팅)와 `video/*`(영상)는 이 패키지의 규칙을 가져다 LLM 호출·저장·형식 맞추기만 한다.
 - 규칙을 고칠 때는 이 패키지만 고친다. 고친 뒤 `pnpm --filter @nexora/api test` 로 확인한다.
 
 ## 파일 구성
@@ -16,6 +18,16 @@ Nexora의 프롬프트 규칙 모음. 영상 장면 작성, 영상 모델 프롬
 | `src/video/ideas-writer.ts` | 채팅 → 영상 장면 후보 3~4개를 제안하는 LLM 시스템 프롬프트 |
 | `src/video/model-prompt.ts` | 영상 모델 프롬프트에 들어가는 고정 문구 (그림체, 인물 고정, 좌우 고정, 대사 언어, 참조 이미지, 마지막 줄, 부정 프롬프트) |
 | `src/video/types.ts` | 규칙이 읽는 최소 장면 모양 (`SceneLike`) |
+| `src/chat/composer.ts` | 채팅 시스템 프롬프트 조립 (`composeSystemPrompt`): 캐릭터 정체성·말투·언어·관계·기억·시간 감각 |
+| `src/chat/analyzer.ts` | 사용자 메시지 분석 (`analyzeTurn`): 언어, 의도, 감정, 관계, 진도(advance)·친밀 장면(intimate), 미성년·위기 신호 |
+| `src/chat/planner.ts` | 이번 답장 계획 (`planResponse`, `planToDirectives`): 길이 리듬, 질문 여부, 밀당·천천히 받아주기·친밀 장면 이끌기 같은 행동 |
+| `src/chat/critic.ts` | 답장 점검 (`reviewReply`, `fixInstruction`): AI 정체 누설, 목록·조언 남발, 반복, 중국어 섞임, 웃음 표현 현지화 |
+| `src/chat/lexicon.ts` | 분석·점검에 쓰는 단어 목록 (정규식) |
+| `src/chat/content-policy.ts` | 콘텐츠 수위 (`standard`/`mature`/`explicit`)와 어떤 수위에서도 넘지 않는 절대 한계 |
+| `src/chat/identity.ts` | 정체성: 언어 감지, AI 회사·모델명 금지어, "비밀이에요" 답 문구 |
+| `src/chat/companion-safety.ts` | 건강한 관계 원칙, 위기·미성년 상황 지시 |
+| `src/chat/modes/*.ts`, `mode-card.ts` | 동반자 모드 카드 5종 (romantic·caring·playful·best-friend·emotional-support): 성격, 말투, 언어별 예시 |
+| `src/chat/types.ts` | 채팅 규칙 타입 (`TurnAnalysis`, `ResponsePlan`, `CharacterPersona` …) |
 
 ## 절대 빼지 않는 규칙
 
@@ -42,6 +54,16 @@ Nexora의 프롬프트 규칙 모음. 영상 장면 작성, 영상 모델 프롬
 | 대사마다 누가 말하는지 표시 | `spokenLine` | 상대역 대사를 캐릭터가 말함 |
 | 같은 채팅방의 인물 유지 (같은 사람은 이름·외모 그대로, 사람이 바뀌면 새 인물) | `castRules` | 영상마다 상대역 얼굴이 달라짐 |
 | 화면 글자·자막·워터마크 금지 | `CLOSING`, `WAN_NEGATIVE_PROMPT` | 영상에 글자가 찍힘 |
+
+## 채팅 흐름
+
+```
+사용자 메시지 → analyzeTurn (분석) → planResponse (이번 답장 계획)
+             → composeSystemPrompt (시스템 프롬프트) → 사내 LLM
+             → reviewReply (점검) → 문제 있으면 fixInstruction 으로 한 번 다시 쓰게 함
+```
+
+새 동반자 모드를 추가할 때: `src/chat/modes/<mode>.ts` 작성 → `types.ts` 의 `CompanionMode` 에 추가 → 앱 `@nexora/shared` 의 `COMPANION_MODES` 에 추가 → `api-server/src/conversation/persona/registry.ts` 에 등록. 두 모드 목록이 다르면 타입 검사에서 바로 걸린다.
 
 ## 다른 곳에서 쓰기
 

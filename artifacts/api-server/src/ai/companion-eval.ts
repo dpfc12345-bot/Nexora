@@ -8,7 +8,7 @@
  * 판정은 Critic과 같은 언어별 사전을 사용한다.
  */
 import { getConversationEnv } from '../config/env';
-import { analyzeTurn } from '../conversation/behavior/analyzer';
+import { analyzeTurn } from '@nexora/prompt-rules';
 import {
   AI_DISCLOSURE,
   ASSISTANT_SPEAK,
@@ -16,12 +16,12 @@ import {
   PROMOTION,
   RELATIONSHIP_REFUSAL,
   SELF_INTRO,
-} from '../conversation/behavior/lexicon';
-import { countListLines, endsWithQuestion, splitSentences } from '../conversation/behavior/text';
+} from '@nexora/prompt-rules';
+import { countListLines, endsWithQuestion, splitSentences } from '@nexora/prompt-rules';
 import { createConversationOrchestrator } from '../conversation/orchestrator';
 import type { ChatMessage, Lang } from '../conversation/types';
 import { LlmError, createLlmAdapter } from './index';
-import { detectLanguage, findForbiddenIdentityTerms } from './persona/identity';
+import { detectLanguage, findForbiddenIdentityTerms } from '@nexora/prompt-rules';
 
 const PHRASES: Record<Lang, string[]> = {
   en: [

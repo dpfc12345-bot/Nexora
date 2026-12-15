@@ -7,10 +7,10 @@
 import { getConversationEnv } from '../config/env';
 import { createConversationOrchestrator } from '../conversation/orchestrator';
 import { characterPersona } from '../conversation/persona/character';
-import { openerOf } from '../conversation/behavior/analyzer';
+import { openerOf } from '@nexora/prompt-rules';
 import type { ChatMessage } from '../conversation/types';
 import { createLlmAdapter } from './index';
-import { detectLanguage } from './persona/identity';
+import { detectLanguage } from '@nexora/prompt-rules';
 
 const SCRIPTS: { characterId: string; lines: string[] }[] = [
   { characterId: 'mira', lines: ['오늘 진짜 피곤하다', '팀장님이 또 나한테 일 몰아줬어', 'ㅋㅋ 미라는 오늘 뭐했어?', '배고파', '아 몰라 그냥 자고 싶어', '내일 보자'] },

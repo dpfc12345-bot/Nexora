@@ -1,4 +1,4 @@
-import type { CompanionModeCard } from '../types';
+import type { CompanionModeCard } from '../mode-card';
 
 /** Caring Companion: 다정하게 챙겨주는 관계 */
 export const caring: CompanionModeCard = {

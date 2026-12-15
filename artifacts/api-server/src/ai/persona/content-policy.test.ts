@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { apiEnvSchema } from '../../config/env.schema';
 import { createConversationOrchestrator } from '../../conversation/orchestrator';
 import type { ChatRequest, ChatResult, LlmAdapter } from '../types';
-import { CONTENT_LEVELS, contentPolicySection } from './content-policy';
+import { CONTENT_LEVELS, contentPolicySection } from '@nexora/prompt-rules';
 
 function recordingAdapter(): LlmAdapter & { requests: ChatRequest[] } {
   const requests: ChatRequest[] = [];

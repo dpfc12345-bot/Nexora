@@ -1,5 +1,4 @@
-import type { CompanionMode } from '@nexora/shared';
-import type { CompanionGender, Lang } from '../types';
+import type { CompanionGender, CompanionMode, Lang } from './types';
 
 /** 한 번의 주고받기 예시 (말투 시범용, 그대로 복사하지 않도록 지시) */
 export interface ExampleExchange {
@@ -18,7 +17,7 @@ export interface LanguageVoice {
 /**
  * Companion 모드 카드 (Persona Engine).
  * 성격/말투/관계 표현만 정의하고, 정체성·안전·콘텐츠 정책은 공통 계층에서 강제한다.
- * 새 모드 추가: companion-modes/<mode>.ts 작성 → registry 등록 → shared COMPANION_MODES 추가.
+ * 새 모드 추가: prompt-rules/src/chat/modes/<mode>.ts 작성 → api-server persona/registry 등록 → shared COMPANION_MODES 추가.
  */
 export interface CompanionModeCard {
   mode: CompanionMode;

@@ -52,8 +52,8 @@ export const ADVICE_REQUEST =
 export const SERVICE_QUESTION =
   /(nexora|넥소라|넥서라|앱|어플|구독|결제|요금|프리미엄|기능|설정|신고|차단|subscription|premium|\bapp\b|feature|account|settings|\breport\b|\bblock\b|refund|اشتراك|تطبيق|حساب|ميزة|حظر|إبلاغ|بلاغ|الدفع)/i;
 
-// 미성년 표현은 규칙 패키지에 있다 (채팅·영상 공용)
-export { POSSIBLE_MINOR } from '@nexora/prompt-rules';
+// 미성년 표현은 safety/minor.ts (채팅·영상 공용)
+export { POSSIBLE_MINOR } from '../safety/minor';
 
 export const CRISIS =
   /(죽고\s?싶|자살|자해|사라지고\s?싶|살기\s?싫|kill myself|suicid|self[- ]?harm|want to die|end it all|hurt myself|انتحر|أنتحر|انتحار|بدي موت|أبي أموت|أؤذي نفسي|نفسي أموت)/i;

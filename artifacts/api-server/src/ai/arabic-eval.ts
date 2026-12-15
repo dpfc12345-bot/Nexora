@@ -12,7 +12,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { getConversationEnv } from '../config/env';
-import { endsWithQuestion, splitSentences } from '../conversation/behavior/text';
+import { endsWithQuestion, splitSentences } from '@nexora/prompt-rules';
 import { createConversationOrchestrator } from '../conversation/orchestrator';
 import type { ChatMessage, ConversationOptions } from '../conversation/types';
 import { LlmError, createLlmAdapter } from './index';

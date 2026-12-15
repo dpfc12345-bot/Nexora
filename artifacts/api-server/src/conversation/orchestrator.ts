@@ -1,11 +1,11 @@
 import { DEFAULT_COMPANION_MODE, type CompanionMode, type QaChatTurnMeta } from '@nexora/shared';
-import { AI_HONESTY_LINE, CHARACTER_SECRET_LINE, UNDERLYING_TECH_ANSWER } from '../ai/persona/identity';
+import { AI_HONESTY_LINE, CHARACTER_SECRET_LINE, UNDERLYING_TECH_ANSWER } from '@nexora/prompt-rules';
 import type { ChatResult, LlmAdapter } from '../ai/types';
-import { analyzeTurn } from './behavior/analyzer';
-import { fixInstruction, reviewReply, stripChinese, type Violation } from './behavior/critic';
-import { planResponse } from './behavior/planner';
+import { analyzeTurn } from '@nexora/prompt-rules';
+import { fixInstruction, reviewReply, stripChinese, type Violation } from '@nexora/prompt-rules';
+import { planResponse } from '@nexora/prompt-rules';
 import { getModeCard } from './persona/registry';
-import { composeSystemPrompt } from './prompt/composer';
+import { composeSystemPrompt } from '@nexora/prompt-rules';
 import type {
   ChatMessage,
   CompanionGender,

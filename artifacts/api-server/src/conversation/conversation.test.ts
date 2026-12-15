@@ -1,11 +1,11 @@
 import { COMPANION_MODES } from '@nexora/shared';
 import { describe, expect, it } from 'vitest';
-import { findForbiddenIdentityTerms } from '../ai/persona/identity';
+import { findForbiddenIdentityTerms } from '@nexora/prompt-rules';
 import type { ChatRequest, ChatResult, LlmAdapter } from '../ai/types';
-import { analyzeTurn } from './behavior/analyzer';
-import { reviewReply } from './behavior/critic';
-import { planResponse } from './behavior/planner';
-import { endsWithQuestion, splitSentences } from './behavior/text';
+import { analyzeTurn } from '@nexora/prompt-rules';
+import { reviewReply } from '@nexora/prompt-rules';
+import { planResponse } from '@nexora/prompt-rules';
+import { endsWithQuestion, splitSentences } from '@nexora/prompt-rules';
 import { createConversationOrchestrator } from './orchestrator';
 import { getModeCard } from './persona/registry';
 import type { ChatMessage } from './types';

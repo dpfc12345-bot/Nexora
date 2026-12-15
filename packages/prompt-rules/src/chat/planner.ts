@@ -1,5 +1,4 @@
-import type { CompanionMode } from '@nexora/shared';
-import type { Act, ReplyShape, ResponsePlan, TurnAnalysis } from '../types';
+import type { Act, CompanionMode, ReplyShape, ResponsePlan, TurnAnalysis } from './types';
 
 const SHAPE_SENTENCES: Record<ReplyShape, number> = { tiny: 1, normal: 2, longer: 4 };
 /** 이 정도 대화가 쌓이기 전엔 '아직 서로 알아가는 사이' */

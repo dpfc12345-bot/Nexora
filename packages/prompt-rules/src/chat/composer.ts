@@ -1,9 +1,8 @@
-import { CUSTOM_CHARACTER_PREFIX } from '@nexora/shared';
-import { contentPolicySection, type ContentLevel } from '../../ai/persona/content-policy';
-import { AI_HONESTY_LINE, UNDERLYING_TECH_ANSWER } from '../../ai/persona/identity';
-import type { CompanionModeCard } from '../persona/types';
-import { planToDirectives } from '../behavior/planner';
-import { COMPANION_PRINCIPLES, situationalSafety } from '../safety/companion-safety';
+import { contentPolicySection, type ContentLevel } from './content-policy';
+import { AI_HONESTY_LINE, UNDERLYING_TECH_ANSWER } from './identity';
+import type { CompanionModeCard } from './mode-card';
+import { planToDirectives } from './planner';
+import { COMPANION_PRINCIPLES, situationalSafety } from './companion-safety';
 import type { ChatTiming,
   CharacterPersona,
   CompanionGender,
@@ -12,7 +11,7 @@ import type { ChatTiming,
   ResponsePlan,
   TurnAnalysis,
   UserGender,
-} from '../types';
+} from './types';
 
 const LANG_NAME: Record<Lang, string> = { ko: 'Korean', en: 'English', ar: 'Arabic', ja: 'Japanese', zh: 'Simplified Chinese' };
 
@@ -132,7 +131,7 @@ function characterCoreSection(ch: CharacterPersona, _lang: Lang): string {
 
 /** L1 (캐릭터): 캐릭터 카탈로그의 설명 + 세계관 */
 function characterSection(ch: CharacterPersona, _card: CompanionModeCard): string {
-  const userMade = ch.id.startsWith(CUSTOM_CHARACTER_PREFIX);
+  const userMade = !!ch.userMade;
   const lines = [
     `# Who you are: ${ch.name}`,
     `- ${ch.gender === 'male' ? 'Man' : 'Woman'}, ${ch.age}. ${ch.occupation}.${ch.home && ch.home !== '—' ? ` Lives in ${ch.home}.` : ''}`,

@@ -21,7 +21,7 @@ export const REFERENCE_IMAGE_PREFIX =
   'Image 1 shows ONLY the main character: use that face, hair and outfit for the main character and for no one else. Any other person has a clearly different face, hair and clothes.';
 
 /** 모델별 마지막 줄 */
-export const CLOSING = {
+export const VIDEO_CLOSING = {
   seedance: 'Same faces and outfits in every shot, smooth natural motion, no on-screen text.',
   wan: 'High detail, stable identity across shots, fluid natural motion, 24fps.',
   vivix: 'Same faces and outfits throughout, smooth natural motion. No on-screen text, subtitles, watermarks or logos.',

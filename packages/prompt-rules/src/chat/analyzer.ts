@@ -1,5 +1,5 @@
-import { detectLanguage } from '../../ai/persona/identity';
-import type { ChatMessage, Emotion, Intent, Lang, RelationshipRole, TurnAnalysis } from '../types';
+import { detectLanguage } from './identity';
+import type { ChatMessage, Emotion, Intent, Lang, RelationshipRole, TurnAnalysis } from './types';
 import {
   ADVANCE,
   ADVICE_REQUEST,

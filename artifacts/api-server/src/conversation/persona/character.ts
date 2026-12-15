@@ -62,6 +62,7 @@ function customPersona(id: string, c: CustomCharacter, locale?: string): Charact
   const world = w ? worldCopy(w, locale === 'ko' || locale === 'ja' || locale === 'zh' || locale === 'ar' ? locale : 'en') : undefined;
   return {
     id,
+    userMade: true,
     name: c.name,
     gender: c.gender === 'MALE' ? 'male' : 'female',
     age: c.age,

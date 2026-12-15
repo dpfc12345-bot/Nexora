@@ -1,4 +1,4 @@
-import { CONTENT_LEVELS } from '../ai/persona/content-policy';
+import { CONTENT_LEVELS } from '@nexora/prompt-rules';
 import { booleanString, commaList } from '@nexora/env';
 import { z } from 'zod';
 

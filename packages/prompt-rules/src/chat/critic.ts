@@ -1,5 +1,5 @@
-import { findForbiddenIdentityTerms } from '../../ai/persona/identity';
-import type { ResponsePlan, TurnAnalysis } from '../types';
+import { findForbiddenIdentityTerms } from './identity';
+import type { ResponsePlan, TurnAnalysis } from './types';
 import {
   ASSISTANT_SPEAK,
   GENERIC_TRAILING_QUESTION,

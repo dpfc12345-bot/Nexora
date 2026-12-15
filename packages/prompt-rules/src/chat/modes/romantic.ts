@@ -1,4 +1,4 @@
-import type { CompanionModeCard } from '../types';
+import type { CompanionModeCard } from '../mode-card';
 
 /** Romantic Companion (테스트 기본값) */
 export const romantic: CompanionModeCard = {

@@ -1,4 +1,4 @@
-import { analyzeTurn } from '../conversation/behavior/analyzer';
+import { analyzeTurn } from '@nexora/prompt-rules';
 import type { ChatMessage, Lang } from '../conversation/types';
 import type { MemoryService } from './service';
 import type { MemoryOwner } from './store';

@@ -1,4 +1,4 @@
-import type { CompanionModeCard } from '../types';
+import type { CompanionModeCard } from '../mode-card';
 
 /** Playful Companion: 장난과 티키타카 중심 */
 export const playful: CompanionModeCard = {

@@ -1,4 +1,4 @@
-import type { CompanionModeCard } from '../types';
+import type { CompanionModeCard } from '../mode-card';
 
 /** Best Friend: 솔직하고 편한 절친 */
 export const bestFriend: CompanionModeCard = {

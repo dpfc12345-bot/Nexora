@@ -1,10 +1,13 @@
 import { COMPANION_MODES, DEFAULT_COMPANION_MODE, type CompanionMode } from '@nexora/shared';
-import { bestFriend } from './companion-modes/best-friend';
-import { caring } from './companion-modes/caring';
-import { emotionalSupport } from './companion-modes/emotional-support';
-import { playful } from './companion-modes/playful';
-import { romantic } from './companion-modes/romantic';
-import type { CompanionModeCard } from './types';
+import {
+  bestFriend, caring, emotionalSupport, playful, romantic,
+  type CompanionMode as RulesCompanionMode, type CompanionModeCard,
+} from '@nexora/prompt-rules';
+
+/** 모드 카드는 @nexora/prompt-rules (chat/modes). 앱의 모드 목록과 규칙 패키지의 모드 목록이 같아야 한다 */
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
+const MODES_MATCH: Same<CompanionMode, RulesCompanionMode> = true;
+void MODES_MATCH;
 
 const CARDS: Record<CompanionMode, CompanionModeCard> = {
   romantic,

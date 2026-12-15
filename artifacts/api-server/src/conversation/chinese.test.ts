@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasChinese, stripChinese } from './critic';
+import { hasChinese, stripChinese } from '@nexora/prompt-rules';
 
 describe('stray Chinese guard', () => {
   it('flags any Chinese character in ko/en/ar replies', () => {
