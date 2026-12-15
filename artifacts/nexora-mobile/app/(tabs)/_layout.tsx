@@ -66,6 +66,14 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="videos"
+        options={{
+          title: pick(locale, { ar: 'الفيديوهات', ko: '영상모음', ja: '動画', zh: '视频合集', en: 'Videos' }),
+          tabBarButtonTestID: 'tab-videos',
+          tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'film' : 'film-outline'} size={23} color={color as string} />,
+        }}
+      />
+      <Tabs.Screen
         name="account"
         options={{
           title: pick(locale, { ar: 'الحساب', ko: '계정', ja: 'アカウント', zh: '我的', en: 'Account' }),

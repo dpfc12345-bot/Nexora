@@ -22,6 +22,7 @@ import { useColors } from '@/hooks/useColors';
 import { useLocale } from '@/contexts/LocaleContext';
 import { toApiMessages, useChat, type ChatThread, type ChatVideo } from '@/contexts/ChatContext';
 import { Chip, W } from '@/components/NexoraUI';
+import { VideoPlayer, VideoViewer } from '@/components/VideoPlayer';
 
 /**
  * 채팅 → 영상 만들기.
@@ -38,7 +39,7 @@ type Copy = {
   left: (n: number) => string; mock: string; span: (a: number, b: number) => string; relength: string;
   blocked: Record<'explicit' | 'minor' | 'real_person' | 'no_scene', string>;
   failed: string; limit: string; promptBlocked: string; checkUnavailable: string;
-  bubbleRunning: string; bubbleFailed: string; bubbleBlocked: string;
+  bubbleRunning: string; bubbleFailed: string; bubbleBlocked: string; expand: string;
 };
 
 const KO: Copy = {
@@ -58,7 +59,7 @@ const KO: Copy = {
   },
   failed: '지금은 장면을 만들 수 없어요. 잠시 후 다시 시도해 주세요.', limit: '오늘 만들 수 있는 영상을 모두 썼어요.',
   promptBlocked: '프롬프트에 영상으로 만들 수 없는 내용이 있어요.', checkUnavailable: '지금은 프롬프트를 확인할 수 없어요. 잠시 후 다시 시도해 주세요.',
-  bubbleRunning: '영상 만드는 중…', bubbleFailed: '영상을 만들지 못했어요', bubbleBlocked: '영상으로 만들 수 없는 장면이에요',
+  expand: '크게 보기', bubbleRunning: '영상 만드는 중…', bubbleFailed: '영상을 만들지 못했어요', bubbleBlocked: '영상으로 만들 수 없는 장면이에요',
 };
 const EN: Copy = {
   open: 'Make a video', title: 'Turn this chat into a video', model: 'Video model', focus: 'Scene you want', focusHint: 'e.g. sharing an umbrella in the rain',
@@ -77,7 +78,7 @@ const EN: Copy = {
   },
   failed: 'The scene couldn’t be prepared right now. Try again in a moment.', limit: 'You’ve used today’s videos.',
   promptBlocked: 'The prompt contains something that can’t be made into a video.', checkUnavailable: 'The prompt couldn’t be checked right now. Try again in a moment.',
-  bubbleRunning: 'Making your video…', bubbleFailed: 'The video couldn’t be made', bubbleBlocked: 'This scene can’t be made into a video',
+  expand: 'Full screen', bubbleRunning: 'Making your video…', bubbleFailed: 'The video couldn’t be made', bubbleBlocked: 'This scene can’t be made into a video',
 };
 const useCopy = () => (useLocale().locale === 'ko' ? KO : EN);
 
@@ -109,16 +110,8 @@ function castFrom(videos: ChatVideo[] | undefined): NonNullable<ChatVideo['cast'
   return out;
 }
 
-export function VideoButton({ onPress, disabled }: { onPress: () => void; disabled?: boolean }) {
-  const colors = useColors();
-  const copy = useCopy();
-  return (
-    <Pressable testID="chat-make-video" accessibilityRole="button" accessibilityLabel={copy.open} disabled={disabled} onPress={onPress}
-      style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 }}>
-      <Ionicons name="videocam-outline" size={23} color={colors.accent} />
-    </Pressable>
-  );
-}
+/** 떠 있는 영상 버튼의 접근성 이름 */
+export const videoOpenLabel = (locale: string) => (locale === 'ko' ? KO.open : EN.open);
 
 export function VideoSheet({ visible, onClose, characterId, thread }: { visible: boolean; onClose: () => void; characterId: string; thread: ChatThread }) {
   const colors = useColors();
@@ -376,21 +369,25 @@ export function useVideoPolling(characterId: string | undefined, videos: ChatVid
 export function VideoBubble({ video }: { video: ChatVideo }) {
   const colors = useColors();
   const copy = useCopy();
+  const [full, setFull] = useState(false);
   const [w, h] = video.aspectRatio === '16:9' ? [260, 146] : video.aspectRatio === '1:1' ? [220, 220] : [180, 320];
   const src = mediaUri(video.url);
   const box = [styles.video, { width: w, height: h, backgroundColor: colors.secondary, borderColor: colors.glassLine }];
 
   if (video.status === 'SUCCEEDED' && src) {
-    const isSvg = /\.svg(\?|$)/.test(src);
     return (
       <View testID={`chat-video-${video.id}`} style={box}>
-        {isSvg || Platform.OS !== 'web'
-          ? <Image source={{ uri: src }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
-          : React.createElement('video', { src, controls: true, playsInline: true, preload: 'metadata', style: { width: '100%', height: '100%', objectFit: 'cover', borderRadius: 16 } })}
+        <VideoPlayer src={src} mode="inline" />
         <View style={[styles.badge, { backgroundColor: 'rgba(0,0,0,0.45)' }]}>
           <Ionicons name="videocam" size={11} color="#fff" />
-          <Text style={{ color: '#fff', fontSize: 10.5, fontWeight: W.semibold }}>{video.model}</Text>
+          <Text style={{ color: '#fff', fontSize: 10.5, fontWeight: W.semibold }}>{video.title ?? video.model}</Text>
         </View>
+        <Pressable testID={`chat-video-expand-${video.id}`} accessibilityRole="button" accessibilityLabel={copy.expand} onPress={() => setFull(true)}
+          style={[styles.expand, { backgroundColor: 'rgba(0,0,0,0.55)' }]}>
+          <Ionicons name="expand" size={14} color="#fff" />
+          <Text style={{ color: '#fff', fontSize: 12, fontWeight: W.semibold }}>{copy.expand}</Text>
+        </Pressable>
+        <VideoViewer src={full ? src : null} {...(video.title ? { title: video.title } : {})} onClose={() => setFull(false)} />
       </View>
     );
   }
@@ -416,5 +413,6 @@ const styles = StyleSheet.create({
   prompt: { minHeight: 150, textAlignVertical: 'top', fontSize: 12.5, lineHeight: 18 },
   primary: { minHeight: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', marginTop: 16 },
   video: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
+  expand: { position: 'absolute', right: 8, bottom: 8, flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6 },
   badge: { position: 'absolute', top: 8, left: 8, flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 10, paddingHorizontal: 6, paddingVertical: 2 },
 });

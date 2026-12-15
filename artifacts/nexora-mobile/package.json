@@ -52,6 +52,7 @@
   },
   "dependencies": {
     "@nexora/shared": "workspace:*",
-    "@react-native-async-storage/async-storage": "2.2.0"
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "expo-video": "~58.0.14"
   }
 }

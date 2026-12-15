@@ -16,7 +16,8 @@ import { Avatar, Chip, Portrait, StatePanel, W } from '@/components/NexoraUI';
 import { mediaUri } from '@/lib/media';
 import { useContent } from '@/contexts/ContentContext';
 import { MessageText } from '@/components/MessageText';
-import { VideoBubble, VideoButton, VideoSheet, useVideoPolling } from '@/components/ChatVideo';
+import { VideoBubble, VideoSheet, useVideoPolling, videoOpenLabel } from '@/components/ChatVideo';
+import { VideoFab } from '@/components/VideoPlayer';
 import type { ChatTurn, ChatVideo } from '@/contexts/ChatContext';
 
 export default function ChatScreen() {
@@ -222,7 +223,6 @@ export default function ChatScreen() {
               <Ionicons name="people-outline" size={22} color={colors.accent} />
             </Pressable>
           ) : null}
-          <VideoButton disabled={!thread || turns.length < 2} onPress={() => setVideoOpen(true)} />
           <Pressable testID="chat-info" accessibilityRole="button" accessibilityLabel={copy.info} accessibilityState={{ expanded: infoOpen }} onPress={() => setInfoOpen((v) => !v)} style={styles.iconBtn}>
             <Ionicons name={infoOpen ? 'information-circle' : 'information-circle-outline'} size={23} color={colors.primary} />
           </Pressable>
@@ -346,6 +346,7 @@ export default function ChatScreen() {
           )}
         </View>
       </KeyboardAvoidingView>
+      {thread && id ? <VideoFab label={videoOpenLabel(locale)} disabled={turns.length < 2} bottomGap={insets.bottom + 84} onPress={() => setVideoOpen(true)} /> : null}
       {thread && id ? <VideoSheet visible={videoOpen} onClose={() => setVideoOpen(false)} characterId={id} thread={thread} /> : null}
     </View>
   );
