@@ -161,6 +161,7 @@ Build the timeline (${dur} seconds, ${countText} shots, e.g. ${exampleCuts(dur)}
 - Each shot may have its own camera (shot size + movement). Vary them: e.g. wide → medium → close-up.
 - Keep the same people from start to end: no one turns into someone else, no one appears twice. Every shot names who is in it.
 - When both people are in frame (a hug, a kiss), use a medium two-shot from the side where both faces and both outfits stay visible and clearly different. Close-ups show only ONE person's face.
+- Screen positions are fixed: ${c.name} is always on the LEFT of the frame and the partner on the RIGHT. Never move the camera to the other side of them (no reverse angles); an over-the-shoulder shot must keep the same left/right sides. Change shots with smooth camera moves (push in, pull back, slow arc) rather than hard cuts.
 - At most two shots have a short spoken line. Every line MUST be written in ${chatLanguage(input.messages, input.locale)} (the language of this chat) — natural spoken ${chatLanguage(input.messages, input.locale)}, taken from or close to the chat; never translate it into English. Set "speaker" to "character" if ${input.character.name} says it, or "partner" if the partner says it.
 
 Return ONLY a JSON object, no markdown:

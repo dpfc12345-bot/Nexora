@@ -34,7 +34,23 @@ const castLock = (scene: VideoScene) => {
   return [
     `Exactly ${scene.characters.length} different people in this video, the same people in every shot; nobody changes identity or is duplicated.`,
     usesRef ? `Only ${main} has the appearance from Image 1; ${otherNames} must NOT share ${main}'s hairstyle, outfit or facial features.` : `${otherNames} must NOT share ${main}'s hairstyle, outfit or facial features.`,
+    screenSides(scene),
   ].join(' ');
+};
+
+/**
+ * 화면 좌우 고정 (180도 규칙): 캐릭터는 왼쪽, 상대역은 오른쪽. 카메라가 반대편으로 넘어가 자리가 뒤바뀌는 걸 막는다.
+ * 두 사람일 때만 (세 명 이상은 자리를 정하기 어려워 '넘어가지 말 것'만 쓴다).
+ */
+const screenSides = (scene: VideoScene) => {
+  if (scene.characters.length < 2) return '';
+  const main = characterName(scene);
+  const other = scene.characters.find((c) => c.who !== 'character')!;
+  const otherName = other.who === 'user' ? 'the partner' : other.name;
+  const sides = scene.characters.length === 2
+    ? `Screen positions never change: ${main} is always on the LEFT side of the frame and ${otherName} on the RIGHT, in every shot. `
+    : '';
+  return `${sides}The camera stays on the same side of the two people for the whole video (never crosses the line), filmed as one continuous take with smooth camera moves instead of hard cuts.`;
 };
 
 const people = (scene: VideoScene) =>

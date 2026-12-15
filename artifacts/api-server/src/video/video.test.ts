@@ -122,6 +122,10 @@ describe('video prompts', () => {
     expect(mentionsRealPerson('Ava looks like Taylor Swift')).toBe(true);
     expect(mentionsRealPerson('make him look like my coworker')).toBe(true);
     expect(formatVideoPrompt('vivix', { ...scene, characters: [scene.characters[0]!] }).prompt).toContain('Only one person in this video: Yuna Rose.');
+    const two = formatVideoPrompt('vivix', scene).prompt;
+    expect(two).toContain('Screen positions never change: Yuna Rose is always on the LEFT side of the frame and the partner on the RIGHT, in every shot.');
+    expect(two).toContain('never crosses the line), filmed as one continuous take');
+    expect(formatVideoPrompt('vivix', { ...scene, characters: [scene.characters[0]!] }).prompt).not.toContain('LEFT side');
   });
   it('asks the scene writer for a distinct partner and two-shots for kisses', () => {
     const sys = buildSceneMessages({ character: yuna, messages: [{ role: 'user', content: 'hi' }] })[0]!.content;
