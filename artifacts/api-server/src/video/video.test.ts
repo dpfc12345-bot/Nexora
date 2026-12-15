@@ -114,8 +114,13 @@ describe('video prompts', () => {
     for (const model of ['vivix', 'seedance', 'wan'] as const) {
       const p = formatVideoPrompt(model, ref).prompt;
       expect(p, model).toContain('Exactly 2 different people in this video, the same people in every shot; nobody changes identity or is duplicated.');
-      expect(p, model).toContain("Only Yuna Rose looks like Image 1; the partner must NOT share Yuna Rose's face, hairstyle or outfit.");
+      expect(p, model).toContain("Only Yuna Rose has the appearance from Image 1; the partner must NOT share Yuna Rose's hairstyle, outfit or facial features.");
+      // 우리 규칙 문구가 실존 인물 검사에 걸리면 안 된다 (Ava 사례)
+      expect(promptBlockReason(p), model).toBeNull();
     }
+    expect(mentionsRealPerson('The main character looks exactly like the person in Image 1.')).toBe(false);
+    expect(mentionsRealPerson('Ava looks like Taylor Swift')).toBe(true);
+    expect(mentionsRealPerson('make him look like my coworker')).toBe(true);
     expect(formatVideoPrompt('vivix', { ...scene, characters: [scene.characters[0]!] }).prompt).toContain('Only one person in this video: Yuna Rose.');
   });
   it('asks the scene writer for a distinct partner and two-shots for kisses', () => {

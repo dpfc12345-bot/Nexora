@@ -33,7 +33,7 @@ const castLock = (scene: VideoScene) => {
   const otherNames = others.map((c) => (c.who === 'user' ? 'the partner' : c.name)).join(' and ');
   return [
     `Exactly ${scene.characters.length} different people in this video, the same people in every shot; nobody changes identity or is duplicated.`,
-    usesRef ? `Only ${main} looks like Image 1; ${otherNames} must NOT share ${main}'s face, hairstyle or outfit.` : `${otherNames} must NOT share ${main}'s face, hairstyle or outfit.`,
+    usesRef ? `Only ${main} has the appearance from Image 1; ${otherNames} must NOT share ${main}'s hairstyle, outfit or facial features.` : `${otherNames} must NOT share ${main}'s hairstyle, outfit or facial features.`,
   ].join(' ');
 };
 
@@ -162,8 +162,12 @@ const FAMOUS_EN = [
 ];
 const FAMOUS = new RegExp(`(${FAMOUS_KO.join('|')})|\\b(${FAMOUS_EN.join('|')})\\b`, 'i');
 
+/** 우리가 넣는 참조 이미지 문구("Image 1 처럼")는 실존 인물 요청이 아니다 → 검사 전에 지운다 */
+const OUR_REFERENCE_PHRASES = /\b(looks?|looking) (just |exactly )?like (the person in )?Image \d\b|\b(face|faces) (from|in|of) Image \d\b/gi;
+
 export function mentionsRealPerson(text: string): boolean {
-  return LOOKALIKE.test(text) || FAMOUS.test(text);
+  const t = text.replace(OUR_REFERENCE_PHRASES, '');
+  return LOOKALIKE.test(t) || FAMOUS.test(t);
 }
 
 export function promptBlockReason(text: string): 'minor' | 'real_person' | null {
