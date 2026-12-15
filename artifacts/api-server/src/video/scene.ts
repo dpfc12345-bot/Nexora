@@ -145,7 +145,7 @@ The character:
 - About: ${c.bio}
 - Personality: ${c.personality}
 ${input.look ? `- Looks: ${input.look}\n` : ''}${c.world ? `- World: ${c.world.name} (${c.world.genre}) — ${c.world.setting}\n` : ''}- Visual style: ${style}
-The user appears in the scene as ${c.name}'s partner: an adult whose looks are not described in chat — keep them generic (seen from behind, over the shoulder, or partly in frame) unless the chat describes them. Never write "the user" or "the viewer" anywhere: call them "${c.gender === 'male' ? 'his' : 'her'} partner" or by a short visual description ("the man in the dark shirt").
+The user appears in the scene as ${c.name}'s partner: an adult whose looks are not described in chat. Give the partner ONE concrete, clearly different look (gender as the chat suggests, otherwise a ${c.gender === 'male' ? 'woman' : 'man'}; hair length and colour, build, outfit) that does NOT share ${c.name}'s hairstyle, hair colour or outfit — the video model must never mix the two people up. Use what the chat says about the partner if it says anything. Never write "the user" or "the viewer" anywhere: call them "${c.gender === 'male' ? 'his' : 'her'} partner" or by a short visual description ("the man in the dark shirt").
 
 ${castSection(input)}Pick the moment:
 - ${input.focus ? `The user asked for this moment: "${input.focus}". Use it if the chat supports it.` : 'Use the most vivid, emotional recent moment of the chat.'}
@@ -159,6 +159,8 @@ Build the timeline (${dur} seconds, ${countText} shots, e.g. ${exampleCuts(dur)}
 - Shots cover 0 to ${dur} with no gaps: each shot starts where the previous ended, the last ends at ${dur}. Each shot is 2–5 seconds.
 - Each shot: ONE or two simple visible actions that fit its length; start with who does it; include facial expression or body language.
 - Each shot may have its own camera (shot size + movement). Vary them: e.g. wide → medium → close-up.
+- Keep the same people from start to end: no one turns into someone else, no one appears twice. Every shot names who is in it.
+- When both people are in frame (a hug, a kiss), use a medium two-shot from the side where both faces and both outfits stay visible and clearly different. Close-ups show only ONE person's face.
 - At most two shots have a short spoken line. Every line MUST be written in ${chatLanguage(input.messages, input.locale)} (the language of this chat) — natural spoken ${chatLanguage(input.messages, input.locale)}, taken from or close to the chat; never translate it into English. Set "speaker" to "character" if ${input.character.name} says it, or "partner" if the partner says it.
 
 Return ONLY a JSON object, no markdown:

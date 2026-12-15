@@ -109,6 +109,20 @@ describe('video prompts', () => {
     expect(prompt).toContain('Yuna Rose says softly in Korean: "같이 가요"');
     expect(prompt).toContain('All spoken dialogue is in Korean, exactly as written in quotes, with natural native Korean pronunciation and matching lip sync.');
   });
+  it('locks the cast so the partner never turns into the character', () => {
+    const ref = withReferenceLook(scene, true);
+    for (const model of ['vivix', 'seedance', 'wan'] as const) {
+      const p = formatVideoPrompt(model, ref).prompt;
+      expect(p, model).toContain('Exactly 2 different people in this video, the same people in every shot; nobody changes identity or is duplicated.');
+      expect(p, model).toContain("Only Yuna Rose looks like Image 1; the partner must NOT share Yuna Rose's face, hairstyle or outfit.");
+    }
+    expect(formatVideoPrompt('vivix', { ...scene, characters: [scene.characters[0]!] }).prompt).toContain('Only one person in this video: Yuna Rose.');
+  });
+  it('asks the scene writer for a distinct partner and two-shots for kisses', () => {
+    const sys = buildSceneMessages({ character: yuna, messages: [{ role: 'user', content: 'hi' }] })[0]!.content;
+    expect(sys).toContain("does NOT share Yuna Rose's hairstyle, hair colour or outfit");
+    expect(sys).toContain("Close-ups show only ONE person's face");
+  });
   it('splits any length into example cuts', () => {
     expect(exampleCuts(7)).toBe('0-2, 2-5, 5-7');
     expect(exampleCuts(12)).toBe('0-3, 3-6, 6-9, 9-12');
@@ -312,7 +326,7 @@ describe('Vivix provider', () => {
     expect(body.model).toBe('vivix-w1.2');
     expect(body.jobs).toHaveLength(1);
     expect(body.jobs[0]).toMatchObject({ duration: 8, aspect_ratio: '9:16', resolution: '1080p', output_format: 'mp4', ref_images: [{ url: 'https://files.vivix.example/ref.png' }] });
-    expect(body.jobs[0].prompt).toMatch(/^The main character looks exactly like the person in Image 1/);
+    expect(body.jobs[0].prompt).toMatch(/^Image 1 shows ONLY the main character/);
   });
   it('maps job status and hides vendor error text', async () => {
     const make = (data: unknown) => new VivixVideoProvider({ apiKey: 'k', model: 'vivix-w1.2', resolution: '720p', fetchImpl: fakeFetch([], { '/v1/videos/jobs/': { code: 0, data } }) });

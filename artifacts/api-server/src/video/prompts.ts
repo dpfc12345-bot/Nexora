@@ -21,6 +21,22 @@ const styleLead = (scene: VideoScene) =>
     ? 'Anime-style 2D animation, clean line art, cel shading, expressive faces'
     : 'Cinematic live-action footage, photorealistic, natural skin texture, shallow depth of field';
 
+/**
+ * 인물 고정: 몇 명인지, 참조 이미지(Image 1)는 누구에게만 쓰는지, 상대역은 다른 사람이라는 걸 못 박는다.
+ * (두 사람이 붙는 장면에서 영상 모델이 상대역 얼굴을 캐릭터 얼굴로 바꿔 버리는 걸 막는다)
+ */
+const castLock = (scene: VideoScene) => {
+  const main = characterName(scene);
+  const others = scene.characters.filter((c) => c.who !== 'character');
+  if (!others.length) return `Only one person in this video: ${main}.`;
+  const usesRef = scene.characters.some((c) => c.who === 'character' && /Image 1/.test(c.appearance));
+  const otherNames = others.map((c) => (c.who === 'user' ? 'the partner' : c.name)).join(' and ');
+  return [
+    `Exactly ${scene.characters.length} different people in this video, the same people in every shot; nobody changes identity or is duplicated.`,
+    usesRef ? `Only ${main} looks like Image 1; ${otherNames} must NOT share ${main}'s face, hairstyle or outfit.` : `${otherNames} must NOT share ${main}'s face, hairstyle or outfit.`,
+  ].join(' ');
+};
+
 const people = (scene: VideoScene) =>
   scene.characters.map((c) => `${c.who === 'user' ? 'Their partner' : `${c.name} (adult)`}: ${c.appearance}`).join('; ');
 
@@ -50,6 +66,7 @@ function seedancePrompt(scene: VideoScene): string {
     [
       sentence(styleLead(scene)),
       sentence(people(scene)),
+      castLock(scene),
       sentence(`${scene.setting}, ${lower(scene.time)}, ${lower(scene.lighting)}`),
       sentence(`Mood: ${scene.mood}. Overall camera: ${scene.camera}`),
     ].join(' '),
@@ -63,6 +80,7 @@ function wanPrompt(scene: VideoScene): string {
   return [
     sentence(styleLead(scene)),
     sentence(`Subject: ${people(scene)}`),
+    castLock(scene),
     sentence(`Scene: ${scene.setting}, ${lower(scene.time)}`),
     sentence(`Lighting and color: ${scene.lighting}`),
     sentence(`Atmosphere: ${scene.mood}`),
@@ -88,6 +106,7 @@ function vivixPrompt(scene: VideoScene): string {
     [
       sentence(styleLead(scene)),
       sentence(people(scene)),
+      castLock(scene),
       sentence(`${scene.setting}, ${lower(scene.time)}, ${lower(scene.lighting)}`),
       sentence(`Mood: ${scene.mood}. Camera: ${scene.camera}`),
     ].join(' '),

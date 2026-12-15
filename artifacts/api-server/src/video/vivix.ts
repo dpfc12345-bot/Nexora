@@ -97,7 +97,7 @@ export class VivixVideoProvider implements VideoProvider {
     // 참조 이미지를 쓰면 프롬프트에 "Image 1" 로 가리킨다 (문서 권장)
     // 이미지를 못 올렸으면 "Image 1" 언급을 빼서 없는 이미지를 가리키지 않게 한다
     const prompt = ref
-      ? `The main character looks exactly like the person in Image 1 (same face, hair and outfit).\n${input.prompt}`
+      ? `Image 1 shows ONLY the main character: use that face, hair and outfit for the main character and for no one else. Any other person has a clearly different face, hair and clothes.\n${input.prompt}`
       : input.prompt.replace(/exactly as in Image 1 \(same face, hair, body and outfit\)/g, 'consistent look throughout');
     const data = await this.call<{ results: { job_id: string; status: string }[] }>('/v1/videos/jobs', {
       method: 'POST',
