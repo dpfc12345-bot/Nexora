@@ -6,6 +6,7 @@ import type { GuestDependencies } from '../../guest/dependencies';
 import { findCharacter } from '../../content/state';
 import { characterPersona } from '../../conversation/persona/character';
 import { mockVideoSvg } from '../../video/provider';
+import { PORTRAIT_FILES, portraitPath } from '../../video/portraits';
 import type { VideoService } from '../../video/service';
 import { toVideoJob, type VideoOwner } from '../../video/store';
 import { rateLimitPerMinute, sendError } from '../middleware';
@@ -38,6 +39,15 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
       return res.send(mockVideoSvg(id, String(req.query.ar ?? '9:16')));
     });
   }
+
+  // 기본 캐릭터 대표 이미지 (앱에 들어 있는 그림) — 영상 업체가 참조 이미지로 받아 간다
+  router.get('/ref/:file', (req, res) => {
+    const m = /^([a-z0-9-]{1,40})\.(png|webp)$/.exec(String(req.params.file));
+    const file = m && PORTRAIT_FILES[m[1]!]?.endsWith(`.${m[2]}`) ? portraitPath(m[1]!) : undefined;
+    if (!file) return sendError(res, 404, 'NOT_FOUND', 'Not found');
+    res.set('X-Content-Type-Options', 'nosniff').set('Cross-Origin-Resource-Policy', 'cross-origin');
+    return res.sendFile(file, { maxAge: '1d', dotfiles: 'deny' });
+  });
 
   const ownerOf = async (req: Request): Promise<VideoOwner | null> => {
     if (auth) {
@@ -121,6 +131,7 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
         ...(body.memory ? { memory: body.memory } : {}),
         ...(body.focus ? { focus: body.focus } : {}),
         ...(body.durationSec ? { durationSec: body.durationSec } : {}),
+        ...(body.cast?.length ? { cast: body.cast } : {}),
       }, abort.signal);
       return res.json(draft);
     } catch (err) {
@@ -138,7 +149,10 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
     const owner = await requireOwner(req, res);
     if (!owner) return;
     const body = parsed.data;
-    const imageUrl = imageUrlFor(req, findCharacter(body.characterId)?.imageUrl);
+    // 참조 이미지·허용 이름은 서버에 등록된 캐릭터에서만 가져온다 (앱이 보낸 이미지·스튜디오 사진은 쓰지 않는다)
+    const registered = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? undefined : findCharacter(body.characterId);
+    const ref = referenceFor(req, registered);
+    const fictionalNames = registered ? characterNames(registered) : [];
     const result = await video.createJob(owner, {
       requestId: body.requestId,
       characterId: body.characterId,
@@ -146,12 +160,17 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
       prompt: body.prompt,
       durationSec: body.durationSec,
       aspectRatio: body.aspectRatio,
+      ...(body.resolution ? { resolution: body.resolution } : {}),
       ...(body.negativePrompt ? { negativePrompt: body.negativePrompt } : {}),
-      ...(imageUrl ? { imageUrl } : {}),
+      ...(ref ? { imageUrl: ref.url, ...(ref.path ? { imagePath: ref.path } : {}) } : {}),
+      fictionalNames,
     });
     switch (result.kind) {
       case 'ok': return res.status(201).json({ job: toVideoJob(result.job) });
-      case 'blocked': return sendError(res, 422, 'VIDEO_PROMPT_BLOCKED', result.reason === 'minor' ? 'Videos cannot include minors.' : 'This scene is too explicit to make into a video.');
+      case 'blocked':
+        if (result.reason === 'real_person') return sendError(res, 422, 'VIDEO_REAL_PERSON_BLOCKED', 'Videos cannot show real people or lookalikes.');
+        return sendError(res, 422, 'VIDEO_PROMPT_BLOCKED', result.reason === 'minor' ? 'Videos cannot include minors.' : 'This scene cannot be made into a video.');
+      case 'check_failed': return sendError(res, 503, 'VIDEO_CHECK_UNAVAILABLE', 'The prompt could not be checked right now. Try again.');
       case 'limit': return sendError(res, 429, 'VIDEO_DAILY_LIMIT', 'You have reached today’s video limit.');
       case 'conflict': return sendError(res, 409, 'REQUEST_ID_CONFLICT', 'Use a new request ID.');
       case 'unsupported': return sendError(res, 400, 'VIDEO_OPTION_UNSUPPORTED', 'This model does not support that length or ratio.');
@@ -167,6 +186,27 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
   });
 
   return router;
+}
+
+type Registered = NonNullable<ReturnType<typeof findCharacter>>;
+
+/** 우리 캐릭터 이름 (모든 언어) — 실존 인물 검사에서 가상 인물로 인정 */
+function characterNames(c: Registered): string[] {
+  const names = new Set<string>([c.name]);
+  for (const v of Object.values(c as unknown as Record<string, unknown>)) {
+    if (v && typeof v === 'object' && typeof (v as { name?: unknown }).name === 'string') names.add((v as { name: string }).name);
+  }
+  return [...names];
+}
+
+/** 참조 이미지: 어드민이 올린 대표 이미지 → 없으면 앱 기본 그림. 둘 다 없으면 이미지 없이 만든다 */
+function referenceFor(req: Request, c: Registered | undefined): { url: string; path?: string } | undefined {
+  if (!c) return undefined;
+  const uploaded = imageUrlFor(req, c.imageUrl);
+  if (uploaded) return { url: uploaded };
+  const file = portraitPath(c.portrait);
+  const url = file ? imageUrlFor(req, `/v1/video/ref/${c.portrait}${file.slice(file.lastIndexOf('.'))}`) : undefined;
+  return url ? { url, path: file } : undefined;
 }
 
 /** 캐릭터 대표 이미지를 업체가 받을 수 있는 전체 주소로 (상대 주소면 이 서버 기준) */

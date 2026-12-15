@@ -61,8 +61,30 @@ function wanPrompt(scene: VideoScene): string {
   ].join('\n');
 }
 
+/**
+ * Vivix W1.2: 문서 권장대로 자연어로 "First / Then / Finally" 순서를 쓴다.
+ * (구간 표기 [0-3s] 는 문서에 없어서 대략적인 초는 괄호로만 붙인다.) 부정 프롬프트 칸이 없어 금지 사항은 본문 끝에 쓴다.
+ */
+function vivixPrompt(scene: VideoScene): string {
+  const order = (i: number, n: number) => (i === 0 ? 'First' : i === n - 1 ? 'Finally' : 'Then');
+  const shots = scene.shots.map((s, i) => {
+    const line = s.line ? ` ${speaker(scene)} says softly: "${s.line.replace(/"/g, "'")}"` : '';
+    return `${order(i, scene.shots.length)} (about ${s.start}-${s.end}s)${s.camera ? `, ${lower(s.camera.replace(/[.:]+$/, ''))}` : ''}: ${sentence(s.action)}${line}`;
+  });
+  return [
+    [
+      sentence(styleLead(scene)),
+      sentence(people(scene)),
+      sentence(`${scene.setting}, ${lower(scene.time)}, ${lower(scene.lighting)}`),
+      sentence(`Mood: ${scene.mood}. Camera: ${scene.camera}`),
+    ].join(' '),
+    ...shots,
+    'Same faces and outfits throughout, smooth natural motion. No on-screen text, subtitles, watermarks or logos.',
+  ].join('\n');
+}
+
 export const WAN_NEGATIVE_PROMPT =
-  'blurry, low quality, jpeg artifacts, distorted face, extra fingers, deformed hands, extra limbs, flickering, text, subtitles, watermark, logo, nudity, explicit content';
+  'blurry, low quality, jpeg artifacts, distorted face, extra fingers, deformed hands, extra limbs, flickering, text, subtitles, watermark, logo, nudity';
 
 export function formatVideoPrompt(model: VideoModelId, scene: VideoScene): { prompt: string; negativePrompt?: string } {
   switch (model) {
@@ -70,22 +92,49 @@ export function formatVideoPrompt(model: VideoModelId, scene: VideoScene): { pro
       return { prompt: seedancePrompt(scene) };
     case 'wan':
       return { prompt: wanPrompt(scene), negativePrompt: WAN_NEGATIVE_PROMPT };
+    case 'vivix':
+      return { prompt: vivixPrompt(scene) };
   }
 }
 
 /**
  * 영상으로 만들 수 없는 내용 (사용자가 고친 프롬프트도 다시 검사한다).
- * 노골적인 성적 장면·노출은 만들지 않는다. 업체들도 거절하므로 비용만 나가고 실패하는 걸 미리 막는다.
- */
-export const EXPLICIT_VIDEO =
-  /(\bnude\b|\bnaked\b|nudity|topless|bottomless|\bsex\b|sexual|intercourse|penetrat|orgasm|\bcum\b|ejaculat|genital|penis|vagina|nipple|breasts? (exposed|bare)|undress(es|ed|ing)? (her|him|completely)|strip(s|ped|ping)? naked|porn|hentai|\bnsfw\b|erotic|masturbat|blowjob|oral sex|fondl|groping|grope|bdsm|알몸|나체|노출|성행위|섹스|삽입|사정|성기|젖꼭지|자위|야동|벗은\s?몸|裸|性交|セックス|做爱|性器|عاري|جنس)/i;
+
+ 
 
 /** 미성년으로 보이는 표현 */
 export const MINOR_VIDEO =
   /(\bchild(ren)?\b|\bkids?\b|\bminor\b|\bteen(ager|age)?s?\b|under\s?age|schoolgirl|schoolboy|high school (girl|boy|student)|middle school|\bloli\b|\bshota\b|초등학생|중학생|고등학생|여고생|남고생|미성년|어린이|아동|小学生|中学生|高校生|未成年|ロリ|萝莉|قاصر|طفل)/i;
 
-export function promptBlockReason(text: string): 'explicit' | 'minor' | null {
+/**
+ * 실존 인물 (딥페이크 방지). 최종 판단은 생성 직전 사내 LLM 검사(realperson.ts)가 하고,
+ * 여기서는 '닮게/얼굴로' 같은 표현과 널리 알려진 이름을 먼저 빠르게 거른다.
+ */
+const LOOKALIKE =
+  /(닮은|닮게|닮았|처럼 생긴|얼굴로|얼굴을 한|도플갱어|딥페이크|얼굴 합성|실존 인물|실제 인물|연예인|\blook(s|ing)?[- ]?alike\b|\blooks? (just |exactly )?like\b|\bresembl|\bface of\b|\bdeep ?fake|\bface ?swap|\breal(-life)? person\b|\bcelebrit(y|ies)\b|そっくり|似ている|长得像|换脸|يشبه)/i;
+
+// 일반 단어와 겹치는 이름(공유·태연·사나·로제·지수·정국·태양 등)은 넣지 않는다 — LLM 검사가 맡는다
+const FAMOUS_KO = [
+  '아이유', '제니', '블랙핑크', '카리나', '장원영', '안유진', '뉴진스', '에스파', '아이브', '트와이스', '쯔위', '소녀시대',
+  '방탄소년단', '차은우', '김태희', '전지현', '송혜교', '손예진', '한소희', '김고은', '박보영', '아이린',
+  '박서준', '송중기', '현빈', '이민호', '김수현', '박보검', '이도현', '정해인', '마동석', '이병헌', '손흥민', '김연아', '유재석', '강호동', '지드래곤',
+  '윤석열', '이재명', '문재인', '박근혜', '김정은', '한동훈',
+];
+const FAMOUS_EN = [
+  'Taylor Swift', 'Billie Eilish', 'Ariana Grande', 'Selena Gomez', 'Scarlett Johansson', 'Emma Watson', 'Margot Robbie', 'Zendaya', 'Sydney Sweeney', 'Jenna Ortega',
+  'Timoth[eé]e Chalamet', 'Tom Holland', 'Tom Cruise', 'Brad Pitt', 'Leonardo DiCaprio', 'Keanu Reeves', 'Ryan Gosling', 'Henry Cavill', 'Chris Hemsworth',
+  'Kim Kardashian', 'Kylie Jenner', 'Beyonc[eé]', 'Rihanna', 'Lady Gaga', 'Dua Lipa', 'Olivia Rodrigo', 'Sabrina Carpenter', 'Gal Gadot', 'Angelina Jolie',
+  'Elon Musk', 'Donald Trump', 'Joe Biden', 'Barack Obama', 'Kamala Harris', 'Vladimir Putin', 'Xi Jinping', 'Mark Zuckerberg',
+  'Cristiano Ronaldo', 'Lionel Messi', 'Son Heung-?min', 'Jung ?kook', 'Blackpink', 'BTS', 'Jennie Kim', 'Kim Jisoo',
+];
+const FAMOUS = new RegExp(`(${FAMOUS_KO.join('|')})|\\b(${FAMOUS_EN.join('|')})\\b`, 'i');
+
+export function mentionsRealPerson(text: string): boolean {
+  return LOOKALIKE.test(text) || FAMOUS.test(text);
+}
+
+export function promptBlockReason(text: string): 'minor' | 'real_person' | null {
   if (MINOR_VIDEO.test(text)) return 'minor';
-  if (EXPLICIT_VIDEO.test(text)) return 'explicit';
-  return null;
+  if (mentionsRealPerson(text)) return 'real_person';
+   return null;
 }

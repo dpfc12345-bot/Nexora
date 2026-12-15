@@ -13,6 +13,8 @@ import {
   type VideoJob,
   type VideoModelId,
   type VideoModelsResponse,
+  type VideoResolution,
+  VIDEO_DURATIONS,
 } from '@nexora/shared';
 import { ApiError, apiRequest } from '@/lib/query-client';
 import { mediaUri } from '@/lib/media';
@@ -30,17 +32,19 @@ import { Chip, W } from '@/components/NexoraUI';
 
 type Copy = {
   open: string; title: string; model: string; focus: string; focusHint: string; prepare: string; preparing: string;
+  quality: string; qualityName: (q: VideoResolution) => string;
   scene: string; prompt: string; length: string; ratio: string; make: string; making: string; back: string; close: string;
   ideas: string; ideasLoading: string; ideasRetry: string; ideasMore: string; custom: string;
   left: (n: number) => string; mock: string; span: (a: number, b: number) => string; relength: string;
-  blocked: Record<'explicit' | 'minor' | 'no_scene', string>;
-  failed: string; limit: string; promptBlocked: string;
+  blocked: Record<'explicit' | 'minor' | 'real_person' | 'no_scene', string>;
+  failed: string; limit: string; promptBlocked: string; checkUnavailable: string;
   bubbleRunning: string; bubbleFailed: string; bubbleBlocked: string;
 };
 
 const KO: Copy = {
   open: '영상으로 만들기', title: '대화를 영상으로', model: '영상 모델', focus: '원하는 장면 (선택)', focusHint: '예: 비 오는 날 우산 같이 쓰는 장면',
   prepare: '장면 만들기', preparing: '대화를 장면으로 정리하는 중…', scene: '정리된 장면', prompt: '프롬프트 (고칠 수 있어요)',
+  quality: '화질', qualityName: (q) => ({ '720p': '720p 일반', '1080p': '1080p 고화질', '1440p': '1440p 초고화질' })[q],
   length: '길이', ratio: '비율', make: '영상 만들기', making: '시작하는 중…', back: '다시 고르기', close: '닫기',
   ideas: '이런 장면은 어때요?', ideasLoading: '대화를 살펴보고 장면을 고르는 중…', ideasRetry: '장면 추천을 불러오지 못했어요. 다시 시도',
   ideasMore: '다른 장면 추천받기', custom: '원하는 장면 직접 적기',
@@ -49,15 +53,17 @@ const KO: Copy = {
   blocked: {
     explicit: '이 대화는 영상으로 만들 수 없는 장면이에요. 원하는 장면을 따로 적어 보세요.',
     minor: '미성년자가 나오는 영상은 만들 수 없어요.',
+    real_person: '실존 인물(연예인·유명인 등)이나 닮은 사람은 영상으로 만들 수 없어요.',
     no_scene: '장면을 정리하지 못했어요. 원하는 장면을 적고 다시 시도해 주세요.',
   },
   failed: '지금은 장면을 만들 수 없어요. 잠시 후 다시 시도해 주세요.', limit: '오늘 만들 수 있는 영상을 모두 썼어요.',
-  promptBlocked: '프롬프트에 영상으로 만들 수 없는 내용이 있어요.',
+  promptBlocked: '프롬프트에 영상으로 만들 수 없는 내용이 있어요.', checkUnavailable: '지금은 프롬프트를 확인할 수 없어요. 잠시 후 다시 시도해 주세요.',
   bubbleRunning: '영상 만드는 중…', bubbleFailed: '영상을 만들지 못했어요', bubbleBlocked: '영상으로 만들 수 없는 장면이에요',
 };
 const EN: Copy = {
   open: 'Make a video', title: 'Turn this chat into a video', model: 'Video model', focus: 'Scene you want', focusHint: 'e.g. sharing an umbrella in the rain',
   prepare: 'Prepare scene', preparing: 'Turning your chat into a scene…', scene: 'Scene', prompt: 'Prompt (you can edit it)',
+  quality: 'Quality', qualityName: (q) => ({ '720p': '720p', '1080p': '1080p HD', '1440p': '1440p 2K' })[q],
   length: 'Length', ratio: 'Ratio', make: 'Make video', making: 'Starting…', back: 'Choose again', close: 'Close',
   ideas: 'How about one of these?', ideasLoading: 'Reading your chat for good scenes…', ideasRetry: 'Couldn’t load suggestions. Try again',
   ideasMore: 'Suggest other scenes', custom: 'Or describe your own scene',
@@ -66,20 +72,42 @@ const EN: Copy = {
   blocked: {
     explicit: 'This part of the chat can’t be made into a video. Describe the scene you want instead.',
     minor: 'Videos can’t include minors.',
+    real_person: 'Videos can’t show real people (celebrities, public figures) or lookalikes.',
     no_scene: 'Couldn’t find a scene. Describe the one you want and try again.',
   },
   failed: 'The scene couldn’t be prepared right now. Try again in a moment.', limit: 'You’ve used today’s videos.',
-  promptBlocked: 'The prompt contains something that can’t be made into a video.',
+  promptBlocked: 'The prompt contains something that can’t be made into a video.', checkUnavailable: 'The prompt couldn’t be checked right now. Try again in a moment.',
   bubbleRunning: 'Making your video…', bubbleFailed: 'The video couldn’t be made', bubbleBlocked: 'This scene can’t be made into a video',
 };
 const useCopy = () => (useLocale().locale === 'ko' ? KO : EN);
 
+const DEFAULT_DURATIONS: number[] = [...VIDEO_DURATIONS];
+
 const newRequestId = () => `vid_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
 
-const toChatVideo = (job: VideoJob, title?: string): ChatVideo => ({
+const toChatVideo = (job: VideoJob, title?: string, cast?: ChatVideo['cast']): ChatVideo => ({
   id: job.id, createdAt: Date.parse(job.createdAt) || Date.now(), model: job.model, status: job.status,
-  url: job.url, error: job.error, aspectRatio: job.aspectRatio, ...(title ? { title } : {}),
+  url: job.url, error: job.error, aspectRatio: job.aspectRatio, ...(title ? { title } : {}), ...(cast?.length ? { cast } : {}),
 });
+
+/**
+ * 이 채팅방의 앞선 영상에 나온 인물 (최근 영상 우선, 같은 사람은 한 번만).
+ * 다음 영상에서 같은 사람은 같은 모습으로 나오고, 상대가 바뀌었으면 서버가 새 인물을 만든다.
+ */
+function castFrom(videos: ChatVideo[] | undefined): NonNullable<ChatVideo['cast']> {
+  const seen = new Set<string>();
+  const out: NonNullable<ChatVideo['cast']> = [];
+  for (const v of [...(videos ?? [])].sort((a, b) => b.createdAt - a.createdAt)) {
+    if (v.status === 'FAILED' || v.status === 'BLOCKED') continue;
+    for (const m of v.cast ?? []) {
+      const key = m.who === 'character' ? 'character' : `${m.who}:${m.name.trim().toLowerCase()}`;
+      if (seen.has(key) || out.length >= 6) continue;
+      seen.add(key);
+      out.push({ name: m.name.slice(0, 60), who: m.who, appearance: m.appearance.slice(0, 300) });
+    }
+  }
+  return out;
+}
 
 export function VideoButton({ onPress, disabled }: { onPress: () => void; disabled?: boolean }) {
   const colors = useColors();
@@ -98,12 +126,13 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
   const { locale } = useLocale();
   const chat = useChat();
   const [models, setModels] = useState<VideoModelsResponse | null>(null);
-  const [model, setModel] = useState<VideoModelId>('seedance');
+  const [model, setModel] = useState<VideoModelId>('vivix');
   const [focus, setFocus] = useState('');
   const [draft, setDraft] = useState<VideoDraftResponse | null>(null);
   const [prompt, setPrompt] = useState('');
   const [duration, setDuration] = useState(5);
   const [ratio, setRatio] = useState<VideoAspectRatio>('9:16');
+  const [resolution, setResolution] = useState<VideoResolution | null>(null);
   const [busy, setBusy] = useState<'draft' | 'job' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ideas, setIdeas] = useState<VideoIdea[] | null>(null);
@@ -137,7 +166,13 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
   useEffect(() => {
     if (!visible) return;
     setDraft(null); setError(null); setBusy(null); setIdeas(null);
-    apiRequest('v1/video/models').then((r) => setModels(videoModelsResponseSchema.parse(r))).catch(() => setModels(null));
+    apiRequest('v1/video/models').then((r) => {
+      const res = videoModelsResponseSchema.parse(r);
+      setModels(res);
+      // 서버가 제공하는 모델만 고를 수 있다 (지금은 Vivix 하나)
+      const first = res.models[0];
+      if (first) setModel((m) => (res.models.some((x) => x.id === m) ? m : first.id));
+    }).catch(() => setModels(null));
     void loadIdeas();
     // 시트를 열 때마다 최신 대화로 다시 추천한다
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -153,6 +188,7 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
         method: 'POST',
         body: JSON.stringify({
           characterId, model, locale, messages, durationSec,
+          ...(castFrom(thread.videos).length ? { cast: castFrom(thread.videos) } : {}),
           ...(thread.memory ? { memory: thread.memory.slice(0, 2000) } : {}),
           ...(sceneFocus ? { focus: sceneFocus.slice(0, 300) } : {}),
           ...(thread.character.custom ? { customCharacter: thread.character.custom } : {}),
@@ -175,14 +211,15 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
         method: 'POST',
         body: JSON.stringify({
           characterId, model: draft.model, prompt: prompt.trim(), durationSec: duration, aspectRatio: ratio, requestId: newRequestId(),
+          ...(resolution ?? info?.resolutions[0] ? { resolution: resolution ?? info?.resolutions[0] } : {}),
           ...(draft.negativePrompt ? { negativePrompt: draft.negativePrompt } : {}),
         }),
       }));
-      chat.upsertVideo(characterId, toChatVideo(job, draft.scene?.title));
+      chat.upsertVideo(characterId, toChatVideo(job, draft.scene?.title, draft.scene?.characters));
       onClose();
     } catch (err) {
       const code = err instanceof ApiError ? err.code : undefined;
-      setError(code === 'VIDEO_DAILY_LIMIT' ? copy.limit : code === 'VIDEO_PROMPT_BLOCKED' ? copy.promptBlocked : err instanceof Error && err.message ? err.message : copy.failed);
+      setError(code === 'VIDEO_DAILY_LIMIT' ? copy.limit : code === 'VIDEO_PROMPT_BLOCKED' ? copy.promptBlocked : code === 'VIDEO_REAL_PERSON_BLOCKED' ? copy.blocked.real_person : code === 'VIDEO_CHECK_UNAVAILABLE' ? copy.checkUnavailable : err instanceof Error && err.message ? err.message : copy.failed);
     } finally { setBusy(null); }
   }
 
@@ -209,8 +246,8 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
           {!draft ? <>
             {label(copy.model)}
             <View style={styles.chips}>
-              {(models?.models ?? [{ id: 'seedance', label: 'Seedance' }, { id: 'wan', label: 'Wan' }]).map((m) => (
-                <Chip key={m.id} testID={`video-model-${m.id}`} label={m.label} selected={model === m.id} onPress={() => setModel(m.id as VideoModelId)} />
+              {(models?.models ?? []).map((m) => (
+                <Chip key={m.id} testID={`video-model-${m.id}`} label={m.label} selected={model === m.id} onPress={() => setModel(m.id)} />
               ))}
             </View>
 
@@ -249,7 +286,7 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
             <TextInput testID="video-focus" value={focus} onChangeText={setFocus} placeholder={copy.focusHint} placeholderTextColor={colors.mutedForeground} maxLength={300}
               style={[styles.input, { color: colors.foreground, borderColor: colors.glassLine, backgroundColor: colors.glass }]} />
             <View style={[styles.chips, { marginTop: 8 }]}>
-              {(info?.durations ?? [5, 10, 15]).map((d) => <Chip key={d} testID={`video-length-${d}`} label={`${d}s`} selected={duration === d} onPress={() => setDuration(d)} />)}
+              {(info?.durations ?? DEFAULT_DURATIONS).map((d) => <Chip key={d} testID={`video-length-${d}`} label={`${d}s`} selected={duration === d} onPress={() => setDuration(d)} />)}
             </View>
             <Pressable testID="video-prepare" accessibilityRole="button" disabled={!!busy || !focus.trim()} onPress={() => void prepare()}
               style={[styles.primary, { backgroundColor: colors.primary, opacity: busy || !focus.trim() ? 0.6 : 1 }]}>
@@ -275,7 +312,7 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
               style={[styles.input, styles.prompt, { color: colors.foreground, borderColor: colors.glassLine, backgroundColor: colors.glass }]} />
             {label(copy.length)}
             <View style={styles.chips}>
-              {(info?.durations ?? [5, 10, 15]).map((d) => (
+              {(info?.durations ?? DEFAULT_DURATIONS).map((d) => (
                 <Chip key={d} label={`${d}s`} selected={duration === d} onPress={() => { if (d === duration || busy) return; void prepare(d, usedFocus); }} />
               ))}
             </View>
@@ -284,6 +321,14 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
             <View style={styles.chips}>
               {(info?.aspectRatios ?? ['9:16', '16:9', '1:1']).map((r) => <Chip key={r} label={r} selected={ratio === r} onPress={() => setRatio(r)} />)}
             </View>
+            {info?.resolutions.length ? <>
+              {label(copy.quality)}
+              <View style={styles.chips}>
+                {info.resolutions.map((q) => (
+                  <Chip key={q} testID={`video-quality-${q}`} label={copy.qualityName(q)} selected={(resolution ?? info.resolutions[0]) === q} onPress={() => setResolution(q)} />
+                ))}
+              </View>
+            </> : null}
             <Pressable testID="video-make" accessibilityRole="button" disabled={!!busy || prompt.trim().length < 10} onPress={() => void make()}
               style={[styles.primary, { backgroundColor: colors.primary, opacity: busy || prompt.trim().length < 10 ? 0.6 : 1 }]}>
               {busy === 'job' ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={{ color: colors.primaryForeground, fontWeight: W.semibold, fontSize: 15 }}>{copy.make}</Text>}

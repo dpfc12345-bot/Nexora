@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@nexora/db';
-import type { VideoJob, VideoJobStatus, VideoModelId, VideoAspectRatio } from '@nexora/shared';
+import type { VideoJob, VideoJobStatus, VideoModelId, VideoAspectRatio, VideoResolution } from '@nexora/shared';
 import { ownerWhere, type MemoryOwner } from '../memory/store';
 
 /** 영상 작업 주인: 회원 또는 게스트 체험 세션 (기억과 같은 규칙) */
@@ -19,6 +19,7 @@ export interface VideoJobRow {
   negativePrompt: string | null;
   durationSec: number;
   aspectRatio: string;
+  resolution: string | null;
   imageUrl: string | null;
   providerJobId: string | null;
   resultUrl: string | null;
@@ -28,7 +29,7 @@ export interface VideoJobRow {
 }
 
 export type NewVideoJob = Pick<VideoJobRow, 'requestId' | 'characterId' | 'model' | 'provider' | 'providerModel' | 'prompt' | 'durationSec' | 'aspectRatio'> &
-  Partial<Pick<VideoJobRow, 'negativePrompt' | 'imageUrl' | 'status' | 'error'>>;
+  Partial<Pick<VideoJobRow, 'negativePrompt' | 'imageUrl' | 'status' | 'error' | 'resolution'>>;
 
 export type VideoJobPatch = Partial<Pick<VideoJobRow, 'status' | 'providerJobId' | 'resultUrl' | 'error'>>;
 
@@ -55,6 +56,7 @@ export const toVideoJob = (r: VideoJobRow): VideoJob => ({
   prompt: r.prompt,
   durationSec: r.durationSec,
   aspectRatio: r.aspectRatio as VideoAspectRatio,
+  resolution: (r.resolution ?? null) as VideoResolution | null,
   url: r.resultUrl,
   error: r.error,
   createdAt: r.createdAt.toISOString(),
@@ -87,7 +89,7 @@ export function createInMemoryVideoJobStore(): VideoJobStore {
     async create(owner, job) {
       const now = new Date();
       const row: VideoJobRow = {
-        id: `vj${++seq}`, status: 'QUEUED', negativePrompt: null, imageUrl: null, providerJobId: null, resultUrl: null, error: null,
+        id: `vj${++seq}`, status: 'QUEUED', negativePrompt: null, resolution: null, imageUrl: null, providerJobId: null, resultUrl: null, error: null,
         userId: owner.kind === 'user' ? owner.id : null, guestTrialId: owner.kind === 'guest' ? owner.id : null,
         createdAt: now, updatedAt: now, ...job,
       } as VideoJobRow;

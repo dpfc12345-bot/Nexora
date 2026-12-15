@@ -11,7 +11,7 @@ import { transcript, type SceneInput } from './scene';
  */
 
 export type IdeasInput = Pick<SceneInput, 'character' | 'messages' | 'memory'> & { locale?: string };
-export type IdeasResult = { ideas: VideoIdea[] } | { blocked: 'explicit' | 'minor' | 'no_scene' };
+export type IdeasResult = { ideas: VideoIdea[] } | { blocked: 'minor' | 'real_person' | 'no_scene' };
 
 const LANGUAGE: Record<string, string> = { ko: 'Korean', en: 'English', ja: 'Japanese', zh: 'Chinese (Simplified)', ar: 'Arabic' };
 const MAX_IDEAS = 4;
@@ -23,8 +23,8 @@ export function buildIdeasMessages(input: IdeasInput) {
 Suggest 3 to ${MAX_IDEAS} different ideas, most recent and most emotional first. Mix them: e.g. one exact moment from the chat, one covering a short run of moments (approach → confession → reaction), one small "what happens next" continuation that fits the chat.
 Rules:
 - Only things a camera can see, all in one place. ${c.name} and the user (shown as "${c.gender === 'male' ? 'his' : 'her'} partner") are adults.
-- Every idea must be suitable for a PG-13 film: no nudity, no sex acts, no sexual touching. Skip explicit parts of the chat — the moments before them (the date, the tension, a hug, a kiss) are fine. If nothing PG-13 is left, return {"blocked":"explicit"}.
 - If the chat suggests anyone is under 18, return {"blocked":"minor"}.
+- Everyone in the video is fictional. Never name, depict or make anyone look like a real person (celebrities, idols, actors, athletes, politicians, streamers, or anyone the chat presents as a real person). Extra people (passers-by, staff, friends) are generic and unnamed, described only by role and clothing. If the chat is about a real person or a lookalike, return {"blocked":"real_person"}.
 - durationSec: 10 for a single moment, 15 for a short sequence.
 - "title" (max 20 characters) and "summary" (one sentence, what the viewer sees) are written in ${lang}. The summary reads like a short scene caption (in Korean, end with a noun phrase such as "…하는 장면"), and refers to the user as "you" (Korean: "당신").
 - "focus" is in English: a concrete description of the moment for the video writer (who, where, what happens in order), max 250 characters.
@@ -47,11 +47,10 @@ export function parseIdeas(raw: string): IdeasResult {
   } catch {
     return { blocked: 'no_scene' };
   }
-  if (data && 'blocked' in data) return { blocked: data.blocked === 'minor' ? 'minor' : data.blocked === 'explicit' ? 'explicit' : 'no_scene' };
+  if (data && 'blocked' in data) return { blocked: data.blocked === 'minor' ? 'minor' : data.blocked === 'real_person' ? 'real_person' : 'no_scene' };
   const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : v);
   const durations = VIDEO_DURATIONS as readonly number[];
-  let sawExplicit = false;
-  const ideas = (Array.isArray(data?.ideas) ? data.ideas : [])
+   const ideas = (Array.isArray(data?.ideas) ? data.ideas : [])
     .map((x) => {
       const d = (x ?? {}) as Record<string, unknown>;
       const dur = Number(d.durationSec);
@@ -65,12 +64,11 @@ export function parseIdeas(raw: string): IdeasResult {
     .filter((idea) => {
       const reason = promptBlockReason(`${idea.title} ${idea.summary} ${idea.focus}`);
       if (reason === 'minor') return false;
-      if (reason) sawExplicit = true;
-      return !reason;
+            return !reason;
     })
     .slice(0, MAX_IDEAS);
   if (ideas.length) return { ideas };
-  return { blocked: sawExplicit ? 'explicit' : 'no_scene' };
+  return { blocked:   'no_scene' };
 }
 
 export async function suggestIdeas(llm: LlmAdapter, input: IdeasInput, signal?: AbortSignal): Promise<IdeasResult> {

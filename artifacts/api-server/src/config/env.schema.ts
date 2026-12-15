@@ -87,9 +87,15 @@ export const apiEnvShape = {
 
   // ── 채팅 → 영상 만들기 ──
   /** 영상 생성 업체 어댑터. none = 미연결(생성 불가), mock = 개발용 테스트 영상(비용 0) */
-  VIDEO_PROVIDER: z.enum(['none', 'mock']).default('mock'),
+  VIDEO_PROVIDER: z.enum(['none', 'mock', 'vivix']).default('mock'),
   /** 회원·게스트 1명당 24시간 최대 생성 수 */
   VIDEO_DAILY_LIMIT: z.coerce.number().int().min(0).default(10),
+  /** Vivix 영상 생성 API 키 (어댑터 연결 전까지는 읽기만 한다. 값은 .env 에만) */
+  VIVIX_API_KEY: z.string().min(1).optional(),
+  /** Vivix 모델: vivix-w1.2(가장 저렴) / -fast / -ultrafast / -auto */
+  VIVIX_MODEL: z.enum(['vivix-w1.2', 'vivix-w1.2-fast', 'vivix-w1.2-ultrafast', 'vivix-w1.2-auto']).default('vivix-w1.2'),
+  /** Vivix 해상도 (높을수록 비쌈) */
+  VIVIX_RESOLUTION: z.enum(['720p', '1080p', '1440p']).default('720p'),
 
   // ── 구글 로그인 (Google Cloud Console → OAuth 클라이언트 ID, 웹 애플리케이션) ──
   /** 세 값이 모두 있어야 켜진다. 비어 있으면 앱의 구글 버튼은 '준비 중'으로 보인다. */
@@ -134,6 +140,9 @@ export type ConversationEnv = z.infer<typeof conversationEnvSchema>;
 
 export const apiEnvSchema = z.object(apiEnvShape).superRefine((env, ctx) => {
   checkLlmUrl(env, ctx);
+  if (env.VIDEO_PROVIDER === 'vivix' && !env.VIVIX_API_KEY) {
+    ctx.addIssue({ code: 'custom', path: ['VIVIX_API_KEY'], message: 'VIDEO_PROVIDER=vivix 이면 VIVIX_API_KEY 가 필요합니다.' });
+  }
   if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
     ctx.addIssue({
       code: 'custom',

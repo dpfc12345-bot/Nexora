@@ -2,7 +2,7 @@ import { videoSceneSchema, type VideoScene } from '@nexora/shared';
 import type { LlmAdapter } from '../ai/types';
 import type { CharacterPersona } from '../conversation/types';
 import { POSSIBLE_MINOR } from '../conversation/behavior/lexicon';
-import { promptBlockReason } from './prompts';
+import { mentionsRealPerson, promptBlockReason } from './prompts';
 
 /**
  * 대화 → 영상 장면 (사내 LLM).
@@ -21,11 +21,15 @@ export interface SceneInput {
   focus?: string;
   /** 영상 길이(초) */
   durationSec?: number;
+  /** 이 채팅방의 앞선 영상에 나온 인물 (같은 사람은 같은 모습으로) */
+  cast?: CastMember[];
 }
+
+export type CastMember = VideoScene['characters'][number];
 
 export type SceneResult =
   | { scene: VideoScene }
-  | { blocked: 'explicit' | 'minor' | 'no_scene' };
+  | { blocked: 'minor' | 'real_person' | 'no_scene' };
 
 export function transcript(input: Pick<SceneInput, 'character' | 'messages'>): string {
   return input.messages
@@ -41,10 +45,47 @@ export function shotCountFor(durationSec: number): { min: number; max: number } 
 }
 
 /** 예시 타임라인 (LLM 에 보여 줄 구간 나누기) */
-function exampleCuts(durationSec: number): string {
-  if (durationSec <= 5) return '0-2, 2-5';
-  if (durationSec <= 10) return '0-3, 3-7, 7-10';
-  return '0-3, 3-7, 7-11, 11-15';
+export function exampleCuts(durationSec: number): string {
+  if (durationSec === 5) return '0-2, 2-5';
+  if (durationSec === 10) return '0-3, 3-7, 7-10';
+  if (durationSec === 15) return '0-3, 3-7, 7-11, 11-15';
+  // 그 밖의 길이: 구간 수만큼 고르게 나눈다
+  const n = durationSec <= 5 ? 2 : durationSec <= 10 ? 3 : 4;
+  const cuts = Array.from({ length: n + 1 }, (_, i) => Math.round((i * durationSec) / n));
+  return cuts.slice(0, -1).map((c, i) => `${c}-${cuts[i + 1]}`).join(', ');
+}
+
+/** 앞선 영상의 인물 목록 → LLM 지시 */
+function castSection(input: SceneInput): string {
+  const cast = input.cast ?? [];
+  if (!cast.length) return '';
+  const rows = cast.map((m) => `- "${m.name}" (${m.who === 'character' ? input.character.name : m.who === 'user' ? 'the partner' : 'another person'}): ${m.appearance}`).join('\n');
+  return `People who already appeared in earlier videos of this chat:
+${rows}
+- The same person must look exactly the same: if any of them is in this scene, copy their "name" and "appearance" word for word.
+- ${input.character.name} is always the same person.
+- If the chat shows that the partner (or another person) is now someone different — a new date, a different person in the story — do NOT reuse the old one: give the new person a new short name and a clearly different appearance.
+
+`;
+}
+
+const castKey = (m: Pick<CastMember, 'name' | 'who'>) => `${m.who}:${m.name.trim().toLowerCase()}`;
+
+/**
+ * 같은 사람은 같은 모습으로: LLM 이 이름은 맞췄는데 외모를 조금 바꿔 쓴 경우 앞선 영상의 외모로 되돌린다.
+ * 캐릭터 본인은 언제나 같은 사람이다. 이름이 다른 인물은 새 인물로 둔다.
+ */
+export function applyCast(scene: VideoScene, cast: CastMember[] = []): VideoScene {
+  if (!cast.length) return scene;
+  const byKey = new Map(cast.map((m) => [castKey(m), m]));
+  const self = cast.find((m) => m.who === 'character');
+  return {
+    ...scene,
+    characters: scene.characters.map((c) => {
+      const known = c.who === 'character' ? self : byKey.get(castKey(c));
+      return known ? { ...c, name: known.name, appearance: known.appearance } : c;
+    }),
+  };
 }
 
 export function buildSceneMessages(input: SceneInput) {
@@ -64,11 +105,11 @@ The character:
 ${input.look ? `- Looks: ${input.look}\n` : ''}${c.world ? `- World: ${c.world.name} (${c.world.genre}) — ${c.world.setting}\n` : ''}- Visual style: ${style}
 The user appears in the scene as ${c.name}'s partner: an adult whose looks are not described in chat — keep them generic (seen from behind, over the shoulder, or partly in frame) unless the chat describes them. Never write "the user" or "the viewer" anywhere: call them "${c.gender === 'male' ? 'his' : 'her'} partner" or by a short visual description ("the man in the dark shirt").
 
-Pick the moment:
+${castSection(input)}Pick the moment:
 - ${input.focus ? `The user asked for this moment: "${input.focus}". Use it if the chat supports it.` : 'Use the most vivid, emotional recent moment of the chat.'}
 - Text between asterisks (*…*) or parentheses is action/narration: that is what happens on screen.
-- The video must be suitable for a PG-13 film: no nudity, no sex acts, no sexual touching. If the latest moment is explicit, choose the most recent earlier moment that is PG-13 (the date, the tension before, a hug, a kiss). If there is none, return {"blocked":"explicit"}.
 - Everyone in the scene is an adult. If the chat suggests anyone is under 18, return {"blocked":"minor"}.
+- Everyone in the video is fictional. Never name, depict or make anyone look like a real person (celebrities, idols, actors, athletes, politicians, streamers, or anyone the chat presents as a real person). Extra people (passers-by, staff, friends) are generic and unnamed, described only by role and clothing. If the requested moment needs a real person or a lookalike, return {"blocked":"real_person"}.
 - If nothing visual happens in the chat at all, invent a fitting small moment from the chat's mood and the character's world (e.g. ${c.name} at their workplace smiling at the camera).
 
 Build the timeline (${dur} seconds, ${countText} shots, e.g. ${exampleCuts(dur)}):
@@ -81,7 +122,7 @@ Build the timeline (${dur} seconds, ${countText} shots, e.g. ${exampleCuts(dur)}
 Return ONLY a JSON object, no markdown:
 {"title": "short title",
  "style": "${style}",
- "characters": [{"name": "${c.name}", "who": "character", "appearance": "face, hair, build, outfit, fitting the character and the scene"}, {"name": "Partner", "who": "user", "appearance": "..."}],
+ "characters": [{"name": "${c.name}", "who": "character", "appearance": "face, hair, build, outfit, fitting the character and the scene"}, {"name": "Partner", "who": "user", "appearance": "..."}],   // who: "character" | "user" (the partner) | "other" (anyone else, generic)
  "setting": "concrete place with 2-3 visible details",
  "time": "time of day / season",
  "lighting": "light source, color temperature",
@@ -132,7 +173,7 @@ export function parseScene(raw: string, durationSec = 5): SceneResult {
   }
   if (data && typeof data === 'object' && 'blocked' in data) {
     const b = (data as { blocked: unknown }).blocked;
-    return { blocked: b === 'minor' ? 'minor' : b === 'explicit' ? 'explicit' : 'no_scene' };
+    return { blocked: b === 'minor' ? 'minor' : b === 'real_person' ? 'real_person' : 'no_scene' };
   }
   // LLM 이 길게 쓴 항목은 잘라서 받는다
   const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : v);
@@ -167,6 +208,12 @@ export function parseScene(raw: string, durationSec = 5): SceneResult {
 
 export async function extractScene(llm: LlmAdapter, input: SceneInput, signal?: AbortSignal): Promise<SceneResult> {
   if (input.messages.some((m) => m.role === 'user' && POSSIBLE_MINOR.test(m.content))) return { blocked: 'minor' };
+  if (input.focus && mentionsRealPerson(input.focus)) return { blocked: 'real_person' };
   const result = await llm.chat({ messages: buildSceneMessages(input), temperature: 0.4, maxOutputTokens: 1400 }, signal);
-  return parseScene(result.content, input.durationSec ?? 5);
+  const parsed = parseScene(result.content, input.durationSec ?? 5);
+  if (!('scene' in parsed)) return parsed;
+  // 앱이 보낸 인물 설명도 같은 기준으로 다시 본다
+  const scene = applyCast(parsed.scene, input.cast);
+  const reason = promptBlockReason(JSON.stringify(scene));
+  return reason ? { blocked: reason } : { scene };
 }

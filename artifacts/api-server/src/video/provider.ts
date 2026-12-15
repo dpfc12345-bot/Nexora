@@ -1,4 +1,5 @@
-import type { VideoAspectRatio, VideoModelId, VideoModelInfo } from '@nexora/shared';
+import { VIDEO_ASPECT_RATIOS, VIDEO_DURATIONS, VIDEO_RESOLUTIONS, type VideoAspectRatio, type VideoModelId, type VideoModelInfo, type VideoResolution } from '@nexora/shared';
+import { VivixVideoProvider } from './vivix';
 
 /**
  * 외부 영상 생성 업체 어댑터 (Seedance, Wan 등).
@@ -15,8 +16,11 @@ export interface VideoSubmitInput {
   negativePrompt?: string;
   durationSec: number;
   aspectRatio: VideoAspectRatio;
-  /** 첫 장면/참조 이미지 (캐릭터 대표 이미지, 전체 주소) */
+  resolution: VideoResolution;
+  /** 첫 장면/참조 이미지 (우리 서버에 등록된 캐릭터 대표 이미지, 전체 주소). 다른 이미지는 절대 넘기지 않는다 */
   imageUrl?: string;
+  /** 같은 이미지의 로컬 파일 (업체가 우리 주소를 못 받을 때 base64 로 올리는 용도) */
+  imagePath?: string;
 }
 
 export type VideoProviderStatus =
@@ -31,10 +35,31 @@ export interface VideoProvider {
   status(job: { id: string; providerJobId: string; createdAt: Date; aspectRatio: string }, signal?: AbortSignal): Promise<VideoProviderStatus>;
 }
 
-const BASE_MODELS: Omit<VideoModelInfo, 'providerModel'>[] = [
-  { id: 'seedance', label: 'Seedance', durations: [5, 10, 15], aspectRatios: ['9:16', '16:9', '1:1'], imageReference: true },
-  { id: 'wan', label: 'Wan', durations: [5, 10, 15], aspectRatios: ['9:16', '16:9', '1:1'], imageReference: true },
-];
+/**
+ * 지금 쓰는 영상 모델: Vivix W1.2 (5~15초, 720p/1080p/1440p).
+ * 1초당 비용은 Vivix 문서(2026-12-15 확인)의 vivix-w1.2 기준. 할인가라 바뀔 수 있어 참고용으로만 쓴다.
+ */
+export const VIVIX_USD_PER_SECOND: Record<string, Partial<Record<VideoResolution, number>>> = {
+  'vivix-w1.2': { '720p': 0.005, '1080p': 0.01, '1440p': 0.015 },
+  'vivix-w1.2-auto': { '720p': 0.009, '1080p': 0.019, '1440p': 0.0285 },
+  'vivix-w1.2-fast': { '720p': 0.016, '1080p': 0.03, '1440p': 0.045 },
+  'vivix-w1.2-ultrafast': { '720p': 0.028, '1080p': 0.04, '1440p': 0.06 },
+};
+
+export function vivixModelInfo(providerModel: string, defaultResolution: VideoResolution = '720p'): VideoModelInfo {
+  const usd = VIVIX_USD_PER_SECOND[providerModel];
+  return {
+    id: 'vivix', label: 'Vivix W1.2', providerModel,
+    durations: [...VIDEO_DURATIONS],
+    aspectRatios: [...VIDEO_ASPECT_RATIOS],
+    imageReference: true,
+    // 기본 화질을 맨 앞에
+    resolutions: [defaultResolution, ...VIDEO_RESOLUTIONS.filter((r) => r !== defaultResolution)],
+    ...(usd ? { usdPerSecond: usd } : {}),
+  };
+}
+
+const BASE_MODELS: Omit<VideoModelInfo, 'providerModel'>[] = [vivixModelInfo('vivix-w1.2')];
 
 /** 비용 0. 몇 초 뒤 '완료'되고, 이 API 가 그린 움직이는 테스트 그림(SVG)을 결과로 준다. */
 export class MockVideoProvider implements VideoProvider {
@@ -62,9 +87,17 @@ export class UnconfiguredVideoProvider implements VideoProvider {
   async status(): Promise<VideoProviderStatus> { return { state: 'failed', error: 'No video provider is configured' }; }
 }
 
-export function createVideoProvider(env: { VIDEO_PROVIDER?: 'none' | 'mock' }): VideoProvider {
+export function createVideoProvider(env: {
+  VIDEO_PROVIDER?: 'none' | 'mock' | 'vivix';
+  VIVIX_API_KEY?: string;
+  VIVIX_MODEL?: string;
+  VIVIX_RESOLUTION?: '720p' | '1080p' | '1440p';
+}): VideoProvider {
   switch (env.VIDEO_PROVIDER ?? 'mock') {
     case 'mock': return new MockVideoProvider();
+    case 'vivix':
+      if (!env.VIVIX_API_KEY) return new UnconfiguredVideoProvider();
+      return new VivixVideoProvider({ apiKey: env.VIVIX_API_KEY, model: env.VIVIX_MODEL ?? 'vivix-w1.2', resolution: env.VIVIX_RESOLUTION ?? '720p' });
     case 'none':
     default: return new UnconfiguredVideoProvider();
   }

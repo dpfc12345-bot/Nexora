@@ -376,6 +376,8 @@ model VideoJob {
   negativePrompt String?     @db.VarChar(600)
   durationSec    Int         @db.SmallInt
   aspectRatio    String      @db.VarChar(8)
+  /// 720p | 1080p | 1440p
+  resolution     String?     @db.VarChar(8)
   imageUrl       String?     @db.VarChar(600)
   providerJobId  String?     @db.VarChar(200)
   resultUrl      String?     @db.VarChar(1000)

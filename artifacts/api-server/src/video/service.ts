@@ -1,9 +1,10 @@
-import type { VideoAspectRatio, VideoDraftResponse, VideoIdeasResponse, VideoModelId, VideoModelInfo } from '@nexora/shared';
+import type { VideoAspectRatio, VideoResolution, VideoDraftResponse, VideoIdeasResponse, VideoModelId, VideoModelInfo } from '@nexora/shared';
 import type { LlmAdapter } from '../ai/types';
 import type { CharacterPersona } from '../conversation/types';
-import { extractScene } from './scene';
+import { extractScene, type CastMember } from './scene';
 import { suggestIdeas, type IdeasInput } from './ideas';
 import { formatVideoPrompt, promptBlockReason } from './prompts';
+import { checkRealPerson } from './realperson';
 import type { VideoProvider } from './provider';
 import { TERMINAL_STATUSES, isOwnedBy, type VideoJobRow, type VideoJobStore, type VideoOwner } from './store';
 
@@ -24,6 +25,7 @@ export interface DraftInput {
   memory?: string;
   focus?: string;
   durationSec?: number;
+  cast?: CastMember[];
 }
 
 export interface JobInput {
@@ -34,13 +36,19 @@ export interface JobInput {
   negativePrompt?: string;
   durationSec: number;
   aspectRatio: VideoAspectRatio;
-  /** 캐릭터 대표 이미지 (전체 주소) */
+  resolution?: VideoResolution;
+  /** 캐릭터 대표 이미지 (전체 주소). 우리 서버에 등록된 캐릭터 그림만 넘어온다 */
   imageUrl?: string;
+  /** 대표 이미지 파일 (로컬). 업체가 우리 주소에 접근할 수 없을 때 어댑터가 직접 올린다 */
+  imagePath?: string;
+  /** 실존 인물 검사에서 허용할 우리 캐릭터 이름 (스튜디오 캐릭터는 비운다) */
+  fictionalNames?: string[];
 }
 
 export type JobResult =
   | { kind: 'ok'; job: VideoJobRow }
-  | { kind: 'blocked'; reason: 'explicit' | 'minor' }
+  | { kind: 'blocked'; reason: 'explicit' | 'minor' | 'real_person' }
+  | { kind: 'check_failed' }
   | { kind: 'limit' }
   | { kind: 'conflict' }
   | { kind: 'unsupported' };
@@ -79,10 +87,19 @@ export function createVideoService({ llm, provider, store, dailyLimit }: VideoSe
     if (previous) return isOwnedBy(previous, owner) ? { kind: 'ok', job: previous } : { kind: 'conflict' };
     const info = modelInfo(input.model);
     if (!info || !info.durations.includes(input.durationSec) || !info.aspectRatios.includes(input.aspectRatio)) return { kind: 'unsupported' };
+    const resolution = input.resolution ?? info.resolutions[0]!;
+    if (!info.resolutions.includes(resolution)) return { kind: 'unsupported' };
     // 사용자가 프롬프트를 고칠 수 있으므로 다시 검사한다
     const reason = promptBlockReason(input.prompt);
     if (reason) return { kind: 'blocked', reason };
     if ((await remainingToday(owner)) <= 0) return { kind: 'limit' };
+    // 딥페이크 방지: 최종 프롬프트에 실존 인물이 있는지 사내 LLM 이 한 번 더 본다. 판단이 안 되면 만들지 않는다.
+    try {
+      if ((await checkRealPerson(llm, input.prompt, input.fictionalNames ?? [])) === 'real_person') return { kind: 'blocked', reason: 'real_person' };
+    } catch (err) {
+      console.error(`[video] real-person check failed: ${err instanceof Error ? err.message : 'unknown'}`);
+      return { kind: 'check_failed' };
+    }
 
     let job = await store.create(owner, {
       requestId: input.requestId,
@@ -93,6 +110,7 @@ export function createVideoService({ llm, provider, store, dailyLimit }: VideoSe
       prompt: input.prompt,
       durationSec: input.durationSec,
       aspectRatio: input.aspectRatio,
+      resolution,
       ...(input.negativePrompt ? { negativePrompt: input.negativePrompt } : {}),
       ...(input.imageUrl && info.imageReference ? { imageUrl: input.imageUrl } : {}),
     });
@@ -104,8 +122,10 @@ export function createVideoService({ llm, provider, store, dailyLimit }: VideoSe
         prompt: input.prompt,
         durationSec: input.durationSec,
         aspectRatio: input.aspectRatio,
+        resolution,
         ...(input.negativePrompt ? { negativePrompt: input.negativePrompt } : {}),
         ...(job.imageUrl ? { imageUrl: job.imageUrl } : {}),
+        ...(job.imageUrl && input.imagePath ? { imagePath: input.imagePath } : {}),
       });
       job = await store.update(job.id, { status: 'RUNNING', providerJobId });
     } catch (err) {

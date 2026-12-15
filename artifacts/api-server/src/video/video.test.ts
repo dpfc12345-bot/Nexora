@@ -1,9 +1,14 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { seedCatalog } from '../discovery/catalog';
+import { PORTRAIT_FILES, portraitPath } from './portraits';
 import type { VideoScene } from '@nexora/shared';
 import type { LlmAdapter } from '../ai/types';
 import type { CharacterPersona } from '../conversation/types';
-import { buildSceneMessages, normalizeShots, parseScene } from './scene';
-import { formatVideoPrompt, promptBlockReason } from './prompts';
+import { applyCast, buildSceneMessages, exampleCuts, normalizeShots, parseScene } from './scene';
+import { VivixVideoProvider } from './vivix';
+import { formatVideoPrompt, mentionsRealPerson, promptBlockReason } from './prompts';
 import { MockVideoProvider } from './provider';
 import { buildIdeasMessages, parseIdeas } from './ideas';
 import { createInMemoryVideoJobStore } from './store';
@@ -34,9 +39,13 @@ const scene: VideoScene = {
   camera: 'handheld, intimate, shallow focus',
 };
 
-const fakeLlm = (content: string): LlmAdapter => ({
+/** 장면 정리 요청엔 content, 실존 인물 검사 요청엔 verdict 로 답하는 가짜 LLM */
+const fakeLlm = (content: string, verdict = 'FICTIONAL'): LlmAdapter => ({
   name: 'fake', model: 'fake', supportsStreaming: false,
-  async chat() { return { content, model: 'fake' }; },
+  async chat(req) {
+    const deepfakeCheck = req.messages[0]?.content.includes('prevent deepfakes');
+    return { content: deepfakeCheck ? verdict : content, model: 'fake' };
+  },
   async *streamChat() { yield content; },
 });
 
@@ -57,20 +66,55 @@ describe('video prompts', () => {
     expect(prompt).toContain('Timeline:\n[0-3s] Wide shot');
     expect(negativePrompt).toMatch(/nudity/);
   });
+  it('formats a Vivix prompt with first/then/finally and approximate seconds', () => {
+    const { prompt, negativePrompt } = formatVideoPrompt('vivix', scene);
+    const lines = prompt.split('\n');
+    expect(lines[1]).toBe('First (about 0-3s), wide shot, slow dolly in: Yuna peeks out from behind the counter, eyes darting to the door.');
+    expect(lines[2]).toContain('Then (about 3-7s), medium close-up:');
+    expect(lines[3]).toMatch(/^Finally \(about 7-10s\): /);
+    expect(prompt).toContain('No on-screen text');
+    expect(negativePrompt).toBeUndefined();
+  });
+  it('splits any length into example cuts', () => {
+    expect(exampleCuts(7)).toBe('0-2, 2-5, 5-7');
+    expect(exampleCuts(12)).toBe('0-3, 3-6, 6-9, 9-12');
+  });
   it('uses an anime lead for illustrated characters', () => {
     expect(formatVideoPrompt('seedance', { ...scene, style: 'anime' }).prompt).toMatch(/^Anime-style/);
   });
-  it('blocks explicit or minor content in (edited) prompts', () => {
-    expect(promptBlockReason('She slowly undresses, naked on the bed')).toBe('explicit');
+  it('blocks minors and real people in (edited) prompts', () => {
     expect(promptBlockReason('a high school girl in uniform kisses him')).toBe('minor');
+    expect(promptBlockReason('Yuna looks exactly like Taylor Swift')).toBe('real_person');
+    expect(promptBlockReason('아이유 닮은 여자가 웃는다')).toBe('real_person');
+    expect(promptBlockReason('make her face look like my ex')).toBe('real_person');
     expect(promptBlockReason(formatVideoPrompt('seedance', scene).prompt)).toBeNull();
+    // 일반 단어와 겹치는 이름은 정규식이 아니라 LLM 검사가 맡는다
+    expect(promptBlockReason('사나운 바람 속에서 태연하게 우산을 공유한다')).toBeNull();
+  });
+  it('does not flag any of our own characters as real people', () => {
+    for (const { character: c } of seedCatalog()) {
+      const text = [c.name, c.bio, c.ko?.name, c.ko?.bio, c.ja?.name, c.zh?.name].filter(Boolean).join(' ');
+      expect(mentionsRealPerson(text), c.id).toBe(false);
+    }
+  });
+});
+
+describe('reference images', () => {
+  it('uses the same portrait list as the app, and every file exists', () => {
+    const ui = readFileSync(path.resolve(process.cwd(), '../nexora-mobile/components/NexoraUI.tsx'), 'utf8');
+    const block = ui.slice(ui.indexOf('const PORTRAITS'), ui.indexOf('};', ui.indexOf('const PORTRAITS')));
+    const app = Object.fromEntries([...block.matchAll(/^\s+(\w+): require\('\.\.\/assets\/images\/([\w.-]+)'\)/gm)].map((m) => [m[1], m[2]]));
+    expect(PORTRAIT_FILES).toEqual(app);
+    for (const key of Object.keys(PORTRAIT_FILES)) expect(portraitPath(key), key).toBeDefined();
+    expect(portraitPath('../../etc/passwd')).toBeUndefined();
   });
 });
 
 describe('scene extraction', () => {
-  it('asks for a PG-13 moment and includes the chat', () => {
+  it('keeps everyone fictional and includes the chat', () => {
     const [system, user] = buildSceneMessages({ character: yuna, messages: [{ role: 'user', content: '*그녀의 손을 잡았다' }] });
-    expect(system!.content).toMatch(/PG-13/);
+    expect(system!.content).toContain('Never name, depict or make anyone look like a real person');
+    expect(system!.content).toContain('Extra people (passers-by, staff, friends) are generic and unnamed');
     expect(system!.content).toContain('Yuna Rose (woman, 25 years old');
     expect(user!.content).toContain('USER: *그녀의 손을 잡았다');
   });
@@ -79,9 +123,10 @@ describe('scene extraction', () => {
     expect('scene' in r && r.scene.setting.length).toBe(300);
   });
   it('passes through blocked answers and rejects junk', () => {
-    expect(parseScene('{"blocked":"explicit"}')).toEqual({ blocked: 'explicit' });
+    expect(parseScene('{"blocked":"real_person"}')).toEqual({ blocked: 'real_person' });
+    expect(parseScene('{"blocked":"minor"}')).toEqual({ blocked: 'minor' });
     expect(parseScene('no json here')).toEqual({ blocked: 'no_scene' });
-    expect(parseScene(JSON.stringify({ ...scene, shots: [{ start: 0, end: 5, action: 'she takes off her clothes, fully naked' }] }))).toEqual({ blocked: 'explicit' });
+    expect(parseScene(JSON.stringify({ ...scene, shots: [{ start: 0, end: 5, action: 'Yuna, who looks like Zendaya, waves' }] }))).toEqual({ blocked: 'real_person' });
   });
   it('asks for a timeline that fits the chosen length', () => {
     const sys = buildSceneMessages({ character: yuna, durationSec: 15, messages: [{ role: 'user', content: 'hi' }] })[0]!.content;
@@ -98,19 +143,48 @@ describe('scene extraction', () => {
   });
 });
 
+describe('same people across a chat’s videos', () => {
+  const cast = [
+    { name: 'Yuna Rose', who: 'character' as const, appearance: 'long wavy brown hair, cream hoodie' },
+    { name: 'Minjun', who: 'user' as const, appearance: 'tall man, short black hair, navy coat' },
+  ];
+  it('tells the scene writer who appeared before and when to switch', () => {
+    const sys = buildSceneMessages({ character: yuna, cast, messages: [{ role: 'user', content: 'hi' }] })[0]!.content;
+    expect(sys).toContain('"Minjun" (the partner): tall man, short black hair, navy coat');
+    expect(sys).toContain('copy their "name" and "appearance" word for word');
+    expect(sys).toContain('do NOT reuse the old one');
+  });
+  it('restores the saved look for the same person and keeps new people new', () => {
+    const drifted: VideoScene = { ...scene, characters: [
+      { name: 'Yuna Rose', who: 'character', appearance: 'short pink hair' },
+      { name: 'minjun', who: 'user', appearance: 'man in a grey suit' },
+      { name: 'Doyun', who: 'other', appearance: 'bartender with glasses' },
+    ] };
+    const out = applyCast(drifted, cast).characters;
+    expect(out[0]!.appearance).toBe('long wavy brown hair, cream hoodie');
+    expect(out[1]).toEqual({ name: 'Minjun', who: 'user', appearance: 'tall man, short black hair, navy coat' });
+    expect(out[2]!.appearance).toBe('bartender with glasses');
+  });
+  it('blocks a saved cast that points at a real person', async () => {
+    const svc = createVideoService({ llm: fakeLlm(JSON.stringify(scene)), provider: new MockVideoProvider(0), store: createInMemoryVideoJobStore(), dailyLimit: 5 });
+    const d = await svc.draft({ character: yuna, model: 'vivix', cast: [{ name: 'You', who: 'user', appearance: 'looks exactly like Tom Cruise' }], messages: [{ role: 'user', content: 'hi' }] });
+    expect(d.blocked).toBe('real_person');
+  });
+});
+
 describe('scene ideas', () => {
   const idea = (o: object = {}) => ({ title: '우산 속 고백', summary: '비 오는 카페 앞, 유나가 우산 아래로 다가온다.', durationSec: 15, focus: 'Outside the café in the rain, Yuna steps under the umbrella and smiles.', ...o });
   it('asks for ideas with titles in the chat language and an English focus', () => {
     const sys = buildIdeasMessages({ character: yuna, locale: 'ko', messages: [{ role: 'user', content: 'hi' }] })[0]!.content;
     expect(sys).toContain('written in Korean');
-    expect(sys).toMatch(/PG-13/);
+    expect(sys).toContain('Never name, depict or make anyone look like a real person');
   });
-  it('keeps valid ideas, fixes bad lengths and drops explicit ones', () => {
-    const r = parseIdeas(JSON.stringify({ ideas: [idea(), idea({ durationSec: 7 }), idea({ focus: 'she undresses, fully naked' }), { title: 1 }] }));
+  it('keeps valid ideas, fixes bad lengths and drops real-person ones', () => {
+    const r = parseIdeas(JSON.stringify({ ideas: [idea(), idea({ durationSec: 7 }), idea({ focus: 'Yuna dressed as Taylor Swift on stage' }), { title: 1 }] }));
     expect('ideas' in r && r.ideas.map((i) => i.durationSec)).toEqual([15, 10]);
   });
-  it('reports explicit when every idea is explicit, and passes blocked answers', () => {
-    expect(parseIdeas(JSON.stringify({ ideas: [idea({ summary: '섹스 장면' })] }))).toEqual({ blocked: 'explicit' });
+  it('passes blocked answers and rejects junk', () => {
+    expect(parseIdeas('{"blocked":"real_person"}')).toEqual({ blocked: 'real_person' });
     expect(parseIdeas('{"blocked":"minor"}')).toEqual({ blocked: 'minor' });
     expect(parseIdeas('nope')).toEqual({ blocked: 'no_scene' });
   });
@@ -122,18 +196,19 @@ describe('video service', () => {
     llm: fakeLlm(JSON.stringify(scene)), provider: new MockVideoProvider(0), store: createInMemoryVideoJobStore(), dailyLimit: limit,
   });
   const job = (requestId: string, prompt = formatVideoPrompt('seedance', scene).prompt) => ({
-    requestId, characterId: 'yuna', model: 'seedance' as const, prompt, durationSec: 5, aspectRatio: '9:16' as const,
+    requestId, characterId: 'yuna', model: 'vivix' as const, prompt, durationSec: 5, aspectRatio: '9:16' as const,
   });
 
   it('drafts a model-specific prompt from the chat', async () => {
-    const d = await make().draft({ character: yuna, model: 'wan', messages: [{ role: 'user', content: '숨겨줘서 고마워요' }] });
+    const d = await make().draft({ character: yuna, model: 'vivix', durationSec: 12, messages: [{ role: 'user', content: '숨겨줘서 고마워요' }] });
     expect(d.blocked).toBeUndefined();
-    expect(d.prompt).toContain('Subject: Yuna Rose');
-    expect(d.negativePrompt).toBeDefined();
+    expect(d.durationSec).toBe(12);
+    expect(d.prompt).toContain('First (about 0-');
+    expect(d.negativePrompt).toBeUndefined();
   });
   it('refuses to draft when the chat suggests a minor, without calling the LLM', async () => {
     const svc = createVideoService({ llm: { ...fakeLlm(''), chat: () => { throw new Error('should not be called'); } }, provider: new MockVideoProvider(0), store: createInMemoryVideoJobStore(), dailyLimit: 5 });
-    const d = await svc.draft({ character: yuna, model: 'seedance', messages: [{ role: 'user', content: '나 중학생인데' }] });
+    const d = await svc.draft({ character: yuna, model: 'vivix', messages: [{ role: 'user', content: '나 중학생인데' }] });
     expect(d.blocked).toBe('minor');
   });
   it('creates a job, is idempotent per requestId, and completes via the provider', async () => {
@@ -150,14 +225,74 @@ describe('video service', () => {
     expect(await svc.getJob({ kind: 'guest', id: 'someone-else' }, a.job.id)).toBeNull();
     expect((await svc.createJob({ kind: 'user', id: 'u2' }, job('req_aaaaaaaaaaaa'))).kind).toBe('conflict');
   });
-  it('enforces the daily limit and blocks explicit edits', async () => {
+  it('refuses a draft whose requested scene names a real person, without calling the LLM', async () => {
+    const svc = createVideoService({ llm: { ...fakeLlm(''), chat: () => { throw new Error('should not be called'); } }, provider: new MockVideoProvider(0), store: createInMemoryVideoJobStore(), dailyLimit: 5 });
+    const d = await svc.draft({ character: yuna, model: 'vivix', focus: '카리나랑 같이 걷는 장면', messages: [{ role: 'user', content: '안녕' }] });
+    expect(d.blocked).toBe('real_person');
+  });
+  it('runs the real-person check on the final prompt and fails closed', async () => {
+    const real = createVideoService({ llm: fakeLlm('', 'REAL'), provider: new MockVideoProvider(0), store: createInMemoryVideoJobStore(), dailyLimit: 5 });
+    expect(await real.createJob(owner, job('req_ffffffffffff'))).toEqual({ kind: 'blocked', reason: 'real_person' });
+    const unclear = createVideoService({ llm: fakeLlm('', 'maybe?'), provider: new MockVideoProvider(0), store: createInMemoryVideoJobStore(), dailyLimit: 5 });
+    expect((await unclear.createJob(owner, job('req_gggggggggggg'))).kind).toBe('check_failed');
+    expect(await unclear.remainingToday(owner)).toBe(5);
+  });
+  it('enforces the daily limit and blocks minor or real-person edits', async () => {
     const svc = make(1);
-    expect((await svc.createJob(owner, job('req_bbbbbbbbbbbb', 'She is fully naked on the bed, explicit sex scene'))).kind).toBe('blocked');
+    expect((await svc.createJob(owner, job('req_bbbbbbbbbbbb', 'Yuna kisses a lookalike of Brad Pitt in the rain'))).kind).toBe('blocked');
     expect((await svc.createJob(owner, job('req_cccccccccccc'))).kind).toBe('ok');
     expect((await svc.createJob(owner, job('req_dddddddddddd'))).kind).toBe('limit');
     expect(await svc.remainingToday(owner)).toBe(0);
   });
   it('rejects options the model does not support', async () => {
-    expect((await make().createJob(owner, { ...job('req_eeeeeeeeeeee'), durationSec: 7 })).kind).toBe('unsupported');
+    expect((await make().createJob(owner, { ...job('req_eeeeeeeeeeee'), durationSec: 20 })).kind).toBe('unsupported');
+    expect((await make().createJob(owner, { ...job('req_eeeeeeeeeeef'), model: 'wan' })).kind).toBe('unsupported');
+    const hd = await make().createJob(owner, { ...job('req_eeeeeeeeeeeg'), durationSec: 7, resolution: '1440p' });
+    expect(hd.kind === 'ok' && [hd.job.durationSec, hd.job.resolution]).toEqual([7, '1440p']);
+    const def = await make().createJob(owner, job('req_eeeeeeeeeeeh'));
+    expect(def.kind === 'ok' && def.job.resolution).toBe('720p');
+  });
+});
+
+describe('Vivix provider', () => {
+  type Call = { url: string; init: RequestInit };
+  const fakeFetch = (calls: Call[], replies: Record<string, unknown>) => (async (url: string | URL, init: RequestInit = {}) => {
+    calls.push({ url: String(url), init });
+    const key = Object.keys(replies).find((k) => String(url).includes(k));
+    const body = key ? replies[key] : { code: 20005, message: 'not found', data: null };
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }) as typeof fetch;
+  const base = { id: 'j1', model: 'vivix' as const, providerModel: 'vivix-w1.2', prompt: 'Yuna smiles.', durationSec: 8, aspectRatio: '9:16' as const, resolution: '1080p' as const };
+
+  it('uploads the character image, then creates one job with the chosen length and resolution', async () => {
+    const calls: Call[] = [];
+    const vivix = new VivixVideoProvider({ apiKey: 'test-key', model: 'vivix-w1.2', resolution: '720p', fetchImpl: fakeFetch(calls, {
+      '/v1/files/images': { code: 0, data: { url: 'https://files.vivix.example/ref.png' } },
+      '/v1/videos/jobs': { code: 0, data: { results: [{ job_id: 'job_123', status: 'queued' }] } },
+    }) });
+    const imagePath = portraitPath('yuna')!;
+    expect(await vivix.submit({ ...base, imageUrl: 'http://localhost/v1/video/ref/yuna.png', imagePath })).toEqual({ providerJobId: 'job_123' });
+    expect(calls.map((c) => c.url)).toEqual(['https://api.vivix.ai/v1/files/images', 'https://api.vivix.ai/v1/videos/jobs']);
+    expect((calls[0]!.init.headers as Record<string, string>).Authorization).toBe('Bearer test-key');
+    const body = JSON.parse(String(calls[1]!.init.body));
+    expect(body.model).toBe('vivix-w1.2');
+    expect(body.jobs).toHaveLength(1);
+    expect(body.jobs[0]).toMatchObject({ duration: 8, aspect_ratio: '9:16', resolution: '1080p', output_format: 'mp4', ref_images: [{ url: 'https://files.vivix.example/ref.png' }] });
+    expect(body.jobs[0].prompt).toMatch(/^The main character looks exactly like the person in Image 1/);
+  });
+  it('maps job status and hides vendor error text', async () => {
+    const make = (data: unknown) => new VivixVideoProvider({ apiKey: 'k', model: 'vivix-w1.2', resolution: '720p', fetchImpl: fakeFetch([], { '/v1/videos/jobs/': { code: 0, data } }) });
+    expect(await make({ status: 'processing' }).status({ providerJobId: 'job_1' })).toEqual({ state: 'running' });
+    expect(await make({ status: 'succeeded', video_url: 'https://v.vivix.ai/a.mp4' }).status({ providerJobId: 'job_1' })).toEqual({ state: 'succeeded', url: 'https://v.vivix.ai/a.mp4' });
+    expect(await make({ status: 'failed', error: { code: 'generation_timeout', message: 'internal detail' } }).status({ providerJobId: 'job_1' })).toEqual({ state: 'failed', error: 'The video took too long.' });
+  });
+  it('throws on a non-zero envelope code (e.g. moderation) so the job is marked failed', async () => {
+    const vivix = new VivixVideoProvider({ apiKey: 'k', model: 'vivix-w1.2', resolution: '720p', fetchImpl: fakeFetch([], { '/v1/videos/jobs': { code: 30009, message: 'restricted', data: null } }) });
+    await expect(vivix.submit(base)).rejects.toMatchObject({ code: 30009, rejectedContent: true });
+  });
+  it('lists 5–15 second lengths and three resolutions, default first', () => {
+    const [info] = new VivixVideoProvider({ apiKey: 'k', model: 'vivix-w1.2', resolution: '1080p' }).models();
+    expect(info!.durations).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+    expect(info!.resolutions).toEqual(['1080p', '720p', '1440p']);
   });
 });

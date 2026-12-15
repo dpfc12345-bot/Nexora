@@ -9,13 +9,17 @@ import { customCharacterSchema } from './qa-chat';
  */
 
 /** 영상 모델 계열. 실제 버전(예: 업체 API 의 모델 ID)은 서버 설정에서 정한다. */
-export const VIDEO_MODEL_IDS = ['seedance', 'wan'] as const;
+export const VIDEO_MODEL_IDS = ['seedance', 'wan', 'vivix'] as const;
 export type VideoModelId = (typeof VIDEO_MODEL_IDS)[number];
 
-export const VIDEO_ASPECT_RATIOS = ['9:16', '16:9', '1:1'] as const;
+export const VIDEO_ASPECT_RATIOS = ['9:16', '16:9', '1:1', '4:3', '3:4'] as const;
 export type VideoAspectRatio = (typeof VIDEO_ASPECT_RATIOS)[number];
 
-export const VIDEO_DURATIONS = [5, 10, 15] as const;
+/** 5~15초 (Vivix W1.2 가 지원하는 범위). 모델마다 실제로 되는 길이는 models 응답의 durations */
+export const VIDEO_DURATIONS = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] as const;
+
+export const VIDEO_RESOLUTIONS = ['720p', '1080p', '1440p'] as const;
+export type VideoResolution = (typeof VIDEO_RESOLUTIONS)[number];
 const durationSchema = z.number().int().refine((n) => (VIDEO_DURATIONS as readonly number[]).includes(n));
 
 export const VIDEO_LIMITS = {
@@ -34,6 +38,10 @@ export const videoModelInfoSchema = z.object({
   aspectRatios: z.array(z.enum(VIDEO_ASPECT_RATIOS)),
   /** 캐릭터 대표 이미지를 첫 장면(참조 이미지)으로 쓸 수 있는지 */
   imageReference: z.boolean(),
+  /** 고를 수 있는 화질 (첫 번째가 기본) */
+  resolutions: z.array(z.enum(VIDEO_RESOLUTIONS)).min(1),
+  /** 화질별 1초당 대략 비용 (USD, 참고용) */
+  usdPerSecond: z.partialRecord(z.enum(VIDEO_RESOLUTIONS), z.number()).optional(),
 });
 export type VideoModelInfo = z.infer<typeof videoModelInfoSchema>;
 
@@ -60,6 +68,12 @@ export const videoDraftRequestSchema = z.object({
   customCharacter: customCharacterSchema.optional(),
   /** 사용자가 원하는 장면 (비우면 최근 대화의 가장 인상적인 순간) */
   focus: z.string().max(300).optional(),
+  /** 이 채팅방에서 앞서 만든 영상에 나온 인물들 (같은 사람은 같은 모습으로 다시 나오게) */
+  cast: z.array(z.object({
+    name: z.string().max(60),
+    who: z.enum(['character', 'user', 'other']),
+    appearance: z.string().max(300),
+  })).max(6).optional(),
   /** 영상 길이(초). 길이에 맞춰 구간(샷)을 나눈다. 비우면 모델의 가장 짧은 길이 */
   durationSec: durationSchema.optional(),
 }).strict();
@@ -88,7 +102,7 @@ export type VideoIdea = z.infer<typeof videoIdeaSchema>;
 
 export const videoIdeasResponseSchema = z.object({
   ideas: z.array(videoIdeaSchema).max(5),
-  blocked: z.enum(['explicit', 'minor', 'no_scene']).optional(),
+  blocked: z.enum(['explicit', 'minor', 'real_person', 'no_scene']).optional(),
 });
 export type VideoIdeasResponse = z.infer<typeof videoIdeasResponseSchema>;
 
@@ -108,7 +122,8 @@ export const videoSceneSchema = z.object({
   style: z.enum(['realistic', 'anime']),
   characters: z.array(z.object({
     name: z.string().max(60),
-    who: z.enum(['character', 'user']),
+    /** character = 대화 캐릭터, user = 사용자(상대역), other = 그 밖의 인물 */
+    who: z.enum(['character', 'user', 'other']),
     appearance: z.string().max(300),
   })).min(1).max(3),
   setting: z.string().max(300),
@@ -128,7 +143,7 @@ export const videoDraftResponseSchema = z.object({
   prompt: z.string(),
   negativePrompt: z.string().optional(),
   /** 영상으로 만들 수 없는 대화 (노골적인 장면 등) */
-  blocked: z.enum(['explicit', 'minor', 'no_scene']).optional(),
+  blocked: z.enum(['explicit', 'minor', 'real_person', 'no_scene']).optional(),
   durationSec: z.number().int(),
   aspectRatio: z.enum(VIDEO_ASPECT_RATIOS),
 });
@@ -141,6 +156,8 @@ export const videoJobRequestSchema = z.object({
   negativePrompt: z.string().max(600).optional(),
   durationSec: durationSchema,
   aspectRatio: z.enum(VIDEO_ASPECT_RATIOS),
+  /** 화질 (비우면 모델의 기본 화질) */
+  resolution: z.enum(VIDEO_RESOLUTIONS).optional(),
   /** 재시도해도 두 번 만들지 않도록 앱이 만든 고유 키 */
   requestId: z.string().min(12).max(96).regex(/^[A-Za-z0-9_-]+$/),
 }).strict();
@@ -158,6 +175,7 @@ export const videoJobSchema = z.object({
   prompt: z.string(),
   durationSec: z.number().int(),
   aspectRatio: z.enum(VIDEO_ASPECT_RATIOS),
+  resolution: z.enum(VIDEO_RESOLUTIONS).nullable().optional(),
   /** 결과 영상 (mp4 등). mock 은 움직이는 테스트 그림(svg) */
   url: z.string().nullable(),
   error: z.string().nullable(),

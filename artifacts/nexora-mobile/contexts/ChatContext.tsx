@@ -47,6 +47,8 @@ export type ChatVideo = {
   error: string | null;
   aspectRatio: string;
   title?: string;
+  /** 이 영상에 나온 인물 (다음 영상에서 같은 사람은 같은 모습으로) */
+  cast?: { name: string; who: 'character' | 'user' | 'other'; appearance: string }[];
 };
 
 export type ChatThread = {
