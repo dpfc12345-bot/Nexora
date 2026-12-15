@@ -22,7 +22,7 @@ export default function AccountScreen() {
   React.useEffect(() => { setGenderErr(false); }, [user?.id]);
   const colors = useColors();
   const router = useRouter();
-  const { features } = useContent();
+  const { features, guestTrialUnlimited } = useContent();
   const insets = useSafeAreaInsets();
   const topInset = Platform.OS === 'web' ? Math.max(insets.top, 8) : insets.top;
   const ta = isRTL ? 'right' as const : 'left' as const;
@@ -105,7 +105,7 @@ export default function AccountScreen() {
           <View testID="account-guest" style={[styles.guest, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
             <Text style={{ color: colors.foreground, fontWeight: W.semibold, fontSize: 17, textAlign: ta }}>{copy.guest}</Text>
             <Text style={{ color: colors.mutedForeground, fontSize: 13, lineHeight: 19, marginTop: 4, textAlign: ta }}>{copy.guestBody}</Text>
-            {guestTrial ? <Text style={{ color: colors.accent, fontSize: 12.5, fontWeight: W.medium, marginTop: 8, textAlign: ta }}>{copy.trial(guestTrial.remaining, guestTrial.limit)}</Text> : null}
+            {guestTrial && !guestTrialUnlimited ? <Text style={{ color: colors.accent, fontSize: 12.5, fontWeight: W.medium, marginTop: 8, textAlign: ta }}>{copy.trial(guestTrial.remaining, guestTrial.limit)}</Text> : null}
             {status === 'error' ? (
               <Pressable testID="session-retry" accessibilityRole="button" onPress={() => void retrySession()} style={{ marginTop: 8 }}>
                 <Text style={{ color: colors.destructive, fontSize: 12.5, textAlign: ta }}>{error} · {copy.retry}</Text>

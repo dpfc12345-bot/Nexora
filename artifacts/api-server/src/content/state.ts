@@ -76,6 +76,16 @@ export function findWorld(id: string | undefined): CharacterWorld | undefined {
 
 export const appSettings = (): AppSettings => state.settings;
 
+/** 테스트 기간: 게스트 체험 답장 횟수 제한 끄기 (env GUEST_TRIAL_UNLIMITED) */
+let guestTrialUnlimited = false;
+export function setGuestTrialUnlimited(on: boolean): void {
+  guestTrialUnlimited = on;
+}
+/** DB 의 used 열(int4)에 들어가는 사실상 무제한 값 */
+const UNLIMITED_CAP = 1_000_000_000;
+/** 게스트 체험에서 실제로 적용하는 답장 한도 */
+export const guestTrialCap = (): number => (guestTrialUnlimited ? UNLIMITED_CAP : state.settings.operations.guestTrialLimit);
+
 /** GET /v1/content 응답 */
 export function appContent(): AppContent {
   const { home, notice, operations } = state.settings;
@@ -87,6 +97,7 @@ export function appContent(): AppContent {
     features: operations.features,
     maintenance: operations.maintenance,
     guestTrialLimit: operations.guestTrialLimit,
+    ...(guestTrialUnlimited ? { guestTrialUnlimited: true } : {}),
   };
 }
 

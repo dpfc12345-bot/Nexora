@@ -44,6 +44,8 @@ type ContentValue = {
   features: AppContent['features'];
   maintenance: AppContent['maintenance'];
   guestTrialLimit: number;
+  /** 테스트 기간: 게스트 체험 제한 없음 (체험 안내·소진 화면 숨김) */
+  guestTrialUnlimited: boolean;
   refresh: () => Promise<void>;
   /** 이번 실행 동안 닫은 공지 (공지 문구 기준) */
   dismissedNotices: ReadonlySet<string>;
@@ -112,6 +114,7 @@ export function ContentProvider({ children }: { children: ReactNode }) {
       features: content.features,
       maintenance: content.maintenance,
       guestTrialLimit: content.guestTrialLimit,
+      guestTrialUnlimited: !!content.guestTrialUnlimited,
       refresh,
       dismissedNotices: dismissed,
       dismissNotice,

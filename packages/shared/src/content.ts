@@ -102,5 +102,7 @@ export const appContentSchema = z.object({
   features: operationsSettingsSchema.shape.features,
   maintenance: operationsSettingsSchema.shape.maintenance,
   guestTrialLimit: z.number().int(),
+  /** 테스트 기간: 게스트 체험 제한 없음 (앱은 체험 안내·소진 화면을 숨긴다) */
+  guestTrialUnlimited: z.boolean().optional(),
 });
 export type AppContent = z.infer<typeof appContentSchema>;

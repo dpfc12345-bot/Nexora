@@ -30,7 +30,7 @@ export default function ChatScreen() {
   const myChar = isMyCharacterId(id) ? mine.get(id) : undefined;
   const profile = useCharacterQuery(isMyCharacterId(id) ? undefined : id);
   const router = useRouter();
-  const { features, guestTrialLimit } = useContent();
+  const { features, guestTrialLimit, guestTrialUnlimited } = useContent();
   const colors = useColors();
   const { locale, isRTL } = useLocale();
   const insets = useSafeAreaInsets();
@@ -158,8 +158,8 @@ export default function ChatScreen() {
   const turns = thread?.turns ?? [];
   const guest = chat.isGuest;
   const trial = chat.guestTrial;
-  const exhausted = guest && chat.trialExhausted;
-  const trialReady = !guest || (!!trial && trial.remaining > 0 && !chat.guestTrialLoading);
+  const exhausted = guest && chat.trialExhausted && !guestTrialUnlimited;
+  const trialReady = !guest || (!!trial && (guestTrialUnlimited || trial.remaining > 0) && !chat.guestTrialLoading);
   const canSend = !!thread && !pending && trialReady && draft.trim().length > 0;
   const authHref = (mode: 'register' | 'login') => `/auth?mode=${mode}&next=chat&characterId=${encodeURIComponent(snapshot!.id)}` as const;
   const lastIsUser = turns[turns.length - 1]?.role === 'user';
@@ -229,7 +229,7 @@ export default function ChatScreen() {
         </View>
         {infoOpen && (
           <View testID="chat-info-panel" style={[styles.infoPanel, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
-            {(guest ? [...copy.limits.slice(0, 2), ...copy.guestLimits] : copy.limits).map((l) => (
+            {(guest ? [...copy.limits.slice(0, 2), ...(guestTrialUnlimited ? copy.guestLimits.slice(1) : copy.guestLimits)] : copy.limits).map((l) => (
               <View key={l} style={[row, { gap: 8 }]}>
                 <View style={[styles.dot, { backgroundColor: colors.primary }]} />
                 <Text style={{ flex: 1, color: colors.secondaryForeground, fontSize: 13, lineHeight: 19, textAlign: ta }}>{l}</Text>
@@ -242,7 +242,7 @@ export default function ChatScreen() {
             </Pressable> : null}
           </View>
         )}
-        {guest && (
+        {guest && (!guestTrialUnlimited || !!chat.guestTrialError) && (
           <View testID="guest-trial-status" accessibilityLiveRegion="polite" style={[styles.trial, { backgroundColor: colors.primarySoft, borderColor: colors.primaryLine }, row]}>
             <Ionicons name={chat.guestTrialError ? 'alert-circle-outline' : 'sparkles-outline'} size={14} color={chat.guestTrialError ? colors.destructive : colors.accent} />
             <Text style={{ flex: 1, color: colors.secondaryForeground, fontSize: 12, lineHeight: 17, textAlign: ta }}>

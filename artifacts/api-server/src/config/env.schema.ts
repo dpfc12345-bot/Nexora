@@ -57,6 +57,8 @@ export const apiEnvShape = {
   // ── 사내 QA: LLM 채팅 테스트 엔드포인트 ──
   /** /v1/qa/chat 활성화 여부. production에서는 켤 수 없다. */
   QA_CHAT_ENABLED: booleanString().default(false),
+  /** 테스트 기간: 게스트 체험 답장 횟수 제한을 끈다 (게스트 체험 자체가 production에서는 꺼져 있다) */
+  GUEST_TRIAL_UNLIMITED: booleanString().default(false),
   /** 클라이언트 IP당 분당 최대 요청 수 */
   QA_CHAT_RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(20),
 

@@ -4,7 +4,7 @@ import { CUSTOM_CHARACTER_PREFIX, GUEST_TRIAL_TTL_MS, chatMemoryRequestSchema, g
 import { readCookie, sessionTokenHash } from '../../auth/session';
 import type { GuestDependencies } from '../../guest/dependencies';
 import type { TrialRecord } from '../../guest/store';
-import { appSettings, findCharacter, publishedCharacters } from '../../content/state';
+import { findCharacter, guestTrialCap, publishedCharacters } from '../../content/state';
 import { characterPersona } from '../../conversation/persona/character';
 import { rateLimitPerMinute, sendError } from '../middleware';
 import type { MemoryService } from '../../memory/service';
@@ -13,8 +13,8 @@ import { memoryTurn } from '../../memory/turn';
 export const GUEST_COOKIE = 'justu_trial';
 const hashToken = (token: string, secret: string) => sessionTokenHash(`guest:${token}`, secret);
 const summary = (trial: TrialRecord): GuestTrial => ({
-  limit: appSettings().operations.guestTrialLimit, used: trial.used,
-  remaining: Math.max(0, appSettings().operations.guestTrialLimit - trial.used), expiresAt: trial.expiresAt.toISOString(),
+  limit: guestTrialCap(), used: trial.used,
+  remaining: Math.max(0, guestTrialCap() - trial.used), expiresAt: trial.expiresAt.toISOString(),
 });
 
 /** 요청의 게스트 체험 세션 (쿠키). 없거나 만료됐으면 null */
