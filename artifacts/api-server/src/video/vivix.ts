@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { VideoModelInfo } from '@nexora/shared';
+import { NO_REFERENCE_LOOK, REFERENCE_IMAGE_PREFIX, REFERENCE_LOOK } from '@nexora/prompt-rules';
 import { vivixModelInfo, type VideoProvider, type VideoProviderStatus, type VideoSubmitInput } from './provider';
 
 /**
@@ -97,8 +98,8 @@ export class VivixVideoProvider implements VideoProvider {
     // 참조 이미지를 쓰면 프롬프트에 "Image 1" 로 가리킨다 (문서 권장)
     // 이미지를 못 올렸으면 "Image 1" 언급을 빼서 없는 이미지를 가리키지 않게 한다
     const prompt = ref
-      ? `Image 1 shows ONLY the main character: use that face, hair and outfit for the main character and for no one else. Any other person has a clearly different face, hair and clothes.\n${input.prompt}`
-      : input.prompt.replace(/exactly as in Image 1 \(same face, hair, body and outfit\)/g, 'consistent look throughout');
+      ? `${REFERENCE_IMAGE_PREFIX}\n${input.prompt}`
+      : input.prompt.split(REFERENCE_LOOK).join(NO_REFERENCE_LOOK);
     const data = await this.call<{ results: { job_id: string; status: string }[] }>('/v1/videos/jobs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

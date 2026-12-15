@@ -1,0 +1,88 @@
+import type { SceneLike, SceneShot } from './types';
+
+/**
+ * 영상 모델에 보내는 프롬프트 안에 들어가는 고정 문구들.
+ * 영상 모델은 영어를 가장 잘 따르므로 모두 영어.
+ */
+
+/** 그림체 첫 문장 */
+export const STYLE_LEAD = {
+  anime: 'Anime-style 2D animation, clean line art, cel shading, expressive faces',
+  realistic: 'Cinematic live-action footage, photorealistic, natural skin texture, shallow depth of field',
+} as const;
+
+/** 참조 이미지(대표 이미지)가 있을 때 캐릭터 외모: 글로 쓴 머리색·옷이 이미지와 엇갈리지 않게 */
+export const REFERENCE_LOOK = 'exactly as in Image 1 (same face, hair, body and outfit)';
+/** 참조 이미지를 못 올렸을 때 REFERENCE_LOOK 대신 쓰는 말 (없는 이미지를 가리키지 않게) */
+export const NO_REFERENCE_LOOK = 'consistent look throughout';
+
+/** Vivix: 참조 이미지를 올렸을 때 프롬프트 맨 앞에 붙인다. Image 1 은 캐릭터에게만 쓴다 (상대역 복제 방지) */
+export const REFERENCE_IMAGE_PREFIX =
+  'Image 1 shows ONLY the main character: use that face, hair and outfit for the main character and for no one else. Any other person has a clearly different face, hair and clothes.';
+
+/** 모델별 마지막 줄 */
+export const CLOSING = {
+  seedance: 'Same faces and outfits in every shot, smooth natural motion, no on-screen text.',
+  wan: 'High detail, stable identity across shots, fluid natural motion, 24fps.',
+  vivix: 'Same faces and outfits throughout, smooth natural motion. No on-screen text, subtitles, watermarks or logos.',
+} as const;
+
+/** Wan 부정 프롬프트 */
+export const WAN_NEGATIVE_PROMPT =
+  'blurry, low quality, jpeg artifacts, distorted face, extra fingers, deformed hands, extra limbs, flickering, text, subtitles, watermark, logo, nudity';
+
+export const characterName = (scene: SceneLike) => scene.characters.find((c) => c.who === 'character')?.name ?? scene.characters[0]!.name;
+const partnerLabel = (p: { who: string; name: string }) => (p.who === 'user' ? 'the partner' : p.name);
+
+/**
+ * 인물 고정: 몇 명인지, 참조 이미지(Image 1)는 누구에게만 쓰는지, 상대역은 다른 사람이라는 걸 못 박는다.
+ * 막는 문제: 두 사람이 붙는 장면(키스 등)에서 상대역 얼굴이 캐릭터 얼굴로 바뀌어 '자기가 자기랑' 있는 영상.
+ */
+export function castLock(scene: SceneLike): string {
+  const main = characterName(scene);
+  const others = scene.characters.filter((c) => c.who !== 'character');
+  if (!others.length) return `Only one person in this video: ${main}.`;
+  const usesRef = scene.characters.some((c) => c.who === 'character' && /Image 1/.test(c.appearance));
+  const otherNames = others.map(partnerLabel).join(' and ');
+  return [
+    `Exactly ${scene.characters.length} different people in this video, the same people in every shot; nobody changes identity or is duplicated.`,
+    usesRef
+      ? `Only ${main} has the appearance from Image 1; ${otherNames} must NOT share ${main}'s hairstyle, outfit or facial features.`
+      : `${otherNames} must NOT share ${main}'s hairstyle, outfit or facial features.`,
+    screenSides(scene),
+  ].filter(Boolean).join(' ');
+}
+
+/**
+ * 화면 좌우 고정 (180도 규칙): 캐릭터는 왼쪽, 상대역은 오른쪽.
+ * 막는 문제: 컷이 바뀔 때 카메라가 반대편으로 넘어가 두 사람 자리가 뒤바뀌는 것.
+ * 두 사람일 때만 좌우를 정한다 (세 명 이상은 '넘어가지 말 것'만).
+ */
+export function screenSides(scene: SceneLike): string {
+  if (scene.characters.length < 2) return '';
+  const main = characterName(scene);
+  const other = scene.characters.find((c) => c.who !== 'character')!;
+  const sides = scene.characters.length === 2
+    ? `Screen positions never change: ${main} is always on the LEFT side of the frame and ${partnerLabel(other)} on the RIGHT, in every shot. `
+    : '';
+  return `${sides}The camera stays on the same side of the two people for the whole video (never crosses the line), filmed as one continuous take with smooth camera moves instead of hard cuts.`;
+}
+
+/** 인물 소개 한 줄 */
+export const people = (scene: SceneLike) =>
+  scene.characters.map((c) => `${c.who === 'user' ? 'Their partner' : `${c.name} (adult)`}: ${c.appearance}`).join('; ');
+
+/**
+ * 대사 한 줄: 누가, 무슨 언어로 말하는지 붙인다.
+ * 막는 문제: 상대역의 대사를 캐릭터가 말하는 것.
+ */
+export const spokenLine = (scene: SceneLike, shot: SceneShot) =>
+  shot.line
+    ? ` ${shot.speaker === 'partner' ? 'Their partner' : characterName(scene)} says softly${scene.dialogueLanguage ? ` in ${scene.dialogueLanguage}` : ''}: "${shot.line.replace(/"/g, "'")}"`
+    : '';
+
+/** 대사가 있으면 언어·발음·입 모양을 못 박는다 (한국어 채팅 → 한국어 대사) */
+export const dialogueNote = (scene: SceneLike) =>
+  scene.dialogueLanguage && scene.shots.some((s) => s.line)
+    ? `All spoken dialogue is in ${scene.dialogueLanguage}, exactly as written in quotes, with natural native ${scene.dialogueLanguage} pronunciation and matching lip sync.`
+    : '';

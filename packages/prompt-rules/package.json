@@ -1,0 +1,17 @@
+{
+  "name": "@nexora/prompt-rules",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Nexora prompt rules (video scene writing, model prompts, safety checks). No dependencies, plain text and functions only, so it can be reused in other projects.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@nexora/tsconfig": "workspace:*",
+    "typescript": "~6.0.3"
+  }
+}

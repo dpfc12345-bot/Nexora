@@ -1,7 +1,7 @@
 import { videoSceneSchema, type VideoScene } from '@nexora/shared';
 import type { LlmAdapter } from '../ai/types';
 import type { CharacterPersona } from '../conversation/types';
-import { POSSIBLE_MINOR } from '../conversation/behavior/lexicon';
+import { POSSIBLE_MINOR, REFERENCE_LOOK, exampleCuts, sceneWriterSystemPrompt, shotCountFor } from '@nexora/prompt-rules';
 import { mentionsRealPerson, promptBlockReason } from './prompts';
 
 /**
@@ -72,37 +72,8 @@ export function transcript(input: Pick<SceneInput, 'character' | 'messages'>): s
     .join('\n');
 }
 
-/** 길이별 구간 수: 한 구간은 2~5초가 자연스럽다 */
-export function shotCountFor(durationSec: number): { min: number; max: number } {
-  if (durationSec <= 5) return { min: 2, max: 2 };
-  if (durationSec <= 10) return { min: 3, max: 3 };
-  return { min: 3, max: 5 };
-}
-
-/** 예시 타임라인 (LLM 에 보여 줄 구간 나누기) */
-export function exampleCuts(durationSec: number): string {
-  if (durationSec === 5) return '0-2, 2-5';
-  if (durationSec === 10) return '0-3, 3-7, 7-10';
-  if (durationSec === 15) return '0-3, 3-7, 7-11, 11-15';
-  // 그 밖의 길이: 구간 수만큼 고르게 나눈다
-  const n = durationSec <= 5 ? 2 : durationSec <= 10 ? 3 : 4;
-  const cuts = Array.from({ length: n + 1 }, (_, i) => Math.round((i * durationSec) / n));
-  return cuts.slice(0, -1).map((c, i) => `${c}-${cuts[i + 1]}`).join(', ');
-}
-
-/** 앞선 영상의 인물 목록 → LLM 지시 */
-function castSection(input: SceneInput): string {
-  const cast = input.cast ?? [];
-  if (!cast.length) return '';
-  const rows = cast.map((m) => `- "${m.name}" (${m.who === 'character' ? input.character.name : m.who === 'user' ? 'the partner' : 'another person'}): ${m.appearance}`).join('\n');
-  return `People who already appeared in earlier videos of this chat:
-${rows}
-- The same person must look exactly the same: if any of them is in this scene, copy their "name" and "appearance" word for word.
-- ${input.character.name} is always the same person.
-- If the chat shows that the partner (or another person) is now someone different — a new date, a different person in the story — do NOT reuse the old one: give the new person a new short name and a clearly different appearance.
-
-`;
-}
+/** 규칙 문구는 @nexora/prompt-rules 에 있다 (packages/prompt-rules/README.md) */
+export { REFERENCE_LOOK, exampleCuts, shotCountFor };
 
 const castKey = (m: Pick<CastMember, 'name' | 'who'>) => `${m.who}:${m.name.trim().toLowerCase()}`;
 
@@ -124,56 +95,21 @@ export function applyCast(scene: VideoScene, cast: CastMember[] = []): VideoScen
 }
 
 /** 참조 이미지가 있으면 캐릭터 외모는 이미지 그대로 (글로 쓴 머리색·옷이 이미지와 엇갈리지 않게) */
-export const REFERENCE_LOOK = 'exactly as in Image 1 (same face, hair, body and outfit)';
 export function withReferenceLook(scene: VideoScene, referenceImage?: boolean): VideoScene {
   if (!referenceImage) return scene;
   return { ...scene, characters: scene.characters.map((c) => (c.who === 'character' ? { ...c, appearance: REFERENCE_LOOK } : c)) };
 }
 
 export function buildSceneMessages(input: SceneInput) {
-  const c = input.character;
-  const style = input.visualStyle === 'ILLUSTRATED' ? 'anime' : 'realistic';
-  const dur = input.durationSec ?? 5;
-  const count = shotCountFor(dur);
-  const countText = count.min === count.max ? `${count.min}` : `${count.min}–${count.max}`;
-  const system = `You turn a role-play chat into ONE ${dur}-second video for an AI video model, written as a timeline of shots.
-Write everything in English. Describe only what a camera can see and hear — no inner thoughts, no backstory.
-
-The character:
-- Name: ${c.name} (${c.gender === 'male' ? 'man' : 'woman'}, ${c.age} years old — an adult)
-- Occupation: ${c.occupation}; lives in ${c.home}
-- About: ${c.bio}
-- Personality: ${c.personality}
-${input.look ? `- Looks: ${input.look}\n` : ''}${c.world ? `- World: ${c.world.name} (${c.world.genre}) — ${c.world.setting}\n` : ''}- Visual style: ${style}
-The user appears in the scene as ${c.name}'s partner: an adult whose looks are not described in chat. Give the partner ONE concrete, clearly different look (gender as the chat suggests, otherwise a ${c.gender === 'male' ? 'woman' : 'man'}; hair length and colour, build, outfit) that does NOT share ${c.name}'s hairstyle, hair colour or outfit — the video model must never mix the two people up. Use what the chat says about the partner if it says anything. Never write "the user" or "the viewer" anywhere: call them "${c.gender === 'male' ? 'his' : 'her'} partner" or by a short visual description ("the man in the dark shirt").
-
-${castSection(input)}Pick the moment:
-- ${input.focus ? `The user asked for this moment: "${input.focus}". Use it if the chat supports it.` : 'Use the most vivid, emotional recent moment of the chat.'}
-- Text between asterisks (*…*) or parentheses is action/narration: that is what happens on screen.
-- Everyone in the scene is an adult. If the chat suggests anyone is under 18, return {"blocked":"minor"}.
-- Everyone in the video is fictional. Never name, depict or make anyone look like a real person (celebrities, idols, actors, athletes, politicians, streamers, or anyone the chat presents as a real person). Extra people (passers-by, staff, friends) are generic and unnamed, described only by role and clothing. If the requested moment needs a real person or a lookalike, return {"blocked":"real_person"}.
-- If nothing visual happens in the chat at all, invent a fitting small moment from the chat's mood and the character's world (e.g. ${c.name} at their workplace smiling at the camera).
-
-Build the timeline (${dur} seconds, ${countText} shots, e.g. ${exampleCuts(dur)}):
-- The shots tell the moment as a tiny story: set-up → the key action → reaction / payoff. Follow the order things happened in the chat.${dur >= 10 ? `\n- A ${dur}-second video can cover a short run of consecutive moments from the chat (e.g. the approach, the confession, the reaction) — all in the same place.` : ''}
-- Shots cover 0 to ${dur} with no gaps: each shot starts where the previous ended, the last ends at ${dur}. Each shot is 2–5 seconds.
-- Each shot: ONE or two simple visible actions that fit its length; start with who does it; include facial expression or body language.
-- Each shot may have its own camera (shot size + movement). Vary them: e.g. wide → medium → close-up.
-- Keep the same people from start to end: no one turns into someone else, no one appears twice. Every shot names who is in it.
-- When both people are in frame (a hug, a kiss), use a medium two-shot from the side where both faces and both outfits stay visible and clearly different. Close-ups show only ONE person's face.
-- Screen positions are fixed: ${c.name} is always on the LEFT of the frame and the partner on the RIGHT. Never move the camera to the other side of them (no reverse angles); an over-the-shoulder shot must keep the same left/right sides. Change shots with smooth camera moves (push in, pull back, slow arc) rather than hard cuts.
-- At most two shots have a short spoken line. Every line MUST be written in ${chatLanguage(input.messages, input.locale)} (the language of this chat) — natural spoken ${chatLanguage(input.messages, input.locale)}, taken from or close to the chat; never translate it into English. Set "speaker" to "character" if ${input.character.name} says it, or "partner" if the partner says it.
-
-Return ONLY a JSON object, no markdown:
-{"title": "short title",
- "style": "${style}",
- "characters": [{"name": "${c.name}", "who": "character", "appearance": "face, hair, build, outfit, fitting the character and the scene"}, {"name": "Partner", "who": "user", "appearance": "..."}],   // who: "character" | "user" (the partner) | "other" (anyone else, generic)
- "setting": "concrete place with 2-3 visible details",
- "time": "time of day / season",
- "lighting": "light source, color temperature",
- "shots": [{"start": 0, "end": 3, "camera": "wide shot, slow dolly in", "action": "${c.name} ...", "line": "optional short line or omit", "speaker": "character"}, ...],
- "mood": "emotional tone",
- "camera": "overall camera feel, e.g. 'handheld, intimate, shallow focus'"}`;
+  const system = sceneWriterSystemPrompt({
+    character: input.character,
+    look: input.look,
+    style: input.visualStyle === 'ILLUSTRATED' ? 'anime' : 'realistic',
+    durationSec: input.durationSec ?? 5,
+    language: chatLanguage(input.messages, input.locale),
+    focus: input.focus,
+    cast: input.cast,
+  });
   const user = `${input.memory ? `Earlier in the chat (summary): ${input.memory}\n\n` : ''}Chat (oldest first):\n${transcript(input)}`;
   return [
     { role: 'system' as const, content: system },
