@@ -3,6 +3,7 @@ import { sampleCharacters } from './sample-characters';
 import { usWorldCharacters } from './us-world-characters';
 import { romanceCharacters } from './romance-characters';
 import { animeCharacters } from './anime-characters';
+import { survivalCharacters } from './survival-characters';
 import { PERSONA_VOICES } from './persona-voices';
 import { PERSONA_ARABIC } from './persona-arabic';
 
@@ -230,8 +231,10 @@ const order = new Map([
   'skye', 'orion', 'grace', 'elias', 'echo', 'atlas', 'ruby', 'mateo',
   'nora', 'james', 'emma', 'arjun', 'chloe', 'luca', 'maya', 'theo',
   'sophie', 'kai', 'isabella', 'daniel', 'lucia', 'ben',
+  // 실사풍 서바이벌
+  'arin',
 ].map((id, index) => [id, index]));
-const allCharacters = [...originalCharacters, ...sampleCharacters, ...usWorldCharacters, ...romanceCharacters, ...animeCharacters];
+const allCharacters = [...originalCharacters, ...sampleCharacters, ...usWorldCharacters, ...romanceCharacters, ...animeCharacters, ...survivalCharacters];
 // US launch catalog. Preserve archived definitions only for existing chat/choice links.
 const archivedIds = new Set(['sana', 'layla', 'omar', 'aisha']);
 // 정식 일러스트가 아직 없는 캐릭터는 목록에 노출하지 않는다. 이미지가 들어오면 여기서 빼면 된다.

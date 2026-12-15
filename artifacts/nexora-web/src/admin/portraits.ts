@@ -21,6 +21,7 @@ import nina from './assets/portrait-nina.webp';
 import auden from './assets/portrait-auden.webp';
 import elara from './assets/portrait-elara.webp';
 import silas from './assets/portrait-silas.webp';
+import arin from './assets/portrait-arin.webp';
 import astraFrontier from './assets/world-astra-frontier.webp';
 import crownfallCity from './assets/world-crownfall-city.webp';
 import evergreenHollow from './assets/world-evergreen-hollow.webp';
@@ -32,6 +33,7 @@ export const PORTRAIT_KEYS: readonly string[] = characterPortraitSchema.options;
 const WEBTOON: Record<string, string> = {
   dante, ezra, kaien, lucien, mira, rhea, rian, seren, vega, yuna,
   coco, noel, nyla, cassian, odette, ren, nina, auden, elara, silas,
+  arin,
 };
 const WORLD_COVERS: Record<string, string> = {
   'astra-frontier': astraFrontier,

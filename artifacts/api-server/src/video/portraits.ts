@@ -62,6 +62,7 @@ export const PORTRAIT_FILES: Record<string, string> = {
   auden: 'justu-auden.webp',
   elara: 'justu-elara.webp',
   silas: 'justu-silas.webp',
+  arin: 'justu-arin.webp',
 };
 
 /** 그림 파일이 있는 폴더 (모노레포의 앱 이미지 폴더) */

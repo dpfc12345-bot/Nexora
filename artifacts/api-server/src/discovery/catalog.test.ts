@@ -3,11 +3,11 @@ import { aiCharacterSchema, characterWorlds, findCharacterWorld } from '@nexora/
 import { characters, findCharacter } from './catalog.js';
 
 describe('JUSTU regional character catalog', () => {
-  it('offers thirty distinct characters with fifteen women and fifteen men for US launch', () => {
-    expect(characters).toHaveLength(50);
+  it('offers 51 distinct characters (26 women, 25 men) alternating women and men', () => {
+    expect(characters).toHaveLength(51);
     expect(characters.filter(c => c.gender === 'MALE')).toHaveLength(25);
-    expect(characters.filter(c => c.gender === 'FEMALE')).toHaveLength(25);
-    expect(new Set(characters.map(c => c.portrait)).size).toBe(50);
+    expect(characters.filter(c => c.gender === 'FEMALE')).toHaveLength(26);
+    expect(new Set(characters.map(c => c.portrait)).size).toBe(51);
     expect(characters.filter(c => c.country === 'United States')).toHaveLength(25);
     for (let n = 0; n < characters.length; n++) {
       expect(characters[n]!.gender).toBe(n % 2 === 0 ? 'FEMALE' : 'MALE');
@@ -61,7 +61,7 @@ describe('JUSTU regional character catalog', () => {
     expect(drawn).toHaveLength(28);
     expect(drawn.filter(c => c.gender === 'MALE')).toHaveLength(14);
     expect(drawn.filter(c => c.gender === 'FEMALE')).toHaveLength(14);
-    expect(characters.filter(c => (c.visualStyle ?? 'REALISTIC') === 'REALISTIC')).toHaveLength(22);
+    expect(characters.filter(c => (c.visualStyle ?? 'REALISTIC') === 'REALISTIC')).toHaveLength(23);
     expect(characterWorlds).toHaveLength(4);
     expect(findCharacterWorld('unknown-world')).toBeUndefined();
     for (const world of characterWorlds) {

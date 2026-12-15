@@ -14,7 +14,7 @@ describe('content audience recommendations', () => {
     const original = characters.map(c => c.id);
     const ranked = rankCharactersForAudience(characters, mode);
     expect(ranked).toHaveLength(characters.length);
-    expect(ranked.slice(0, characters.length / 2).every(c => c.gender === gender)).toBe(true);
+    expect(ranked.slice(0, characters.filter(c => c.gender === gender).length).every(c => c.gender === gender)).toBe(true);
     expect(ranked.filter(c => c.gender === gender)).toEqual(characters.filter(c => c.gender === gender));
     expect(new Set(ranked.map(c => c.id))).toEqual(new Set(original));
     expect(characters.map(c => c.id)).toEqual(original);
@@ -22,7 +22,7 @@ describe('content audience recommendations', () => {
   });
   it.each([['FOR_HIM', 'FEMALE'], ['FOR_HER', 'MALE']] as const)('%s (Her/Him) shows only %s characters', (mode, gender) => {
     const shown = charactersForAudience(characters, mode);
-    expect(shown).toHaveLength(characters.length / 2);
+    expect(shown).toHaveLength(characters.filter(c => c.gender === gender).length);
     expect(shown.every(c => c.gender === gender)).toBe(true);
     expect(charactersForAudience(characters, null)).toEqual(characters);
   });
