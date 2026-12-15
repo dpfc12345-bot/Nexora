@@ -23,6 +23,8 @@ export interface SceneInput {
   durationSec?: number;
   /** 이 채팅방의 앞선 영상에 나온 인물 (같은 사람은 같은 모습으로) */
   cast?: CastMember[];
+  /** 대표 이미지를 참조 이미지로 보낸다 → 캐릭터 외모는 글로 지어내지 않고 이미지를 따르게 한다 */
+  referenceImage?: boolean;
 }
 
 export type CastMember = VideoScene['characters'][number];
@@ -88,6 +90,13 @@ export function applyCast(scene: VideoScene, cast: CastMember[] = []): VideoScen
   };
 }
 
+/** 참조 이미지가 있으면 캐릭터 외모는 이미지 그대로 (글로 쓴 머리색·옷이 이미지와 엇갈리지 않게) */
+export const REFERENCE_LOOK = 'exactly as in Image 1 (same face, hair, body and outfit)';
+export function withReferenceLook(scene: VideoScene, referenceImage?: boolean): VideoScene {
+  if (!referenceImage) return scene;
+  return { ...scene, characters: scene.characters.map((c) => (c.who === 'character' ? { ...c, appearance: REFERENCE_LOOK } : c)) };
+}
+
 export function buildSceneMessages(input: SceneInput) {
   const c = input.character;
   const style = input.visualStyle === 'ILLUSTRATED' ? 'anime' : 'realistic';
@@ -117,7 +126,7 @@ Build the timeline (${dur} seconds, ${countText} shots, e.g. ${exampleCuts(dur)}
 - Shots cover 0 to ${dur} with no gaps: each shot starts where the previous ended, the last ends at ${dur}. Each shot is 2–5 seconds.
 - Each shot: ONE or two simple visible actions that fit its length; start with who does it; include facial expression or body language.
 - Each shot may have its own camera (shot size + movement). Vary them: e.g. wide → medium → close-up.
-- At most two shots have a short spoken line, in the chat's language, taken from or close to the chat.
+- At most two shots have a short spoken line, in the chat's language, taken from or close to the chat. Set "speaker" to "character" if ${input.character.name} says it, or "partner" if the partner says it.
 
 Return ONLY a JSON object, no markdown:
 {"title": "short title",
@@ -126,7 +135,7 @@ Return ONLY a JSON object, no markdown:
  "setting": "concrete place with 2-3 visible details",
  "time": "time of day / season",
  "lighting": "light source, color temperature",
- "shots": [{"start": 0, "end": 3, "camera": "wide shot, slow dolly in", "action": "${c.name} ...", "line": "optional short line or omit"}, ...],
+ "shots": [{"start": 0, "end": 3, "camera": "wide shot, slow dolly in", "action": "${c.name} ...", "line": "optional short line or omit", "speaker": "character"}, ...],
  "mood": "emotional tone",
  "camera": "overall camera feel, e.g. 'handheld, intimate, shallow focus'"}`;
   const user = `${input.memory ? `Earlier in the chat (summary): ${input.memory}\n\n` : ''}Chat (oldest first):\n${transcript(input)}`;
@@ -193,7 +202,7 @@ export function parseScene(raw: string, durationSec = 5): SceneResult {
             end: x.end,
             action: clip(x.action, 240),
             ...(typeof x.camera === 'string' && x.camera.trim() ? { camera: clip(x.camera, 120) } : {}),
-            ...(typeof x.line === 'string' && x.line.trim() ? { line: clip(x.line, 120) } : {}),
+            ...(typeof x.line === 'string' && x.line.trim() ? { line: clip(x.line, 120), speaker: x.speaker === 'partner' ? 'partner' : 'character' } : {}),
           }))
       : d.shots,
     characters: Array.isArray(d.characters)
@@ -213,7 +222,7 @@ export async function extractScene(llm: LlmAdapter, input: SceneInput, signal?: 
   const parsed = parseScene(result.content, input.durationSec ?? 5);
   if (!('scene' in parsed)) return parsed;
   // 앱이 보낸 인물 설명도 같은 기준으로 다시 본다
-  const scene = applyCast(parsed.scene, input.cast);
+  const scene = withReferenceLook(applyCast(parsed.scene, input.cast), input.referenceImage);
   const reason = promptBlockReason(JSON.stringify(scene));
   return reason ? { blocked: reason } : { scene };
 }

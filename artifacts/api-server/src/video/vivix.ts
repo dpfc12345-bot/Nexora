@@ -95,7 +95,10 @@ export class VivixVideoProvider implements VideoProvider {
   async submit(input: VideoSubmitInput, signal?: AbortSignal): Promise<{ providerJobId: string }> {
     const ref = input.imageUrl || input.imagePath ? await this.uploadReference(input, signal) : undefined;
     // 참조 이미지를 쓰면 프롬프트에 "Image 1" 로 가리킨다 (문서 권장)
-    const prompt = ref ? `The main character looks exactly like the person in Image 1 (same face, hair and outfit).\n${input.prompt}` : input.prompt;
+    // 이미지를 못 올렸으면 "Image 1" 언급을 빼서 없는 이미지를 가리키지 않게 한다
+    const prompt = ref
+      ? `The main character looks exactly like the person in Image 1 (same face, hair and outfit).\n${input.prompt}`
+      : input.prompt.replace(/exactly as in Image 1 \(same face, hair, body and outfit\)/g, 'consistent look throughout');
     const data = await this.call<{ results: { job_id: string; status: string }[] }>('/v1/videos/jobs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

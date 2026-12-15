@@ -6,7 +6,7 @@ import { PORTRAIT_FILES, portraitPath } from './portraits';
 import type { VideoScene } from '@nexora/shared';
 import type { LlmAdapter } from '../ai/types';
 import type { CharacterPersona } from '../conversation/types';
-import { applyCast, buildSceneMessages, exampleCuts, normalizeShots, parseScene } from './scene';
+import { applyCast, buildSceneMessages, exampleCuts, normalizeShots, parseScene, REFERENCE_LOOK, withReferenceLook } from './scene';
 import { VivixVideoProvider } from './vivix';
 import { formatVideoPrompt, mentionsRealPerson, promptBlockReason } from './prompts';
 import { MockVideoProvider } from './provider';
@@ -74,6 +74,17 @@ describe('video prompts', () => {
     expect(lines[3]).toMatch(/^Finally \(about 7-10s\): /);
     expect(prompt).toContain('No on-screen text');
     expect(negativePrompt).toBeUndefined();
+  });
+  it('says who speaks each line', () => {
+    const withPartner: VideoScene = { ...scene, shots: [scene.shots[0]!, { ...scene.shots[1]!, line: '갔어요', speaker: 'partner' }, scene.shots[2]!] };
+    expect(formatVideoPrompt('vivix', withPartner).prompt).toContain('Their partner says softly: "갔어요"');
+    expect(formatVideoPrompt('vivix', scene).prompt).toContain('Yuna Rose says softly: "갔다… 고마워요"');
+  });
+  it('uses the reference image for the character look instead of invented text', () => {
+    const out = withReferenceLook(scene, true);
+    expect(out.characters[0]!.appearance).toBe(REFERENCE_LOOK);
+    expect(out.characters[1]!.appearance).toBe(scene.characters[1]!.appearance);
+    expect(withReferenceLook(scene, false)).toBe(scene);
   });
   it('splits any length into example cuts', () => {
     expect(exampleCuts(7)).toBe('0-2, 2-5, 5-7');

@@ -24,13 +24,16 @@ const styleLead = (scene: VideoScene) =>
 const people = (scene: VideoScene) =>
   scene.characters.map((c) => `${c.who === 'user' ? 'Their partner' : `${c.name} (adult)`}: ${c.appearance}`).join('; ');
 
-const speaker = (scene: VideoScene) => scene.characters.find((c) => c.who === 'character')?.name ?? scene.characters[0]!.name;
+const characterName = (scene: VideoScene) => scene.characters.find((c) => c.who === 'character')?.name ?? scene.characters[0]!.name;
+/** 대사 한 줄: 누가 말하는지 붙인다 (상대역의 대사를 캐릭터가 말하지 않게) */
+const spoken = (scene: VideoScene, shot: VideoShot) =>
+  shot.line ? ` ${shot.speaker === 'partner' ? 'Their partner' : characterName(scene)} says softly: "${shot.line.replace(/"/g, "'")}"` : '';
 
 /** 구간 한 줄: [0-3s] Close-up, slow push-in: Yuna looks up and smiles. She says softly: "…" */
 function shotLine(scene: VideoScene, shot: VideoShot): string {
   const head = `[${shot.start}-${shot.end}s]`;
   const action = sentence(cap(shot.action));
-  const line = shot.line ? ` ${speaker(scene)} says softly: "${shot.line.replace(/"/g, "'")}"` : '';
+  const line = spoken(scene, shot);
   return `${head} ${shot.camera ? `${cap(shot.camera.replace(/[.:]+$/, ''))}: ` : ''}${action}${line}`;
 }
 
@@ -68,7 +71,7 @@ function wanPrompt(scene: VideoScene): string {
 function vivixPrompt(scene: VideoScene): string {
   const order = (i: number, n: number) => (i === 0 ? 'First' : i === n - 1 ? 'Finally' : 'Then');
   const shots = scene.shots.map((s, i) => {
-    const line = s.line ? ` ${speaker(scene)} says softly: "${s.line.replace(/"/g, "'")}"` : '';
+    const line = spoken(scene, s);
     return `${order(i, scene.shots.length)} (about ${s.start}-${s.end}s)${s.camera ? `, ${lower(s.camera.replace(/[.:]+$/, ''))}` : ''}: ${sentence(s.action)}${line}`;
   });
   return [

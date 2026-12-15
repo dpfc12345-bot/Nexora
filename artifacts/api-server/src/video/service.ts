@@ -26,6 +26,8 @@ export interface DraftInput {
   focus?: string;
   durationSec?: number;
   cast?: CastMember[];
+  /** 대표 이미지를 참조 이미지로 쓰는 캐릭터인지 */
+  referenceImage?: boolean;
 }
 
 export interface JobInput {
@@ -75,7 +77,7 @@ export function createVideoService({ llm, provider, store, dailyLimit }: VideoSe
     const info = modelInfo(input.model);
     const durationSec = input.durationSec && info?.durations.includes(input.durationSec) ? input.durationSec : info?.durations[0] ?? 5;
     const aspectRatio: VideoAspectRatio = '9:16';
-    const result = await extractScene(llm, { ...input, durationSec }, signal);
+    const result = await extractScene(llm, { ...input, durationSec, referenceImage: !!input.referenceImage && !!info?.imageReference }, signal);
     if ('blocked' in result) return { model: input.model, scene: null, prompt: '', blocked: result.blocked, durationSec, aspectRatio };
     const { prompt, negativePrompt } = formatVideoPrompt(input.model, result.scene);
     return { model: input.model, scene: result.scene, prompt, ...(negativePrompt ? { negativePrompt } : {}), durationSec, aspectRatio };

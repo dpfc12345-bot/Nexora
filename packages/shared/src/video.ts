@@ -113,6 +113,8 @@ export const videoShotSchema = z.object({
   action: z.string().max(240),
   camera: z.string().max(120).optional(),
   line: z.string().max(120).optional(),
+  /** 대사를 말하는 사람: character(캐릭터) / partner(상대역). 비우면 캐릭터 */
+  speaker: z.enum(['character', 'partner']).optional(),
 });
 export type VideoShot = z.infer<typeof videoShotSchema>;
 

@@ -132,6 +132,7 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
         ...(body.focus ? { focus: body.focus } : {}),
         ...(body.durationSec ? { durationSec: body.durationSec } : {}),
         ...(body.cast?.length ? { cast: body.cast } : {}),
+        referenceImage: !!referenceFor(req, body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? undefined : findCharacter(body.characterId)),
       }, abort.signal);
       return res.json(draft);
     } catch (err) {
