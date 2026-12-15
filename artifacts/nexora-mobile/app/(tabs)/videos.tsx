@@ -14,7 +14,8 @@ import { VideoPlayer, VideoViewer } from '@/components/VideoPlayer';
 
 /**
  * 영상모음: 채팅방별로 묶어서 본다 (한 채팅방에서 영상을 여러 개 만들 수 있으므로).
- * 최근에 영상을 만든 채팅방이 위로, 채팅방 안에서는 최신 영상이 왼쪽부터 (가로로 넘겨 본다).
+ * 최근에 영상을 만든 채팅방이 위로, 채팅방 안에서는 먼저 만든 영상이 왼쪽부터 (가로로 넘겨 본다).
+ * 만들지 못한 영상(실패·차단)은 보여 주지 않는다 (채팅방 안에는 그대로 남는다).
  * 영상 목록은 채팅과 함께 이 기기에 저장된다 (채팅방마다 최근 30개).
  */
 
@@ -46,9 +47,9 @@ export default function VideosScreen() {
   });
 
   const groups = useMemo<Group[]>(() => threads
-    .map((thread) => ({ thread, videos: (thread.videos ?? []).filter((v) => v.status !== 'BLOCKED').sort((x, y) => y.createdAt - x.createdAt) }))
+    .map((thread) => ({ thread, videos: (thread.videos ?? []).filter((v) => v.status !== 'BLOCKED' && v.status !== 'FAILED').sort((x, y) => x.createdAt - y.createdAt) }))
     .filter((g) => g.videos.length)
-    .sort((a, b) => b.videos[0]!.createdAt - a.videos[0]!.createdAt), [threads]);
+    .sort((a, b) => b.videos.at(-1)!.createdAt - a.videos.at(-1)!.createdAt), [threads]);
 
   // 가로 줄: 폰에서는 카드 2장 반이 보이게 (더 있다는 걸 알 수 있게), 넓은 화면은 4장 반
   const rowWidth = Math.min(width, 960) - 32;
@@ -83,7 +84,7 @@ export default function VideosScreen() {
                 <Avatar portrait={thread.character.portrait} name={name} size={32} uri={mediaUri(thread.character.custom?.imageUrl ?? thread.character.imageUrl)} />
                 <View style={{ flex: 1 }}>
                   <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 16, fontWeight: W.bold, textAlign: ta }}>{name}</Text>
-                  <Text style={{ color: colors.mutedForeground, fontSize: 12, textAlign: ta }}>{copy.count(group.videos.length)} · {relativeTime(group.videos[0]!.createdAt, locale)}</Text>
+                  <Text style={{ color: colors.mutedForeground, fontSize: 12, textAlign: ta }}>{copy.count(group.videos.length)} · {relativeTime(group.videos.at(-1)!.createdAt, locale)}</Text>
                 </View>
                 <View style={[styles.chatLink, { borderColor: colors.glassLine }, isRTL && { flexDirection: 'row-reverse' }]}>
                   <Text style={{ color: colors.secondaryForeground, fontSize: 12, fontWeight: W.semibold }}>{copy.chat}</Text>
