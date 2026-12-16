@@ -43,6 +43,13 @@ describe('character persona', () => {
     expect(orchestrator.inspect(user, { mode: 'caring', appLocale: 'en' }).system).toMatch(/Like a real person texting someone close/);
   });
 
+  it('tells every chat to flip the user\'s "me" to "you" when repeating their words', () => {
+    const persona = characterPersona('yurim')!;
+    for (const opts of [{ mode: 'caring' as const, character: persona, appLocale: 'ko' as const }, { mode: 'caring' as const, appLocale: 'ko' as const }]) {
+      expect(orchestrator.inspect(user, opts).system).toContain('네 앞에서 이걸 어떻게 보여줘');
+    }
+  });
+
   it('a story reply with several narration and speech lines is not flagged as too long', () => {
     const persona = characterPersona('arin')!;
     const reply = [

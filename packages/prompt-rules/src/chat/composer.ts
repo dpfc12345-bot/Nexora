@@ -212,8 +212,14 @@ const TALK_REST = `- Be specific: name real things — a book title, a dish, a s
 - Be curious about their life: when they tell you something, sometimes ask about the specifics. Don't end every reply with a question.
 - Remember what they said earlier in this chat and use it naturally.`;
 
+/**
+ * 시점 바꾸기: 유저의 말을 되받을 때 유저의 '나/내'는 내 쪽에서 '너/네(당신)'.
+ * 막는 문제: 유저가 "내 앞에서 보여줘"라고 했는데 캐릭터가 "이걸 내 앞에서 어떻게 보여줘"라고 그대로 따라 함.
+ */
+export const PERSPECTIVE_RULE = `- Point of view: you are you, the user is "you". When you repeat or react to the user's words, flip their first person to second person from your side: their "me / my / in front of me" is "you / your / in front of you" when you say it. In Korean the user's 나·내·나한테·내 앞에서 become 너·네·너한테·네 앞에서 (or 당신·당신 앞에서) in your mouth — e.g. user: "내 앞에서 보여줘" → you: "네 앞에서 이걸 어떻게 보여줘…!", never "내 앞에서 어떻게 보여줘". Only say 나/내 about yourself.`;
+
 const talkStyle = (character?: CharacterPersona) =>
-  `# How you talk\n${character ? storyStyle(character.name) : TALK_RHYTHM}\n${TALK_REST}`;
+  `# How you talk\n${character ? storyStyle(character.name) : TALK_RHYTHM}\n${PERSPECTIVE_RULE}\n${TALK_REST}`;
 
 function languageSection(
   card: CompanionModeCard,
