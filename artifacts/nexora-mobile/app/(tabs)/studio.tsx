@@ -11,7 +11,7 @@ import { useAudience } from '@/contexts/AudienceContext';
 import { useMyCharacters } from '@/contexts/MyCharactersContext';
 import { pick, useLocale } from '@/contexts/LocaleContext';
 import { useColors } from '@/hooks/useColors';
-import { useDiscoveryQuery } from '@/lib/api-hooks';
+import { useDiscoveryQuery, usePublicCreatorsQuery } from '@/lib/api-hooks';
 import { WorldCover } from '@/components/WorldCover';
 import { useContent } from '@/contexts/ContentContext';
 import { FeatureOffScreen } from '@/components/FeatureOff';
@@ -52,13 +52,15 @@ function StudioInner() {
   const blue = audience.mode === 'FOR_HIM';
 
   const copy = pick(locale, {
-    ko: { mine: '내가 만든 캐릭터', mineSub: '공개 신청 전까지는 나만 볼 수 있어요', create: '새로 만들기', edit: '수정', private: '비공개', status: { PRIVATE: '비공개', PENDING: '심사 중', PUBLISHED: '공개', REJECTED: '반려' }, unsynced: '업로드 대기', title: '스튜디오', studio: 'JUSTU 스튜디오', bio: 'JUSTU가 직접 만든 오리지널 세계관과 캐릭터예요.', works: '작품', chars: '캐릭터', worlds: '오리지널 세계관', worldsSub: '이야기 속으로 들어가 보세요', ranking: '스튜디오 캐릭터', rankingSub: '내 취향 순', error: '스튜디오를 불러오지 못했어요', retry: '다시 시도', open: '세계관 열기', profile: '프로필' },
-    ja: { mine: 'マイキャラクター', mineSub: '公開申請するまで自分だけに表示されます', create: '新規作成', edit: '編集', private: '非公開', status: { PRIVATE: '非公開', PENDING: '審査中', PUBLISHED: '公開', REJECTED: '差し戻し' }, unsynced: 'アップロード待ち', title: 'スタジオ', studio: 'JUSTU スタジオ', bio: 'JUSTUが手がけたオリジナルの世界観とキャラクター。', works: '作品', chars: 'キャラクター', worlds: 'オリジナル世界観', worldsSub: '物語の中へ飛び込もう', ranking: 'スタジオのキャラクター', rankingSub: 'あなた好み順', error: 'スタジオを読み込めませんでした', retry: '再試行', open: '世界観を開く', profile: 'プロフィール' },
-    zh: { mine: '我创建的角色', mineSub: '申请公开前仅自己可见', create: '新建', edit: '编辑', private: '私密', status: { PRIVATE: '私密', PENDING: '审核中', PUBLISHED: '已公开', REJECTED: '已驳回' }, unsynced: '等待上传', title: '工作室', studio: 'JUSTU 工作室', bio: '由 JUSTU 亲自打造的原创世界观和角色。', works: '作品', chars: '角色', worlds: '原创世界观', worldsSub: '走进故事里吧', ranking: '工作室角色', rankingSub: '按你的喜好排序', error: '工作室加载失败', retry: '重试', open: '打开世界观', profile: '资料' },
-    ar: { mine: 'شخصياتي', mineSub: 'مرئية لك فقط حتى تطلب النشر', create: 'أنشئ جديدة', edit: 'تعديل', private: 'خاص', status: { PRIVATE: 'خاص', PENDING: 'قيد المراجعة', PUBLISHED: 'منشورة', REJECTED: 'مرفوضة' }, unsynced: 'بانتظار الرفع', title: 'الاستوديو', studio: 'استوديو JUSTU', bio: 'عوالم وشخصيات أصلية صنعها فريق JUSTU.', works: 'أعمال', chars: 'شخصيات', worlds: 'عوالم أصلية', worldsSub: 'ادخل إلى القصة', ranking: 'شخصيات الاستوديو', rankingSub: 'حسب تفضيلك', error: 'تعذّر تحميل الاستوديو', retry: 'إعادة المحاولة', open: 'افتح العالم', profile: 'الملف' },
-    en: { mine: 'My characters', mineSub: 'Only you can see these until you publish', create: 'Create new', edit: 'Edit', private: 'Private', status: { PRIVATE: 'Private', PENDING: 'In review', PUBLISHED: 'Public', REJECTED: 'Rejected' }, unsynced: 'Not uploaded', title: 'Studio', studio: 'JUSTU Studio', bio: 'Original worlds and characters made by JUSTU.', works: 'Works', chars: 'Characters', worlds: 'Original worlds', worldsSub: 'Step into the story', ranking: 'Studio characters', rankingSub: 'Picked for you', error: 'Studio could not load', retry: 'Try again', open: 'Open world', profile: 'Profile' },
+    ko: { creators: '크리에이터 캐릭터', creatorsSub: '사용자가 만들고 운영팀이 확인했어요', mature: '19+', mine: '내가 만든 캐릭터', mineSub: '공개 신청 전까지는 나만 볼 수 있어요', create: '새로 만들기', edit: '수정', private: '비공개', status: { PRIVATE: '비공개', PENDING: '심사 중', PUBLISHED: '공개', REJECTED: '반려' }, unsynced: '업로드 대기', title: '스튜디오', studio: 'JUSTU 스튜디오', bio: 'JUSTU가 직접 만든 오리지널 세계관과 캐릭터예요.', works: '작품', chars: '캐릭터', worlds: '오리지널 세계관', worldsSub: '이야기 속으로 들어가 보세요', ranking: '스튜디오 캐릭터', rankingSub: '내 취향 순', error: '스튜디오를 불러오지 못했어요', retry: '다시 시도', open: '세계관 열기', profile: '프로필' },
+    ja: { creators: 'クリエイターのキャラクター', creatorsSub: 'ユーザーが作り、運営が確認しました', mature: '19+', mine: 'マイキャラクター', mineSub: '公開申請するまで自分だけに表示されます', create: '新規作成', edit: '編集', private: '非公開', status: { PRIVATE: '非公開', PENDING: '審査中', PUBLISHED: '公開', REJECTED: '差し戻し' }, unsynced: 'アップロード待ち', title: 'スタジオ', studio: 'JUSTU スタジオ', bio: 'JUSTUが手がけたオリジナルの世界観とキャラクター。', works: '作品', chars: 'キャラクター', worlds: 'オリジナル世界観', worldsSub: '物語の中へ飛び込もう', ranking: 'スタジオのキャラクター', rankingSub: 'あなた好み順', error: 'スタジオを読み込めませんでした', retry: '再試行', open: '世界観を開く', profile: 'プロフィール' },
+    zh: { creators: '创作者角色', creatorsSub: '由用户创作，经运营团队审核', mature: '19+', mine: '我创建的角色', mineSub: '申请公开前仅自己可见', create: '新建', edit: '编辑', private: '私密', status: { PRIVATE: '私密', PENDING: '审核中', PUBLISHED: '已公开', REJECTED: '已驳回' }, unsynced: '等待上传', title: '工作室', studio: 'JUSTU 工作室', bio: '由 JUSTU 亲自打造的原创世界观和角色。', works: '作品', chars: '角色', worlds: '原创世界观', worldsSub: '走进故事里吧', ranking: '工作室角色', rankingSub: '按你的喜好排序', error: '工作室加载失败', retry: '重试', open: '打开世界观', profile: '资料' },
+    ar: { creators: 'شخصيات المبدعين', creatorsSub: 'صنعها المستخدمون وراجعها فريقنا', mature: '19+', mine: 'شخصياتي', mineSub: 'مرئية لك فقط حتى تطلب النشر', create: 'أنشئ جديدة', edit: 'تعديل', private: 'خاص', status: { PRIVATE: 'خاص', PENDING: 'قيد المراجعة', PUBLISHED: 'منشورة', REJECTED: 'مرفوضة' }, unsynced: 'بانتظار الرفع', title: 'الاستوديو', studio: 'استوديو JUSTU', bio: 'عوالم وشخصيات أصلية صنعها فريق JUSTU.', works: 'أعمال', chars: 'شخصيات', worlds: 'عوالم أصلية', worldsSub: 'ادخل إلى القصة', ranking: 'شخصيات الاستوديو', rankingSub: 'حسب تفضيلك', error: 'تعذّر تحميل الاستوديو', retry: 'إعادة المحاولة', open: 'افتح العالم', profile: 'الملف' },
+    en: { creators: 'Creator characters', creatorsSub: 'Made by users, checked by our team', mature: '19+', mine: 'My characters', mineSub: 'Only you can see these until you publish', create: 'Create new', edit: 'Edit', private: 'Private', status: { PRIVATE: 'Private', PENDING: 'In review', PUBLISHED: 'Public', REJECTED: 'Rejected' }, unsynced: 'Not uploaded', title: 'Studio', studio: 'JUSTU Studio', bio: 'Original worlds and characters made by JUSTU.', works: 'Works', chars: 'Characters', worlds: 'Original worlds', worldsSub: 'Step into the story', ranking: 'Studio characters', rankingSub: 'Picked for you', error: 'Studio could not load', retry: 'Try again', open: 'Open world', profile: 'Profile' },
   });
 
+  const creators = usePublicCreatorsQuery();
+  const others = useMemo(() => (creators.data?.characters ?? []).filter((c) => !mine.get(c.id)), [creators.data, mine]);
   const characters = useMemo(() => charactersForAudience(discovery.data ?? [], audience.mode), [discovery.data, audience.mode]);
   const byWorld = (id: string) => characters.filter((c) => c.worldId === id);
 
@@ -121,6 +123,33 @@ function StudioInner() {
           </View>
         ))}
       </ScrollView>
+
+      {others.length > 0 ? (
+        <>
+          <View style={[row, styles.sectionHead]}>
+            <Text style={[styles.section, { color: colors.foreground }]}>{copy.creators}</Text>
+            <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{copy.creatorsSub}</Text>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[row, { gap: 10 }]}>
+            {others.map((m) => (
+              <Pressable key={m.id} testID={`studio-public-${m.id}`} accessibilityRole="button" accessibilityLabel={m.name} onPress={() => router.push(`/chat/${m.id}`)}
+                style={({ pressed }) => [styles.publicCard, { backgroundColor: colors.card, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
+                <Portrait portrait={m.portrait ?? ''} name={m.name} uri={mediaUri(m.imageUrl)} />
+                <Shade />
+                {m.rating === 'MATURE' ? (
+                  <View pointerEvents="none" style={[styles.badge, { backgroundColor: colors.destructive, borderColor: colors.glassLine }, isRTL ? { right: 6 } : { left: 6 }]}>
+                    <Text style={{ color: colors.onImage, fontSize: 10, fontWeight: W.bold }}>{copy.mature}</Text>
+                  </View>
+                ) : null}
+                <View pointerEvents="none" style={{ position: 'absolute', left: 9, right: 9, bottom: 9 }}>
+                  <Text numberOfLines={1} style={{ color: colors.onImage, fontSize: 14, fontWeight: W.bold, textAlign: ta }}>{m.name} <Text style={{ fontWeight: W.regular, color: colors.onImageMuted }}>{m.age}</Text></Text>
+                  <Text numberOfLines={2} style={{ color: colors.onImageMuted, fontSize: 11.5, lineHeight: 15, marginTop: 2, textAlign: ta }}>{m.tagline || m.occupation}</Text>
+                </View>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </>
+      ) : null}
 
       <View style={[row, styles.sectionHead]}>
         <Text style={[styles.section, { color: colors.foreground }]}>{copy.worlds}</Text>
@@ -229,6 +258,7 @@ const styles = StyleSheet.create({
   genre: { position: 'absolute', top: 12, borderWidth: 1, borderRadius: 12, paddingHorizontal: 9, paddingVertical: 4 },
   worldBody: { position: 'absolute', left: 14, right: 14, bottom: 12 },
   card: { borderRadius: 16, overflow: 'hidden' },
+  publicCard: { width: 140, height: 190, borderRadius: 16, overflow: 'hidden' },
   mineCard: { width: 108, height: 144, borderRadius: 16, overflow: 'hidden' },
   createCard: { borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', padding: 8 },
   plus: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },

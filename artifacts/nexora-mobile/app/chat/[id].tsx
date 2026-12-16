@@ -6,9 +6,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Ionicons } from '@expo/vector-icons';
 import { QA_CHAT_LIMITS, localizeCharacter } from '@nexora/shared';
-import { useCharacterQuery } from '@/lib/api-hooks';
+import { useCharacterQuery, usePublicCreatorQuery } from '@/lib/api-hooks';
 import { useChat } from '@/contexts/ChatContext';
-import { isMyCharacterId, mySnapshot, useMyCharacters } from '@/contexts/MyCharactersContext';
+import { isMyCharacterId, mySnapshot, publicSnapshot, useMyCharacters } from '@/contexts/MyCharactersContext';
 import { pick, useLocale } from '@/contexts/LocaleContext';
 import { useColors } from '@/hooks/useColors';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -31,6 +31,9 @@ export default function ChatScreen() {
   const mine = useMyCharacters();
   const myChar = isMyCharacterId(id) ? mine.get(id) : undefined;
   const profile = useCharacterQuery(isMyCharacterId(id) ? undefined : id);
+  // 'my-…' 인데 내 것이 아니면: 다른 사람이 만들어 공개한 캐릭터 (설정은 서버에)
+  const publicQuery = usePublicCreatorQuery(isMyCharacterId(id) && mine.ready && !myChar ? id : undefined);
+  const publicCard = publicQuery.data?.character;
   const router = useRouter();
   const { features, guestTrialLimit, guestTrialUnlimited } = useContent();
   const colors = useColors();
@@ -123,6 +126,7 @@ export default function ChatScreen() {
   useEffect(() => { if (character) ensureThread(character); }, [character, ensureThread]);
   // 내가 만든 캐릭터: 수정하면 스레드의 설정도 최신으로 맞춘다.
   useEffect(() => { if (myChar) ensureThread(mySnapshot(myChar)); }, [myChar, ensureThread]);
+  useEffect(() => { if (publicCard) ensureThread(publicSnapshot(publicCard)); }, [publicCard, ensureThread]);
   const pending = thread?.status === 'pending';
   // 대화 메시지와 채팅 중에 만든 영상을 시간 순으로 섞어 보여 준다
   const reversed = useMemo(() => {
@@ -149,9 +153,9 @@ export default function ChatScreen() {
   );
   if (!id) return shell(<StatePanel title={copy.error} body={copy.unavailable} action={copy.home} onAction={() => router.replace('/')} />);
 
-  const snapshot = character ?? thread?.character ?? (myChar ? mySnapshot(myChar) : undefined);
+  const snapshot = character ?? thread?.character ?? (myChar ? mySnapshot(myChar) : publicCard ? publicSnapshot(publicCard) : undefined);
   if (!snapshot) {
-    if (isMyCharacterId(id) ? !mine.ready : profile.isPending) return shell(<ActivityIndicator color={colors.primary} />);
+    if (isMyCharacterId(id) ? !mine.ready || publicQuery.isPending : profile.isPending) return shell(<ActivityIndicator color={colors.primary} />);
     return shell(<StatePanel title={copy.error} body={(profile.error as Error)?.message || copy.unavailable} action={copy.tryAgain} onAction={() => void profile.refetch()} testID="chat-retry-load" />);
   }
 
@@ -160,6 +164,7 @@ export default function ChatScreen() {
   const name = ko ? (snapshot.ko?.name ?? snapshot.name) : locale === 'ja' ? (snapshot.ja?.name ?? snapshot.name) : locale === 'zh' ? (snapshot.zh?.name ?? snapshot.name) : locale === 'ar' ? (snapshot.ar?.name ?? snapshot.name) : snapshot.name;
   const occupation = ko ? (snapshot.ko?.occupation ?? snapshot.occupation) : locale === 'ja' ? (snapshot.ja?.occupation ?? snapshot.occupation) : locale === 'zh' ? (snapshot.zh?.occupation ?? snapshot.occupation) : locale === 'ar' ? (snapshot.ar?.occupation ?? snapshot.occupation) : snapshot.occupation;
   const turns = thread?.turns ?? [];
+  const stories: { id: string; title: string }[] = myChar?.scenarios ?? thread?.character.creator?.stories ?? publicCard?.stories ?? [];
   const guest = chat.isGuest;
   const trial = chat.guestTrial;
   const exhausted = guest && chat.trialExhausted && !guestTrialUnlimited;
@@ -193,12 +198,12 @@ export default function ChatScreen() {
       </> : null}
         </View>
       </View>
-      {id && myChar && (myChar.scenarios?.length ?? 0) >= 2 && !turns.some((t) => t.role === 'user') ? (
+      {id && stories.length >= 2 && !turns.some((t) => t.role === 'user') ? (
         <View testID="chat-story-picker" style={{ marginTop: 14, gap: 7 }}>
           <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: W.semibold, textAlign: ta }}>{STUDIO_COPY[locale].pickStory}</Text>
           <View style={[row, { flexWrap: 'wrap', gap: 8 }]}>
-            {myChar.scenarios!.map((s) => (
-              <Chip key={s.id} testID={`chat-story-${s.id}`} label={s.title} selected={(thread?.scenarioId ?? myChar.scenarios![0]!.id) === s.id} onPress={() => chat.chooseScenario(id, s.id)} />
+            {stories.map((s) => (
+              <Chip key={s.id} testID={`chat-story-${s.id}`} label={s.title} selected={(thread?.scenarioId ?? stories[0]!.id) === s.id} onPress={() => chat.chooseScenario(id, s.id)} />
             ))}
           </View>
         </View>
@@ -225,7 +230,7 @@ export default function ChatScreen() {
           <Pressable testID="chat-back" accessibilityRole="button" accessibilityLabel={copy.back} onPress={goBack} style={styles.iconBtn}>
             <Ionicons name={isRTL ? 'chevron-forward' : 'chevron-back'} size={24} color={colors.foreground} />
           </Pressable>
-          <Pressable testID="chat-open-profile" accessibilityRole="button" accessibilityLabel={`${copy.profile}, ${name}`} onPress={() => router.push(isMyCharacterId(snapshot.id) ? `/studio-edit?id=${encodeURIComponent(snapshot.id)}` : `/profile/${snapshot.id}`)} style={[styles.headerId, row]}>
+          <Pressable testID="chat-open-profile" accessibilityRole="button" accessibilityLabel={`${copy.profile}, ${name}`} onPress={() => (myChar ? router.push(`/studio-edit?id=${encodeURIComponent(snapshot.id)}`) : isMyCharacterId(snapshot.id) ? setInfoOpen((v) => !v) : router.push(`/profile/${snapshot.id}`))} style={[styles.headerId, row]}>
             <Avatar portrait={snapshot.portrait} name={name} size={36} ring={pending} uri={mediaUri(myChar?.imageUrl ?? snapshot.imageUrl)} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text numberOfLines={1} style={{ color: colors.foreground, fontWeight: W.semibold, fontSize: 16, textAlign: ta }}>{name}</Text>

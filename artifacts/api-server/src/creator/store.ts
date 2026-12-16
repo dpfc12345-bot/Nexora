@@ -39,7 +39,8 @@ interface VersionRow { version: number; note: string | null; createdAt: Date; da
 
 export type SaveResult = { ok: true; row: CreatorRow } | { ok: false; reason: 'OWNED_BY_OTHER' | 'LIMIT' };
 
-export interface ReviewPatch { status: CreatorStatus; reviewNote: string | null; reviewedBy: string; rating?: CreatorRating }
+export interface ReviewPatch { status: CreatorStatus; reviewNote: string | null; reviewedBy: string; rating?: CreatorRating; version: number }
+export type AdminCreatorRow = CreatorRow & { ownerEmail?: string | null };
 
 export interface CreatorStore {
   list(owner: CreatorOwner): Promise<CreatorRow[]>;
@@ -49,12 +50,13 @@ export interface CreatorStore {
   remove(owner: CreatorOwner, id: string): Promise<boolean>;
   versions(owner: CreatorOwner, id: string): Promise<VersionRow[] | null>;
   /** 공개 신청 (PENDING). 이미 공개된 캐릭터를 고치면 다시 심사 대기로 돌아간다. */
-  setStatus(owner: CreatorOwner, id: string, status: CreatorStatus): Promise<CreatorRow | null>;
+  setStatus(owner: CreatorOwner, id: string, status: CreatorStatus, publishing?: CreatorPublishing): Promise<CreatorRow | null>;
   // ── 어드민 ──
-  adminList(filter: { status?: CreatorStatus; take: number }): Promise<CreatorRow[]>;
-  adminGet(id: string): Promise<CreatorRow | null>;
+  adminList(filter: { status?: CreatorStatus; take: number }): Promise<AdminCreatorRow[]>;
+  adminGet(id: string): Promise<AdminCreatorRow | null>;
+  /** patch.version 이 지금 버전과 다르면 null (그 사이에 고쳐짐) */
   review(id: string, patch: ReviewPatch): Promise<CreatorRow | null>;
-  /** 공개된 캐릭터 (탐색 화면) */
+  /** 승인된 캐릭터 (PUBLIC·LINK). 탐색 목록은 PUBLIC 만 */
   published(take: number): Promise<CreatorRow[]>;
 }
 
@@ -104,6 +106,9 @@ const publishingData = (p: CreatorPublishing | undefined) => ({
 /** 공개된 캐릭터를 고치면 다시 심사를 받는다 (심사 뒤에 내용을 바꿔 우회하지 못하게) */
 const statusAfterEdit = (status: string): CreatorStatus => (status === 'PUBLISHED' || status === 'PENDING' ? 'PENDING' : status === 'REJECTED' ? 'PRIVATE' : 'PRIVATE');
 
+const withEmail = <T extends CreatorRow & { user?: { email: string } | null }>(rows: T[]): AdminCreatorRow[] =>
+  rows.map(({ user, ...row }) => ({ ...row, ownerEmail: user?.email ?? null }));
+
 export function createCreatorStore(db: PrismaClient): CreatorStore {
   return {
     list: (owner) => db.creatorCharacter.findMany({ where: ownerWhere(owner), orderBy: { updatedAt: 'desc' } }),
@@ -139,22 +144,25 @@ export function createCreatorStore(db: PrismaClient): CreatorStore {
       if (!row) return null;
       return db.creatorCharacterVersion.findMany({ where: { characterId: id }, orderBy: { version: 'desc' }, select: { version: true, note: true, createdAt: true, data: true } });
     },
-    async setStatus(owner, id, status) {
-      const done = await db.creatorCharacter.updateMany({ where: { id, ...ownerWhere(owner) }, data: { status } });
+    async setStatus(owner, id, status, publishing) {
+      const done = await db.creatorCharacter.updateMany({ where: { id, ...ownerWhere(owner) }, data: { status, ...publishingData(publishing), ...(status === 'PENDING' ? { reviewNote: null } : {}) } });
       return done.count ? db.creatorCharacter.findUnique({ where: { id } }) : null;
     },
-    adminList: ({ status, take }) =>
-      db.creatorCharacter.findMany({ where: status ? { status } : {}, orderBy: { updatedAt: 'desc' }, take }),
-    adminGet: (id) => db.creatorCharacter.findUnique({ where: { id } }),
+    adminList: async ({ status, take }) =>
+      withEmail(await db.creatorCharacter.findMany({ where: status ? { status } : {}, orderBy: { updatedAt: status === 'PENDING' ? 'asc' : 'desc' }, take, include: { user: { select: { email: true } } } })),
+    adminGet: async (id) => {
+      const row = await db.creatorCharacter.findUnique({ where: { id }, include: { user: { select: { email: true } } } });
+      return row ? withEmail([row])[0]! : null;
+    },
     async review(id, patch) {
       const done = await db.creatorCharacter.updateMany({
-        where: { id },
+        where: { id, version: patch.version },
         data: { status: patch.status, reviewNote: patch.reviewNote, reviewedBy: patch.reviewedBy, reviewedAt: new Date(), ...(patch.rating ? { rating: patch.rating } : {}) },
       });
       return done.count ? db.creatorCharacter.findUnique({ where: { id } }) : null;
     },
     published: (take) =>
-      db.creatorCharacter.findMany({ where: { status: 'PUBLISHED', visibility: 'PUBLIC' }, orderBy: { updatedAt: 'desc' }, take }),
+      db.creatorCharacter.findMany({ where: { status: 'PUBLISHED', visibility: { in: ['PUBLIC', 'LINK'] } }, orderBy: { updatedAt: 'desc' }, take }),
   };
 }
 
@@ -188,14 +196,14 @@ export function createInMemoryCreatorStore(): CreatorStore {
     },
     async remove(o, id) { const r = rows.get(id); if (!r || !isOwnedBy(r, o)) return false; rows.delete(id); history.delete(id); return true; },
     async versions(o, id) { const r = rows.get(id); return r && isOwnedBy(r, o) ? history.get(id) ?? [] : null; },
-    async setStatus(o, id, status) { const r = rows.get(id); if (!r || !isOwnedBy(r, o)) return null; const n = { ...r, status }; rows.set(id, n); return n; },
+    async setStatus(o, id, status, publishing) { const r = rows.get(id); if (!r || !isOwnedBy(r, o)) return null; const n = { ...r, status, ...publishingData(publishing), ...(status === 'PENDING' ? { reviewNote: null } : {}) }; rows.set(id, n); return n; },
     adminList: async ({ status, take }) => [...rows.values()].filter((r) => !status || r.status === status).slice(0, take),
     adminGet: async (id) => rows.get(id) ?? null,
     async review(id, patch) {
-      const r = rows.get(id); if (!r) return null;
+      const r = rows.get(id); if (!r || r.version !== patch.version) return null;
       const n = { ...r, status: patch.status, reviewNote: patch.reviewNote, reviewedBy: patch.reviewedBy, reviewedAt: now(), ...(patch.rating ? { rating: patch.rating } : {}) };
       rows.set(id, n); return n;
     },
-    published: async (take) => [...rows.values()].filter((r) => r.status === 'PUBLISHED' && r.visibility === 'PUBLIC').slice(0, take),
+    published: async (take) => [...rows.values()].filter((r) => r.status === 'PUBLISHED' && (r.visibility === 'PUBLIC' || r.visibility === 'LINK')).slice(0, take),
   };
 }

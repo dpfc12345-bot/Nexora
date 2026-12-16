@@ -17,6 +17,10 @@ import {
   type AdminDashboard,
   type AdminWorld,
   type SettingKey,
+  CREATOR_STATUSES,
+  adminCreatorReviewSchema,
+  type AdminCreatorItem,
+  type CreatorStatus,
 } from '@nexora/shared';
 import type { AdminDataStore } from '../../admin/store';
 import type { AuthDependencies } from '../../auth/dependencies';
@@ -25,6 +29,8 @@ import type { LlmAdapter } from '../../ai/types';
 import { allCharacterEntries, allWorldEntries, appSettings } from '../../content/state';
 import type { ContentStore } from '../../content/store';
 import { rateLimitPerMinute, sendError } from '../middleware';
+import { toCreatorCharacter, type AdminCreatorRow, type CreatorStore } from '../../creator/store';
+import { refreshPublished } from '../../creator/published';
 
 export interface AdminDependencies {
   content: ContentStore;
@@ -34,6 +40,8 @@ export interface AdminDependencies {
   adminEmails: string[];
   /** 번역 도우미 (사내 LLM) */
   llm?: LlmAdapter;
+  /** 크리에이터 캐릭터 심사 */
+  creator?: CreatorStore;
 }
 
 type AdminUser = { id: string; email: string };
@@ -238,6 +246,47 @@ export function adminRouter(auth: AuthDependencies, deps: AdminDependencies): Ro
     if (balance === null) return sendError(res, 404, 'NOT_FOUND', 'User not found.');
     await audit(res, 'user.credits', 'user', param(req, 'id'), parsed.data);
     res.json({ balance });
+  }));
+
+  // ── 크리에이터 캐릭터 심사 ──
+  const creatorItem = (r: AdminCreatorRow): AdminCreatorItem | null => {
+    const base = toCreatorCharacter(r);
+    if (!base) return null;
+    return {
+      ...base,
+      name: r.name,
+      owner: r.userId ? { kind: 'user', id: r.userId, email: r.ownerEmail ?? null } : { kind: 'guest', id: r.guestTrialId ?? '' },
+      reviewedAt: r.reviewedAt?.toISOString() ?? null,
+      reviewedBy: r.reviewedBy,
+    };
+  };
+  router.get('/creator', wrap(async (req, res) => {
+    if (!deps.creator) return sendError(res, 503, 'CREATOR_OFF', 'Creator storage is not connected.');
+    const status = (CREATOR_STATUSES as readonly string[]).includes(String(req.query.status)) ? (String(req.query.status) as CreatorStatus) : undefined;
+    const rows = await deps.creator.adminList({ ...(status ? { status } : {}), take: 200 });
+    res.json({ characters: rows.map(creatorItem).filter((x): x is AdminCreatorItem => x !== null) });
+  }));
+  router.get('/creator/:id', wrap(async (req, res) => {
+    if (!deps.creator) return sendError(res, 503, 'CREATOR_OFF', 'Creator storage is not connected.');
+    const row = await deps.creator.adminGet(param(req, 'id'));
+    const item = row ? creatorItem(row) : null;
+    return item ? res.json({ character: item }) : sendError(res, 404, 'NOT_FOUND', 'Character not found.');
+  }));
+  router.post('/creator/:id/review', wrap(async (req, res) => {
+    if (!deps.creator) return sendError(res, 503, 'CREATOR_OFF', 'Creator storage is not connected.');
+    const parsed = adminCreatorReviewSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_REVIEW', parsed.error.issues.map((i) => i.message).join('; '));
+    const id = param(req, 'id');
+    const { status, note, rating, version } = parsed.data;
+    const current = await deps.creator.adminGet(id);
+    if (!current) return sendError(res, 404, 'NOT_FOUND', 'Character not found.');
+    // 게스트 체험 세션의 캐릭터는 공개하지 않는다 (책임질 계정이 없다)
+    if (status === 'PUBLISHED' && !current.userId) return sendError(res, 409, 'OWNER_NOT_MEMBER', 'Only characters made by signed-in members can be published.');
+    const updated = await deps.creator.review(id, { status, reviewNote: note || null, reviewedBy: adminOf(res).email, version, ...(rating ? { rating } : {}) });
+    if (!updated) return sendError(res, 409, 'CHANGED_SINCE_VIEWED', 'The creator changed this character after you opened it. Reload and review the latest version.');
+    await refreshPublished(deps.creator);
+    await audit(res, `creator.${status.toLowerCase()}`, 'creator_character', id, { version, ...(rating ? { rating } : {}), ...(note ? { note } : {}) });
+    res.json({ character: creatorItem(updated) });
   }));
 
   // ── 활동 기록 ──

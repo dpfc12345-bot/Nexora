@@ -6,7 +6,10 @@ import {
   customCharacterSchema,
   type CreatorCharacter,
   type CreatorCharacterVersion,
+  type CreatorPublicCard,
   type CreatorPublishing,
+  type CreatorSubmitBlock,
+  type CreatorSubmitRequest,
   type CustomCharacter,
 } from '@nexora/shared';
 import { apiRequest } from '@/lib/query-client';
@@ -27,6 +30,10 @@ const metaSchema = z.object({
   reviewNote: z.string().nullable().optional(),
   /** 서버에 아직 못 올린 변경 */
   dirty: z.boolean().optional(),
+  /** 공개 설정 (서버 값) */
+  publishing: z.object({
+    visibility: z.string(), rating: z.string(), allowRemix: z.boolean(), allowVideo: z.boolean(), showPrompt: z.boolean(),
+  }).optional(),
 });
 const storedSchema = z.array(customCharacterSchema.extend({ id: z.string().startsWith(CUSTOM_CHARACTER_PREFIX), createdAt: z.number() }).merge(metaSchema));
 export type MyCharacter = CustomCharacter & { id: string; createdAt: number } & z.infer<typeof metaSchema>;
@@ -43,13 +50,17 @@ type Value = {
   restore: (id: string, version: number) => Promise<MyCharacter | undefined>;
   /** 서버 응답(심사 상태 등)을 기기 사본에 반영 */
   applyServer: (c: CreatorCharacter) => void;
+  /** 공개 신청 (회원만). 막히면 이유를 돌려준다 */
+  submit: (id: string, publishing: CreatorSubmitRequest['publishing']) => Promise<{ ok: true } | { ok: false; reason: CreatorSubmitBlock }>;
+  /** 공개 취소 → 비공개 */
+  unpublish: (id: string) => Promise<void>;
 };
 const Ctx = createContext<Value | null>(null);
 
 export const isMyCharacterId = (id: string | undefined) => !!id && id.startsWith(CUSTOM_CHARACTER_PREFIX);
 export const newMyCharacterId = () => `${CUSTOM_CHARACTER_PREFIX}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
-const META_KEYS = ['id', 'createdAt', 'updatedAt', 'status', 'version', 'reviewNote', 'dirty'] as const;
+const META_KEYS = ['id', 'createdAt', 'updatedAt', 'status', 'version', 'reviewNote', 'dirty', 'publishing'] as const;
 /** 캐릭터 시트만 (서버 메타 제외) */
 export function sheetOf(c: MyCharacter): CustomCharacter {
   const copy: Record<string, unknown> = { ...c };
@@ -64,6 +75,15 @@ export function mySnapshot(c: MyCharacter): ChatCharacterSnapshot {
   return { id: c.id, name: c.name, portrait: (c.portrait ?? '') as ChatCharacterSnapshot['portrait'], occupation: c.occupation, age: c.age, gender: c.gender, openingLine: c.openingLine, custom };
 }
 
+/** 다른 사람이 공개한 캐릭터의 채팅 스냅샷 (설정은 보내지 않는다 — 서버가 저장된 설정으로 연기) */
+export function publicSnapshot(card: CreatorPublicCard): ChatCharacterSnapshot {
+  return {
+    id: card.id, name: card.name, portrait: (card.portrait ?? '') as ChatCharacterSnapshot['portrait'], occupation: card.occupation, age: card.age, gender: card.gender,
+    ...(card.imageUrl ? { imageUrl: card.imageUrl } : {}),
+    creator: { ...(card.stories ? { stories: card.stories } : {}), ...(card.openingLine ? { openingLine: card.openingLine } : {}) },
+  };
+}
+
 const fromServer = (c: CreatorCharacter, createdAt?: number): MyCharacter => ({
   ...c.data,
   id: c.id,
@@ -72,6 +92,7 @@ const fromServer = (c: CreatorCharacter, createdAt?: number): MyCharacter => ({
   status: c.status,
   version: c.version,
   reviewNote: c.reviewNote,
+  publishing: { visibility: c.visibility, rating: c.rating, allowRemix: c.allowRemix, allowVideo: c.allowVideo, showPrompt: c.showPrompt },
 });
 
 export function MyCharactersProvider({ children }: { children: ReactNode }) {
@@ -150,6 +171,7 @@ export function MyCharactersProvider({ children }: { children: ReactNode }) {
       updatedAt: Date.now(),
       ...(existing?.status ? { status: existing.status } : {}),
       ...(existing?.version ? { version: existing.version } : {}),
+      ...(existing?.publishing ? { publishing: existing.publishing } : {}),
       dirty: true,
     };
     await persist(existing ? listRef.current.map((c) => (c.id === item.id ? item : c)) : [item, ...listRef.current]);
@@ -183,9 +205,25 @@ export function MyCharactersProvider({ children }: { children: ReactNode }) {
     return fromServer(res.character);
   }, [applyServer]);
 
+  const submit = useCallback(async (id: string, publishing: CreatorSubmitRequest['publishing']) => {
+    try {
+      const res = await apiRequest<{ character?: CreatorCharacter | null; blocked?: CreatorSubmitBlock }>(`/v1/creator/characters/${id}/submit`, { method: 'POST', body: JSON.stringify({ publishing }) });
+      if (res.blocked) return { ok: false as const, reason: res.blocked };
+      if (res.character) applyServer(res.character);
+      return { ok: true as const };
+    } catch {
+      return { ok: false as const, reason: 'failed' as const };
+    }
+  }, [applyServer]);
+
+  const unpublish = useCallback(async (id: string) => {
+    const res = await apiRequest<{ character: CreatorCharacter | null }>(`/v1/creator/characters/${id}/unpublish`, { method: 'POST' });
+    if (res.character) applyServer(res.character);
+  }, [applyServer]);
+
   const get = useCallback((id: string | undefined) => list.find((c) => c.id === id), [list]);
 
-  const value = useMemo(() => ({ list, ready, syncing, get, save, remove, versions, restore, applyServer }), [list, ready, syncing, get, save, remove, versions, restore, applyServer]);
+  const value = useMemo(() => ({ list, ready, syncing, get, save, remove, versions, restore, applyServer, submit, unpublish }), [list, ready, syncing, get, save, remove, versions, restore, applyServer, submit, unpublish]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

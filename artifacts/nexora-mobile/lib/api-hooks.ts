@@ -3,6 +3,7 @@ import {
   swipeRequestSchema,
   userSwipeResponseSchema,
   type AiCharacter,
+  type CreatorPublicCard,
   type SwipeAction,
 } from '@nexora/shared';
 import { useAuth } from '@/contexts/AuthContext';
@@ -31,6 +32,14 @@ export function useCharacterQuery(characterId: string | undefined) {
     queryKey: [user ? '/v1/discovery' : '/v1/guest/characters', characterId ?? ''],
     enabled: Boolean(characterId),
   });
+}
+
+/** 크리에이터가 공개한 캐릭터 (스튜디오) */
+export function usePublicCreatorsQuery() {
+  return useQuery<{ characters: CreatorPublicCard[] }>({ queryKey: ['/v1/creator/public'], staleTime: 60_000 });
+}
+export function usePublicCreatorQuery(id: string | undefined) {
+  return useQuery<{ character: CreatorPublicCard }>({ queryKey: ['/v1/creator/public', id ?? ''], enabled: Boolean(id) });
 }
 
 export function useSwipeAction() {

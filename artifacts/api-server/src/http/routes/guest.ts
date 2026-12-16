@@ -6,6 +6,7 @@ import type { GuestDependencies } from '../../guest/dependencies';
 import type { TrialRecord } from '../../guest/store';
 import { findCharacter, guestTrialCap, publishedCharacters } from '../../content/state';
 import { characterPersona, recentTextOf } from '../../conversation/persona/character';
+import { publishedSheet } from '../../creator/published';
 import { rateLimitPerMinute, sendError } from '../middleware';
 import type { MemoryService } from '../../memory/service';
 import { memoryTurn } from '../../memory/turn';
@@ -63,7 +64,7 @@ export function guestRouter({ store, session, chat }: GuestDependencies, memory?
     const trial = await resolve(req);
     if (!trial) return sendError(res, 401, 'TRIAL_SESSION_REQUIRED', 'Start a guest preview session first.');
     const body = parsed.data;
-    const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? body.customCharacter : undefined;
+    const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? (body.customCharacter ?? publishedSheet(body.characterId)) : undefined;
     const persona = characterPersona(body.characterId, body.locale, custom);
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), 30_000);
@@ -98,8 +99,8 @@ export function guestRouter({ store, session, chat }: GuestDependencies, memory?
     const parsed = guestChatRequestSchema.safeParse(req.body);
     if (!parsed.success) return sendError(res, 400, 'INVALID_TRIAL_MESSAGE', 'Send a valid character, request ID and conversation.');
     const body = parsed.data;
-    // 카탈로그 캐릭터 또는 스튜디오에서 직접 만든 캐릭터('my-' + customCharacter)
-    const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? body.customCharacter : undefined;
+    // 카탈로그 캐릭터, 스튜디오에서 직접 만든 캐릭터('my-' + customCharacter), 또는 승인된 공개 캐릭터(서버가 저장된 설정으로)
+    const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? (body.customCharacter ?? publishedSheet(body.characterId)) : undefined;
     const character = custom ? { id: body.characterId, gender: custom.gender } : findCharacter(body.characterId);
     if (!character) return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Character not found.');
     const persona = characterPersona(character.id, body.locale, custom, { recentText: recentTextOf(body.messages), ...(body.scenarioId ? { scenarioId: body.scenarioId } : {}) });

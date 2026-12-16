@@ -3,6 +3,7 @@ import { ApiError, authApi, errorText, setUnauthorizedHandler } from './api';
 import { AuditPage } from './pages/AuditPage';
 import { CharacterEditor } from './pages/CharacterEditor';
 import { CharactersPage } from './pages/CharactersPage';
+import { CreatorReviewPage } from './pages/CreatorReviewPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { HomeNoticePage } from './pages/HomeNoticePage';
 import { OperationsPage } from './pages/OperationsPage';
@@ -22,6 +23,7 @@ const NAV: { key: string; label: string; icon: string }[] = [
   { key: 'dashboard', label: '대시보드', icon: '▦' },
   { key: 'characters', label: '캐릭터', icon: '☺' },
   { key: 'worlds', label: '세계관', icon: '◎' },
+  { key: 'creator', label: '크리에이터 심사', icon: '✓' },
   { key: 'home', label: '홈 화면 · 공지', icon: '⌂' },
   { key: 'users', label: '회원', icon: '♟' },
   { key: 'operations', label: '운영 설정', icon: '⚙' },
@@ -176,6 +178,9 @@ function Shell({ email, adminId, onLogout }: { email: string; adminId: string; o
       break;
     case 'worlds':
       page = sub ? <WorldEditor key={sub} id={sub === 'new' ? undefined : sub} /> : <WorldsPage />;
+      break;
+    case 'creator':
+      page = <CreatorReviewPage id={sub} />;
       break;
     case 'home':
       page = <HomeNoticePage />;

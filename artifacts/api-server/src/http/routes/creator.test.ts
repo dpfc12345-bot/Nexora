@@ -5,6 +5,8 @@ import { createConversationOrchestrator } from '../../conversation/orchestrator'
 import { createInMemoryCreatorStore } from '../../creator/store';
 import type { GuestStore, TrialRecord } from '../../guest/store';
 import { createApp } from '../app';
+import { publishedSheet, setPublishedRows } from '../../creator/published';
+import { characterPersona } from '../../conversation/persona/character';
 
 function setup() {
   const trials = new Map<string, TrialRecord>();
@@ -93,8 +95,43 @@ describe('creator studio storage', () => {
     const { app, creator } = setup();
     const agent = await guest(app);
     await agent.put('/v1/creator/characters/my-pub001').send({ data: sheet });
-    await creator.review('my-pub001', { status: 'PUBLISHED', reviewNote: null, reviewedBy: 'admin' });
+    await creator.review('my-pub001', { status: 'PUBLISHED', reviewNote: null, reviewedBy: 'admin', version: 1 });
     const edited = await agent.put('/v1/creator/characters/my-pub001').send({ data: { ...sheet, bio: '바뀐 소개' } });
     expect(edited.body.character.status).toBe('PENDING');
+  });
+});
+
+describe('creator publishing', () => {
+  it('only members can ask to publish', async () => {
+    const { app } = setup();
+    const agent = await guest(app);
+    await agent.put('/v1/creator/characters/my-pubg01').send({ data: sheet });
+    const res = await agent.post('/v1/creator/characters/my-pubg01/submit').send({ publishing: { visibility: 'PUBLIC' } });
+    expect(res.status).toBe(200);
+    expect(res.body.blocked).toBe('login_required');
+  });
+
+  it('lists approved public characters without the full sheet unless the creator allows it, and chat uses the stored sheet', async () => {
+    const { app, creator } = setup();
+    const agent = await guest(app);
+    await agent.put('/v1/creator/characters/my-pubc01').send({ data: sheet, publishing: { visibility: 'PUBLIC', showPrompt: false } });
+    await creator.review('my-pubc01', { status: 'PUBLISHED', reviewNote: null, reviewedBy: 'admin', version: 1 });
+    // 승인 직후 캐시 갱신 (서버에서는 어드민 심사 라우트가 한다)
+    setPublishedRows(await creator.published(10));
+    const list = await request(app).get('/v1/creator/public');
+    expect(list.body.characters).toHaveLength(1);
+    expect(list.body.characters[0]).toMatchObject({ id: 'my-pubc01', name: '강도현', stories: [{ id: 'office', title: '비서와 CEO' }] });
+    expect(list.body.characters[0].sheet).toBeUndefined();
+    expect(publishedSheet('my-pubc01')?.secret).toBe('비밀 계약이 있다');
+    expect(characterPersona('my-pubc01', 'ko', publishedSheet('my-pubc01'))?.name).toBe('강도현');
+  });
+
+  it('does not apply a review to a version the admin never saw', async () => {
+    const { app, creator } = setup();
+    const agent = await guest(app);
+    await agent.put('/v1/creator/characters/my-pubv01').send({ data: sheet });
+    await agent.put('/v1/creator/characters/my-pubv01').send({ data: { ...sheet, bio: '바뀐 소개' } });
+    expect(await creator.review('my-pubv01', { status: 'PUBLISHED', reviewNote: null, reviewedBy: 'admin', version: 1 })).toBeNull();
+    expect((await creator.review('my-pubv01', { status: 'PUBLISHED', reviewNote: null, reviewedBy: 'admin', version: 2 }))?.status).toBe('PUBLISHED');
   });
 });

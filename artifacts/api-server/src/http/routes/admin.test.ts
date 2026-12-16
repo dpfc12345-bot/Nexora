@@ -10,6 +10,8 @@ import type { AuthSessionRecord, AuthStore, AuthUserRecord } from '../../auth/st
 import { allCharacterEntries, allWorldEntries, appContent, appSettings, findCharacter, publishedCharacters, resetContentState, setContentState } from '../../content/state';
 import type { ContentStore } from '../../content/store';
 import { createApp } from '../app';
+import { createInMemoryCreatorStore } from '../../creator/store';
+import { publicCards, setPublishedRows } from '../../creator/published';
 
 class MemoryAuthStore implements AuthStore {
   users = new Map<string, AuthUserRecord>();
@@ -129,23 +131,25 @@ async function setup() {
   const auth = new MemoryAuthStore();
   const data = memoryAdminData(auth);
   const uploadsDir = await mkdtemp(path.join(os.tmpdir(), 'justu-uploads-'));
+  const creator = createInMemoryCreatorStore();
   const app = createApp({
+    creator,
     env: { NODE_ENV: 'test', QA_CHAT_ENABLED: false, QA_CHAT_RATE_LIMIT_PER_MIN: 3 },
     llm: new MockAdapter(0),
     auth: { store: auth, session: { secret: 'test-session-secret-'.repeat(3), secure: false } },
-    admin: { content: memoryContent(), data, uploadsDir, adminEmails: ['boss@example.com'] },
+    admin: { content: memoryContent(), data, uploadsDir, adminEmails: ['boss@example.com'], creator },
   });
   const login = async (email: string) => {
     const agent = request.agent(app);
     await agent.post('/v1/auth/register').send({ email, password: 'a-very-long-test-password' });
     return agent;
   };
-  return { app, auth, data, uploadsDir, login };
+  return { app, auth, data, uploadsDir, login, creator };
 }
 
 const yunaInput = () => ({ character: { ...findCharacter('yuna')!, bio: 'Updated from admin.' }, published: true });
 
-afterEach(() => resetContentState());
+afterEach(() => { resetContentState(); setPublishedRows([]); });
 
 describe('admin API', () => {
   it('requires a signed-in administrator and same-origin requests', async () => {
@@ -223,5 +227,27 @@ describe('admin API', () => {
     expect((await boss.patch(`/v1/admin/users/${bossId}`).send({ role: 'USER' })).status).toBe(409);
     expect((await boss.post(`/v1/admin/users/${memberId}/credits`).send({ amount: 100, reason: 'event' })).body.balance).toBe(100);
     expect((await boss.post(`/v1/admin/users/${memberId}/credits`).send({ amount: 0, reason: 'x' })).status).toBe(400);
+  });
+
+  it('reviews creator characters: only the version the admin saw, rejections need a reason, approval goes public', async () => {
+    const { login, data, creator } = await setup();
+    const member = await login('maker@example.com');
+    const sheet = { name: '서이준', gender: 'MALE', age: 31, occupation: '카페 사장', personality: '무뚝뚝하지만 세심함', bio: '비 오는 날만 문을 연다' };
+    expect((await member.put('/v1/creator/characters/my-review1').send({ data: sheet, publishing: { visibility: 'PUBLIC' } })).status).toBe(200);
+    await creator.setStatus({ kind: 'user', id: 'u1' }, 'my-review1', 'PENDING');
+
+    const boss = await login('boss@example.com');
+    const queue = await boss.get('/v1/admin/creator?status=PENDING');
+    expect(queue.body.characters).toHaveLength(1);
+    expect(queue.body.characters[0]).toMatchObject({ id: 'my-review1', version: 1, owner: { kind: 'user' } });
+    expect((await member.get('/v1/admin/creator')).status).toBe(403);
+
+    expect((await boss.post('/v1/admin/creator/my-review1/review').send({ status: 'REJECTED', version: 1 })).status).toBe(400);
+    expect((await boss.post('/v1/admin/creator/my-review1/review').send({ status: 'PUBLISHED', version: 2 })).status).toBe(409);
+    const ok = await boss.post('/v1/admin/creator/my-review1/review').send({ status: 'PUBLISHED', version: 1, rating: 'GENERAL' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.character.status).toBe('PUBLISHED');
+    expect(data.audits).toContain('creator.published');
+    expect(publicCards().map((c) => c.id)).toEqual(['my-review1']);
   });
 });

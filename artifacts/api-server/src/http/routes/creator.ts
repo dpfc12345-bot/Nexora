@@ -5,12 +5,14 @@ import {
   creatorEditRequestSchema,
   creatorGenerateRequestSchema,
   creatorInterviewRequestSchema,
+  creatorSubmitSchema,
   restoreCreatorVersionSchema,
   saveCreatorCharacterSchema,
   type CreatorCharacter,
 } from '@nexora/shared';
 import { parseData, toCreatorCharacter, toCreatorVersion, type CreatorStore } from '../../creator/store';
 import type { CreatorWriter } from '../../creator/writer';
+import { publicCards, publishedCard, refreshPublished } from '../../creator/published';
 import { rateLimitPerMinute, sendError } from '../middleware';
 import { ownerResolver, rejectCrossSite, type OwnerDeps } from '../owner';
 
@@ -53,7 +55,10 @@ export function creatorRouter({ store, writer, maxPerOwner = CREATOR_MAX_CHARACT
     const owner = await requireOwner(req, res);
     if (!owner) return;
     const { data, publishing, note } = parsed.data;
+    const before = await store.get(owner, id.data);
     const saved = await store.save(owner, id.data, data, publishing, note, maxPerOwner);
+    // 공개 중이던 캐릭터를 고치면 다시 심사 대기 → 공개 목록에서 바로 내린다
+    if (saved.ok && before?.status === 'PUBLISHED') await refreshPublished(store);
     if (!saved.ok && saved.reason === 'LIMIT') return sendError(res, 409, 'CHARACTER_LIMIT', `You can keep up to ${maxPerOwner} characters.`);
     if (!saved.ok) return sendError(res, 409, 'CHARACTER_ID_TAKEN', 'This character id belongs to someone else.');
     return res.json({ character: toCreatorCharacter(saved.row) });
@@ -63,7 +68,9 @@ export function creatorRouter({ store, writer, maxPerOwner = CREATOR_MAX_CHARACT
     if (rejectCrossSite(req, res)) return;
     const owner = await requireOwner(req, res);
     if (!owner) return;
+    const wasPublished = !!publishedCard(String(req.params.id));
     const removed = await store.remove(owner, String(req.params.id));
+    if (removed && wasPublished) await refreshPublished(store);
     return res.json({ removed });
   });
 
@@ -90,6 +97,45 @@ export function creatorRouter({ store, writer, maxPerOwner = CREATOR_MAX_CHARACT
     const saved = await store.save(owner, id, data, undefined, `↺ v${parsed.data.version}`, maxPerOwner);
     if (!saved.ok) return sendError(res, 409, 'CHARACTER_ID_TAKEN', 'This character id belongs to someone else.');
     return res.json({ character: toCreatorCharacter(saved.row) });
+  });
+
+  // ── 공개 신청·취소, 공개 목록 ──
+  router.post('/characters/:id/submit', rateLimitPerMinute(10), async (req, res) => {
+    if (!req.is('application/json')) return sendError(res, 415, 'JSON_REQUIRED', 'Send this request as JSON.');
+    if (rejectCrossSite(req, res)) return;
+    const parsed = creatorSubmitSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_PUBLISHING', 'Choose who can see the character.');
+    const owner = await requireOwner(req, res);
+    if (!owner) return;
+    // 공개는 회원만 (게스트 체험 세션은 며칠 뒤 사라지고, 신고·정산 대상이 없다)
+    if (owner.kind !== 'user') return res.json({ blocked: 'login_required' });
+    const row = await store.get(owner, String(req.params.id));
+    const data = row ? parseData(row.data) : null;
+    if (!row || !data) return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Save the character first.');
+    if (!writer) return sendError(res, 503, 'CREATOR_AI_OFF', 'Publishing checks are not available right now.');
+    const blocked = await withTimeout(req, res, (signal) => writer.screen(data, signal));
+    if (res.headersSent || res.destroyed) return;
+    if (blocked) return res.json({ blocked });
+    const updated = await store.setStatus(owner, row.id, 'PENDING', parsed.data.publishing);
+    if (!updated) return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Character not found.');
+    if (row.status === 'PUBLISHED') await refreshPublished(store);
+    return res.json({ character: toCreatorCharacter(updated) });
+  });
+
+  router.post('/characters/:id/unpublish', rateLimitPerMinute(10), async (req, res) => {
+    if (rejectCrossSite(req, res)) return;
+    const owner = await requireOwner(req, res);
+    if (!owner) return;
+    const updated = await store.setStatus(owner, String(req.params.id), 'PRIVATE', { visibility: 'PRIVATE' });
+    if (!updated) return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Character not found.');
+    await refreshPublished(store);
+    return res.json({ character: toCreatorCharacter(updated) });
+  });
+
+  router.get('/public', rateLimitPerMinute(60), (_req, res) => res.json({ characters: publicCards() }));
+  router.get('/public/:id', rateLimitPerMinute(60), (req, res) => {
+    const card = publishedCard(String(req.params.id));
+    return card ? res.json({ character: card }) : sendError(res, 404, 'CHARACTER_NOT_FOUND', 'This character is not public.');
   });
 
   // ── AI 제작 도우미 ──

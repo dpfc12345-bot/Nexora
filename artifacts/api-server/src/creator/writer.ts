@@ -147,6 +147,16 @@ export function createCreatorWriter({ llm }: CreatorWriterDeps) {
   };
 
   const writer = {
+    /**
+     * 공개 신청 전 검사: 미성년(나이·외모·직업 표현)과 실존 인물. 통과해도 어드민이 한 번 더 본다.
+     * 사내 LLM 판정이 애매하면 통과시키지 않는다 ('failed').
+     */
+    async screen(sheet: CustomCharacter, signal?: AbortSignal): Promise<CreatorBlockedReason | undefined> {
+      const quick = sheetBlockReason(sheet) ?? inputBlockReason([sheet.name, sheet.nickname, sheet.bio].filter(Boolean).join('\n'));
+      if (quick) return quick;
+      return realPersonGate([`Name: ${sheet.name}`, `Occupation: ${sheet.occupation}`, sheet.lookPrompt ? `Looks: ${sheet.lookPrompt}` : '', `Bio: ${sheet.bio}`].filter(Boolean).join('\n'), signal);
+    },
+
     async generate(input: CreatorGenerateRequest, signal?: AbortSignal): Promise<CreatorGenerateResponse> {
       const first = await writer.generateOnce(input, signal);
       // 형식이 깨진 답(JSON 아님·필수 항목 누락)은 한 번만 다시 쓴다. 안전 판정(minor/real_person)은 다시 시도하지 않는다.

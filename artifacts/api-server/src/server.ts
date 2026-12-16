@@ -21,6 +21,7 @@ import { createVideoProvider } from './video/provider';
 import { createVideoJobStore } from './video/store';
 import { createVideoService } from './video/service';
 import { createCreatorStore } from './creator/store';
+import { startPublishedCache } from './creator/published';
 
 const env = getEnv();
 const authEnv = getAuthEnv();
@@ -61,10 +62,14 @@ const video = createVideoService({
 });
 if (env.VIDEO_UNLIMITED) console.warn(`[video] daily limit OFF (VIDEO_UNLIMITED=true, provider ${env.VIDEO_PROVIDER})`);
 
+// 크리에이터 캐릭터: 승인된 공개 캐릭터는 메모리에 들고 1분마다 다시 읽는다
+const creator = createCreatorStore(prisma);
+startPublishedCache(creator);
+
 const app = createApp({
   memory,
   video,
-  creator: createCreatorStore(prisma),
+  creator,
   people: createPeopleStore(prisma),
   media: {
     credits: createCreditStore(prisma),
@@ -84,7 +89,7 @@ const app = createApp({
     session: sessionOptions,
   },
   google: { config: googleConfigFromEnv(env), users: createGoogleUserStore(prisma) },
-  admin: { content, data: adminData, uploadsDir, adminEmails: env.ADMIN_EMAILS, llm },
+  admin: { content, data: adminData, uploadsDir, adminEmails: env.ADMIN_EMAILS, llm, creator },
   avatarUsageLogFile: fileURLToPath(new URL('../var/avatar-usage.jsonl', import.meta.url)),
 });
 

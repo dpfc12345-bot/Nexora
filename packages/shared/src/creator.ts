@@ -107,3 +107,61 @@ export type CreatorEditResponse =
   | { data: CustomCharacter; changed: string[]; summary: string; /** 외모가 바뀌어 대표 이미지를 다시 만들어야 함 */ lookChanged: boolean }
   | { blocked: CreatorBlockedReason };
 export type CreatorInterviewResponse = { reply: string; ready: boolean } | { blocked: CreatorBlockedReason };
+
+// ── 공개 신청·심사·공개 목록 ──
+//   POST /v1/creator/characters/:id/submit     { publishing } 공개 신청 (회원만) → PENDING
+//   POST /v1/creator/characters/:id/unpublish  공개 취소 → PRIVATE
+//   GET  /v1/creator/public                    공개 캐릭터 카드 (탐색)
+//   GET  /v1/admin/creator?status=PENDING      어드민 심사 목록
+//   GET  /v1/admin/creator/:id                 어드민 상세 (설정 전체)
+//   POST /v1/admin/creator/:id/review          { status, note, rating } 승인·반려·비공개
+export const creatorSubmitSchema = z.object({
+  publishing: creatorPublishingSchema.extend({ visibility: z.enum(['LINK', 'PUBLIC']) }).strict(),
+}).strict();
+export type CreatorSubmitRequest = z.infer<typeof creatorSubmitSchema>;
+
+/** 공개 신청이 막힌 이유 (minor·real_person 은 절대 공개하지 않는다) */
+export const CREATOR_SUBMIT_BLOCKS = ['minor', 'real_person', 'failed', 'login_required', 'changed'] as const;
+export type CreatorSubmitBlock = (typeof CREATOR_SUBMIT_BLOCKS)[number];
+
+export const adminCreatorReviewSchema = z.object({
+  status: z.enum(['PUBLISHED', 'REJECTED', 'PRIVATE']),
+  /** 반려 사유 (창작자에게 보인다) */
+  note: z.string().trim().max(300).optional(),
+  rating: z.enum(CREATOR_RATINGS).optional(),
+  /** 어드민이 본 버전. 그 사이 창작자가 고쳤으면 심사하지 않는다 (본 적 없는 내용이 공개되지 않게) */
+  version: z.number().int().min(1),
+}).strict().refine((v) => v.status !== 'REJECTED' || !!v.note, { message: 'A rejection needs a reason.', path: ['note'] });
+export type AdminCreatorReviewRequest = z.infer<typeof adminCreatorReviewSchema>;
+
+/** 탐색 화면 카드. 설정 전문은 showPrompt 일 때만 (대화는 서버가 저장된 설정으로 연기한다) */
+export interface CreatorPublicCard {
+  id: string;
+  name: string;
+  gender: CustomCharacter['gender'];
+  age: number;
+  occupation: string;
+  bio: string;
+  tagline?: string;
+  tags?: string[];
+  imageUrl?: string;
+  portrait?: string;
+  /** 첫 장면 (첫 이야기의 오프닝 또는 오프닝 대사) */
+  opening?: string;
+  /** 이야기에 첫 장면이 없을 때 쓰는 기본 오프닝 대사 */
+  openingLine?: string;
+  stories?: { id: string; title: string; opening?: string }[];
+  rating: CreatorRating;
+  allowVideo: boolean;
+  allowRemix: boolean;
+  /** showPrompt 가 켜진 경우만 */
+  sheet?: CustomCharacter;
+  publishedAt: string;
+}
+
+export interface AdminCreatorItem extends CreatorCharacter {
+  name: string;
+  owner: { kind: 'user' | 'guest'; id: string; email?: string | null };
+  reviewedAt: string | null;
+  reviewedBy: string | null;
+}

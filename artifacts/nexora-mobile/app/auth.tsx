@@ -6,7 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { pick, useLocale } from '@/contexts/LocaleContext';
 import { useColors } from '@/hooks/useColors';
 
-const NEXT = ['chat', 'profile', 'account', 'discover', 'people'] as const;
+const NEXT = ['chat', 'profile', 'account', 'discover', 'people', 'studio'] as const;
 type Next = (typeof NEXT)[number];
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -29,6 +29,7 @@ export default function AuthRoute() {
     if (next === 'chat' && characterId) dest = `/chat/${characterId}`;
     else if (next === 'profile' && characterId) dest = `/profile/${characterId}`;
     else if (next === 'account') dest = '/account';
+    else if (next === 'studio') dest = '/studio';
     else if (next === 'people') dest = characterId ? `/people?characterId=${characterId}` : '/people';
     router.replace(dest);
   }, [router, next, characterId]);

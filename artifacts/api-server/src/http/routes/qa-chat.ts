@@ -4,6 +4,7 @@ import { LlmError } from '../../ai';
 import type { ConversationOrchestrator } from '../../conversation/orchestrator';
 import { rateLimitPerMinute, sendError } from '../middleware';
 import { characterPersona, recentTextOf } from '../../conversation/persona/character';
+import { publishedSheet } from '../../creator/published';
 import type { AuthDependencies } from '../../auth/dependencies';
 import { resolveSession } from '../../auth/session';
 import type { MemoryService } from '../../memory/service';
@@ -59,7 +60,7 @@ export function qaChatRouter(chat: ConversationOrchestrator, ratePerMinute: numb
     const parsed = chatMemoryRequestSchema.safeParse(req.body);
     if (!parsed.success) return sendError(res, 400, 'INVALID_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid request');
     const { characterId, locale, memory, messages, customCharacter, localTime } = parsed.data;
-    const character = characterPersona(characterId, locale, customCharacter);
+    const character = characterPersona(characterId, locale, customCharacter ?? (characterId ? publishedSheet(characterId) : undefined));
     const abort = new AbortController();
     res.on('close', () => { if (!res.writableEnded) abort.abort(); });
     try {
@@ -92,7 +93,7 @@ export function qaChatRouter(chat: ConversationOrchestrator, ratePerMinute: numb
     }
     const { messages, stream, mode, companionGender, userGender, arabicDialect, locale, characterId, customCharacter, memory, timing, scenarioId } =
       parsed.data;
-    const character = characterPersona(characterId, locale, customCharacter, { recentText: recentTextOf(messages), ...(scenarioId ? { scenarioId } : {}) });
+    const character = characterPersona(characterId, locale, customCharacter ?? (characterId ? publishedSheet(characterId) : undefined), { recentText: recentTextOf(messages), ...(scenarioId ? { scenarioId } : {}) });
     // 장기 기억: 로그인 유저 × 캐릭터 대화일 때만. 실패해도 대화는 그대로 진행한다.
     const memoryUser =
       memoryDeps && characterId

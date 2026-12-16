@@ -11,6 +11,7 @@ import type { VideoService } from '../../video/service';
 import { toVideoJob } from '../../video/store';
 import { rateLimitPerMinute, sendError } from '../middleware';
 import { ownerResolver, rejectCrossSite } from '../owner';
+import { publishedVideoSheet } from '../../creator/published';
 
 export interface VideoRouteDeps {
   video: VideoService;
@@ -66,7 +67,7 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
     if (!parsed.success) return sendError(res, 400, 'INVALID_VIDEO_IDEAS', 'Send a character and recent messages.');
     if (!(await requireOwner(req, res))) return;
     const body = parsed.data;
-    const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? body.customCharacter : undefined;
+    const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? (body.customCharacter ?? publishedVideoSheet(body.characterId)) : undefined;
     const persona = characterPersona(body.characterId, 'en', custom);
     if (!persona) return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Character not found.');
     const abort = new AbortController();
@@ -92,7 +93,7 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
     if (!parsed.success) return sendError(res, 400, 'INVALID_VIDEO_DRAFT', 'Send a character, a model and recent messages.');
     if (!(await requireOwner(req, res))) return;
     const body = parsed.data;
-    const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? body.customCharacter : undefined;
+    const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? (body.customCharacter ?? publishedVideoSheet(body.characterId)) : undefined;
     // 장면은 영어로 정리한다 (영상 모델용). 대사 한 줄만 대화 언어로.
     const persona = characterPersona(body.characterId, 'en', custom);
     if (!persona) return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Character not found.');

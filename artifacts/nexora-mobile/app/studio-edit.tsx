@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,6 +27,7 @@ import { AiLookMaker } from '@/components/AiLookMaker';
 import { STUDIO_COPY, type StudioCopy } from '@/components/studio-copy';
 import { Button, Choice, Field, Label, Levels, ListField, ModeTabs, Section, useDir } from '@/components/studio-ui';
 import { StudioBlocked, aiEdit, exportCard, takeStudioDraft, type SheetDraft } from '@/lib/studio';
+import { PublishPanel } from '@/components/studio-publish';
 
 /**
  * Creator Studio 편집기. 간편(Beginner)·상세(Advanced)·전문가(Professional)는 같은 캐릭터 시트를 편집하는 다른 화면이다.
@@ -36,7 +37,12 @@ import { StudioBlocked, aiEdit, exportCard, takeStudioDraft, type SheetDraft } f
  */
 export default function StudioEditScreen() {
   const { features } = useContent();
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const mine = useMyCharacters();
+  const colors = useColors();
   if (!features.studio) return <FeatureOffScreen testID="studio-edit-off" />;
+  // 저장된 캐릭터를 열 때는 기기 사본을 읽은 뒤에 편집기를 만든다 (처음 값이 비어 버리지 않게)
+  if (id && !mine.ready) return <View style={{ flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={colors.primary} /></View>;
   return <Editor />;
 }
 
@@ -166,6 +172,9 @@ function Editor() {
         {mode === 'professional' ? <ProPane c={c} sheet={sheet} set={set} savedId={savedId} validate={validate} onRestored={(d) => { setSheet(d); setAgeText(String(d.age)); setDirty(false); }} /> : null}
 
         {error ? <Text accessibilityRole="alert" style={{ color: colors.destructive, fontSize: 13, marginTop: 14, textAlign: ta }}>{error}</Text> : null}
+        <View style={{ marginTop: 12 }}>
+          <PublishPanel character={mine.get(savedId)} dirty={dirty} />
+        </View>
       </KeyboardAwareScrollViewCompat>
       <View style={[row, styles.bar, { paddingBottom: insets.bottom + 10, backgroundColor: colors.background, borderColor: colors.glassLine }]}>
         <Button testID="studio-test-chat" kind="ghost" icon="chatbubble-ellipses-outline" label={c.test} onPress={() => void testChat()} disabled={saving} style={{ flex: 1 }} />

@@ -35,6 +35,8 @@ export type ChatCharacterSnapshot = Pick<AiCharacter, 'id' | 'name' | 'portrait'
   Partial<Pick<AiCharacter, 'gender' | 'openingLine' | 'ko' | 'ja' | 'zh' | 'ar' | 'imageUrl'>> & {
     /** 스튜디오에서 직접 만든 캐릭터 설정 (서버가 이걸로 캐릭터를 연기한다) */
     custom?: CustomCharacter;
+    /** 다른 사람이 만들어 공개한 캐릭터: 설정은 서버에 있고, 앱은 이야기 목록·첫 장면만 안다 */
+    creator?: { stories?: { id: string; title: string; opening?: string }[]; openingLine?: string };
   };
 
 /** 채팅 중에 만든 영상 (대화 메시지와 별도로 보관하고, 화면에서 시간 순으로 끼워 보여 준다. LLM 에는 보내지 않는다) */
@@ -114,10 +116,11 @@ export function memoryRange(turnCount: number, upto = 0): { start: number; end: 
  */
 /** 앱 언어에 맞는 오프닝 대사 (그 언어 대사가 없으면 없음) */
 function openingFor(c: ChatCharacterSnapshot, locale: string, scenarioId?: string): string | undefined {
-  if (c.custom) {
+  const sheet = c.custom ? { stories: c.custom.scenarios, openingLine: c.custom.openingLine } : c.creator;
+  if (sheet) {
     // 서버(customPersona)와 같은 규칙: 고른 이야기 → 첫 이야기, 그 이야기의 첫 장면이 오프닝 대사보다 우선
-    const scenario = c.custom.scenarios?.find((s) => s.id === scenarioId) ?? c.custom.scenarios?.[0];
-    return scenario?.opening || c.custom.openingLine;
+    const scenario = sheet.stories?.find((s) => s.id === scenarioId) ?? sheet.stories?.[0];
+    return scenario?.opening || sheet.openingLine;
   }
   return locale === 'ko' ? c.ko?.openingLine : locale === 'ja' ? c.ja?.openingLine : locale === 'zh' ? c.zh?.openingLine : locale === 'ar' ? c.ar?.openingLine : locale === 'en' ? c.openingLine : undefined;
 }
@@ -301,7 +304,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     const zh = requestedLocale === 'zh';
     const custom = storeRef.current.threads[characterId]?.character.custom;
     const memory = storeRef.current.threads[characterId]?.memory;
-    const scenarioId = custom ? storeRef.current.threads[characterId]?.scenarioId : undefined;
+    const scenarioId = custom || storeRef.current.threads[characterId]?.character.creator ? storeRef.current.threads[characterId]?.scenarioId : undefined;
     // 시간 감각: 직전 메시지 이후 지난 시간 + 사용자 현지 시각
     const now = new Date();
     const last = turns[turns.length - 1];
@@ -403,6 +406,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         // 어드민이 올린 대표 이미지: 채팅 목록·헤더에서도 같은 얼굴을 보여 준다
         ...(character.imageUrl ? { imageUrl: character.imageUrl } : {}),
         ...(character.custom ? { custom: character.custom } : {}),
+        ...(character.creator ? { creator: character.creator } : {}),
       };
       // 오프닝 대사: 영어/한국어 화면에서 해당 언어로 (아랍어 대사는 아직 없음).
       const opening = openingFor(character, localeRef.current, existing?.scenarioId);

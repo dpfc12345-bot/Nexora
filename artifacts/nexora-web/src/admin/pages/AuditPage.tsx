@@ -19,9 +19,12 @@ const ACTION_LABEL: Record<string, string> = {
   'user.credits': '크레딧 지급·차감',
   'file.upload': '파일 올리기',
   'file.delete': '파일 삭제',
+  'creator.published': '크리에이터 캐릭터 승인',
+  'creator.rejected': '크리에이터 캐릭터 반려',
+  'creator.private': '크리에이터 캐릭터 공개 내림',
 };
 const SETTING_LABEL: Record<string, string> = { home: '홈 배너', notice: '공지', operations: '운영 설정' };
-const TARGET_LABEL: Record<string, string> = { character: '캐릭터', world: '세계관', setting: '설정', user: '회원', file: '파일' };
+const TARGET_LABEL: Record<string, string> = { character: '캐릭터', world: '세계관', setting: '설정', user: '회원', file: '파일', creator_character: '크리에이터 캐릭터' };
 
 function describe(e: AdminAuditEntry): string {
   const d = (e.detail ?? {}) as Record<string, unknown>;
@@ -47,6 +50,7 @@ function Target({ e }: { e: AdminAuditEntry }) {
   if (!e.targetId) return <span className="adm-muted">{TARGET_LABEL[e.targetType] ?? e.targetType}</span>;
   if (e.targetType === 'character' && e.action !== 'character.delete') return <Link to={`characters/${e.targetId}`}>{e.targetId}</Link>;
   if (e.targetType === 'world' && e.action !== 'world.delete') return <Link to={`worlds/${e.targetId}`}>{e.targetId}</Link>;
+  if (e.targetType === 'creator_character') return <Link to={`creator/${e.targetId}`}>{e.targetId}</Link>;
   if (e.targetType === 'setting') return <span>{SETTING_LABEL[e.targetId] ?? e.targetId}</span>;
   if (e.targetType === 'user') return <span>{typeof d.email === 'string' ? d.email : e.targetId}</span>;
   return <code className="adm-small">{e.targetId}</code>;
