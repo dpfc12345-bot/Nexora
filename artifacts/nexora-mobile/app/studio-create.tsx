@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { CREATOR_IDEA_MAX, type CreatorGenerateRequest, type CreatorMode, type CustomCharacter } from '@nexora/shared';
 import { useContent } from '@/contexts/ContentContext';
 import { FeatureOffScreen } from '@/components/FeatureOff';
@@ -42,10 +43,18 @@ function StudioStart() {
   const f = STUDIO_COPY_X[locale].flow;
   const { creator: creatorOps } = useContent();
 
-  const [wantMode, setMode] = useState<CreatorMode>('beginner');
-  const mode = allowedMode(creatorOps.modes, wantMode);
-  const modeTabs = (['beginner', 'advanced', 'professional'] as const).filter((k) => creatorOps.modes[k]).map((k) => ({ key: k, label: c.modes[k], sub: c.modeSub[k] }));
-  const [step, setStep] = useState<'pick' | 'make'>(modeTabs.length > 1 ? 'pick' : 'make');
+  // 고를 수 있는 것: AI 작가와 대화하며 만들기(맨 위) + 간편·상세·전문가
+  const [picked, setPicked] = useState<CreatorMode | 'interview'>('beginner');
+  const mode = allowedMode(creatorOps.modes, picked === 'interview' ? 'beginner' : picked);
+  const modeTabs = (['beginner', 'advanced', 'professional'] as const).filter((k) => creatorOps.modes[k]);
+  type PickCard = { key: CreatorMode | 'interview'; label: string; sub: string; forWho: string; has: string; icon: keyof typeof Ionicons.glyphMap; level: number; ai: number };
+  const cards: PickCard[] = [
+    ...(creatorOps.aiWriter ? [{ key: 'interview' as const, label: f.interview.label, sub: f.interview.sub, forWho: f.interview.for, has: f.interview.has, icon: 'chatbubbles' as const, level: 1, ai: 7 }] : []),
+    ...modeTabs.map((k): PickCard => ({ key: k, label: c.modes[k], sub: c.modeSub[k], forWho: c.modeFor[k], has: c.modeHas[k], icon: k === 'beginner' ? 'sparkles' : k === 'advanced' ? 'options' : 'git-network', level: k === 'beginner' ? 1 : k === 'advanced' ? 2 : 3, ai: k === 'beginner' ? 9 : k === 'advanced' ? 5 : 2 })),
+  ];
+  const pickedKey = picked === 'interview' && creatorOps.aiWriter ? 'interview' : mode;
+  const pickedCard = cards.find((x) => x.key === pickedKey);
+  const [step, setStep] = useState<'pick' | 'make'>(cards.length > 1 ? 'pick' : 'make');
   const [mine, setMine] = useState({ name: '', age: '25', occupation: '', personality: '', relationship: '', speechStyle: '', backstory: '' });
   const setMineField = (k: keyof typeof mine) => (v: string) => setMine((m) => ({ ...m, [k]: v }));
   const [idea, setIdea] = useState('');
@@ -62,7 +71,7 @@ function StudioStart() {
   useEffect(() => () => abort.current?.abort(), []);
 
   const goBack = () => {
-    if (step === 'make' && modeTabs.length > 1) { abort.current?.abort(); setBusy(false); setError(null); setStep('pick'); return; }
+    if (step === 'make' && cards.length > 1) { abort.current?.abort(); setBusy(false); setError(null); setStep('pick'); return; }
     if (router.canGoBack()) router.back(); else router.replace('/studio');
   };
 
@@ -147,16 +156,17 @@ function StudioStart() {
         <Text accessibilityRole="header" style={{ color: colors.foreground, fontSize: 22, fontWeight: W.bold, lineHeight: 30, textAlign: ta }}>{step === 'pick' ? c.startTitle : mode === 'advanced' ? f.advTitle : mode === 'professional' ? f.proTitle : c.startTitle}</Text>
         <Text style={{ color: colors.mutedForeground, fontSize: 13, lineHeight: 19, marginTop: 6, textAlign: ta }}>{step === 'pick' ? c.startSub : mode === 'advanced' ? f.advSub : mode === 'professional' ? f.proSub : c.startSub}</Text>
 
-        {step === 'pick' && modeTabs.length > 1 ? (
+        {step === 'pick' && cards.length > 1 ? (
           <View testID="studio-create-mode" style={{ marginTop: 18 }}>
             <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold, marginBottom: 8, textAlign: ta }}>{c.modePick}</Text>
             <View style={{ gap: 8 }}>
-              {modeTabs.map((t, i) => {
-                const on = t.key === mode;
-                const icon = t.key === 'beginner' ? 'sparkles' : t.key === 'advanced' ? 'options' : 'git-network';
+              {cards.map((t) => {
+                const on = t.key === pickedKey;
+                const icon = t.icon;
                 return (
-                  <Pressable key={t.key} testID={`studio-mode-${t.key}`} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => setMode(t.key)}
+                  <Pressable key={t.key} testID={`studio-mode-${t.key}`} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => setPicked(t.key)}
                     style={({ pressed }) => [styles.modeCard, { borderColor: on ? colors.primary : colors.glassLine, backgroundColor: on ? colors.primarySoft : colors.card, transform: [{ scale: pressed ? 0.99 : 1 }] }]}>
+                    <CardArt kind={t.key} on={on} />
                     <View style={[row, { alignItems: 'center', gap: 12 }]}>
                       <View style={[styles.modeIcon, { backgroundColor: on ? colors.primary : colors.glass }]}>
                         <Ionicons name={icon} size={20} color={on ? colors.primaryForeground : colors.accent} />
@@ -164,20 +174,20 @@ function StudioStart() {
                       <View style={{ flex: 1 }}>
                         <Text style={{ color: colors.foreground, fontSize: 16, fontWeight: W.bold, textAlign: ta }}>{t.label}</Text>
                         <Text style={{ color: colors.secondaryForeground, fontSize: 12.5, marginTop: 2, textAlign: ta }}>{t.sub}</Text>
-                        <RatioBar mode={t.key} />
+                        <RatioBar ai={t.ai} testID={`studio-ratio-${t.key}`} />
                       </View>
                       <View style={[row, { gap: 3 }]}>
-                        {[0, 1, 2].map((d) => <View key={d} style={[styles.dot, { backgroundColor: d <= i ? colors.accent : colors.glassLine }]} />)}
+                        {[0, 1, 2].map((d) => <View key={d} style={[styles.dot, { backgroundColor: d < t.level ? colors.accent : colors.glassLine }]} />)}
                       </View>
                       <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={on ? colors.primary : colors.mutedForeground} />
                     </View>
                     <Text style={{ color: colors.mutedForeground, fontSize: 12, marginTop: 8, textAlign: ta }}>
-                      <Text style={{ color: colors.accent, fontWeight: W.semibold }}>{c.modeForLabel} · </Text>{c.modeFor[t.key]}
+                      <Text style={{ color: colors.accent, fontWeight: W.semibold }}>{c.modeForLabel} · </Text>{t.forWho}
                     </Text>
                     {on ? (
                       <View testID="studio-create-mode-has" style={[styles.modeHas, { borderColor: colors.glassLine }]}>
                         <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: W.bold, marginBottom: 4, textAlign: ta }}>{c.modeHasLabel}</Text>
-                        {c.modeHas[t.key].split(' · ').map((item) => (
+                        {t.has.split(' · ').map((item) => (
                           <View key={item} style={[row, { gap: 6, alignItems: 'flex-start' }]}>
                             <Ionicons name="checkmark" size={14} color={colors.accent} style={{ marginTop: 2 }} />
                             <Text style={{ flex: 1, color: colors.secondaryForeground, fontSize: 12.5, lineHeight: 19, textAlign: ta }}>{item}</Text>
@@ -190,16 +200,17 @@ function StudioStart() {
               })}
             </View>
             <Text style={{ color: colors.mutedForeground, fontSize: 11.5, lineHeight: 17, marginTop: 4, textAlign: 'center' }}>{c.modePickSub}</Text>
-            <Button testID="studio-mode-next" label={`${f.next} · ${c.modes[mode]}`} icon={isRTL ? 'arrow-back' : 'arrow-forward'} onPress={() => { setError(null); setStep('make'); }} style={{ marginTop: 14 }} />
+            <Button testID="studio-mode-next" label={`${f.next} · ${pickedCard?.label ?? c.modes[mode]}`} icon={isRTL ? 'arrow-back' : 'arrow-forward'}
+              onPress={() => { setError(null); if (pickedKey === 'interview') router.push(`/studio-interview?mode=${mode}`); else setStep('make'); }} style={{ marginTop: 14 }} />
           </View>
         ) : null}
 
-        {step === 'make' && modeTabs.length > 1 ? (
+        {step === 'make' && cards.length > 1 ? (
           <View testID="studio-make-mode" style={[row, styles.modeBar, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
             <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{f.step(2)}</Text>
             <View style={{ flex: 1 }}>
               <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: W.bold, textAlign: ta }}>{c.modes[mode]}</Text>
-              <RatioBar mode={mode} />
+              <RatioBar ai={mode === 'beginner' ? 9 : mode === 'advanced' ? 5 : 2} testID={`studio-ratio-${mode}`} />
             </View>
             <Pressable testID="studio-mode-back" accessibilityRole="button" onPress={goBack} hitSlop={6}>
               <Text style={{ color: colors.accent, fontSize: 12.5, fontWeight: W.semibold }}>{f.back}</Text>
@@ -287,7 +298,6 @@ function StudioStart() {
         {step === 'make' ? <>
         <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold, marginTop: 26, marginBottom: 10, textAlign: ta }}>{c.otherWays}</Text>
         <View style={{ gap: 10 }}>
-          {creatorOps.aiWriter ? <OptionCard testID="studio-way-interview" icon="chatbubbles-outline" title={c.interview} sub={c.interviewSub} onPress={() => router.push(`/studio-interview?mode=${mode}`)} /> : null}
           {mode !== 'professional' ? <OptionCard testID="studio-way-manual" icon="create-outline" title={c.manual} sub={c.manualSub} onPress={() => { setStudioDraft({ mode }); router.push(`/studio-edit?draft=1&mode=${mode}`); }} /> : null}
           <OptionCard testID="studio-way-import" icon="download-outline" title={c.importTitle} sub={c.importSub} onPress={() => setImportOpen((v) => !v)} />
         </View>
@@ -312,7 +322,7 @@ const styles = StyleSheet.create({
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   wrap: { paddingHorizontal: 16, paddingTop: 8, width: '100%', maxWidth: 560, alignSelf: 'center' },
   card: { borderWidth: 1, borderRadius: 20, padding: 14, marginTop: 16 },
-  modeCard: { borderWidth: 1.5, borderRadius: 18, padding: 14 },
+  modeCard: { borderWidth: 1.5, borderRadius: 18, padding: 14, overflow: 'hidden' },
   modeIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 7, height: 7, borderRadius: 4 },
   modeHas: { borderTopWidth: 1, marginTop: 10, paddingTop: 10, gap: 3 },
@@ -324,15 +334,34 @@ const styles = StyleSheet.create({
   importBox: { borderWidth: 1, borderRadius: 12, minHeight: 120, padding: 10, fontSize: 12.5, textAlignVertical: 'top', fontFamily: Platform.OS === 'web' ? 'monospace' : undefined },
 });
 
+/** 모드 카드 배경: 은은한 색 번짐 + 큰 그림 몇 개를 희미하게 (글 읽기를 방해하지 않게 오른쪽 아래에) */
+const CARD_ART: Record<CreatorMode | 'interview', { tint: string; icons: { name: keyof typeof Ionicons.glyphMap; size: number; right: number; bottom: number; rotate: string }[] }> = {
+  interview: { tint: '#c084fc', icons: [{ name: 'chatbubbles', size: 120, right: -18, bottom: -26, rotate: '-12deg' }, { name: 'chatbubble-ellipses', size: 54, right: 104, bottom: 18, rotate: '10deg' }, { name: 'create', size: 34, right: 70, bottom: 86, rotate: '-8deg' }] },
+  beginner: { tint: '#5cc8ff', icons: [{ name: 'sparkles', size: 124, right: -16, bottom: -24, rotate: '8deg' }, { name: 'star', size: 40, right: 108, bottom: 30, rotate: '-14deg' }, { name: 'star', size: 24, right: 84, bottom: 96, rotate: '18deg' }] },
+  advanced: { tint: '#ffb547', icons: [{ name: 'color-palette', size: 118, right: -20, bottom: -26, rotate: '-10deg' }, { name: 'brush', size: 50, right: 104, bottom: 20, rotate: '24deg' }, { name: 'pencil', size: 30, right: 76, bottom: 92, rotate: '-20deg' }] },
+  professional: { tint: '#f2547f', icons: [{ name: 'git-network', size: 122, right: -18, bottom: -24, rotate: '6deg' }, { name: 'game-controller', size: 52, right: 106, bottom: 22, rotate: '-12deg' }, { name: 'layers', size: 30, right: 78, bottom: 94, rotate: '14deg' }] },
+};
+function CardArt({ kind, on }: { kind: CreatorMode | 'interview'; on: boolean }) {
+  const art = CARD_ART[kind];
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <LinearGradient colors={[`${art.tint}${on ? '33' : '1f'}`, `${art.tint}00`]} start={{ x: 1, y: 1 }} end={{ x: 0.35, y: 0 }} style={StyleSheet.absoluteFill} />
+      {art.icons.map((ic, i) => (
+        <Ionicons key={i} name={ic.name} size={ic.size} color={art.tint}
+          style={{ position: 'absolute', right: ic.right, bottom: ic.bottom, opacity: (on ? 0.2 : 0.12) - i * 0.02, transform: [{ rotate: ic.rotate }] }} />
+      ))}
+    </View>
+  );
+}
+
 /** AI 와 내가 만드는 비율 (간편 90:10 · 상세 50:50 · 전문가 20:80). AI 는 하늘색, 나는 주황색으로 확실히 구분 */
 const AI_COLOR = '#5cc8ff';
 const ME_COLOR = '#ffb547';
-function RatioBar({ mode }: { mode: CreatorMode }) {
+function RatioBar({ ai, testID }: { ai: number; testID?: string }) {
   const colors = useColors();
   const { row } = useDir();
   const { locale } = useLocale();
   const f = STUDIO_COPY_X[locale].flow;
-  const ai = mode === 'beginner' ? 9 : mode === 'advanced' ? 5 : 2;
   const dot = (color: string, label: string, pct: number) => (
     <View style={[row, { alignItems: 'center', gap: 4 }]}>
       <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
@@ -340,7 +369,7 @@ function RatioBar({ mode }: { mode: CreatorMode }) {
     </View>
   );
   return (
-    <View testID={`studio-ratio-${mode}`}>
+    <View testID={testID}>
       <View style={[styles.ratioTrack, { backgroundColor: colors.glassLine }]}>
         <View style={{ flex: ai, backgroundColor: AI_COLOR }} />
         <View style={{ width: 2, backgroundColor: colors.background }} />

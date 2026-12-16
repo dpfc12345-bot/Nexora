@@ -16,6 +16,7 @@ export type StudioCopyX = {
     relationship: string; relationshipPh: string; speech: string; speechPh: string; backstory: string; backstoryPh: string; need: string; make: string;
     proTitle: string; proSub: string; blueprint: string[]; proAiLabel: string; proAiHint: string; proAiPh: string; proAiStart: string; proBlank: string; proAiNote: string;
     skeleton: { story: string; affection: string };
+    interview: { label: string; sub: string; for: string; has: string };
   };
 };
 
@@ -35,6 +36,7 @@ const ko: StudioCopyX = {
     proTitle: '빈 설계도로 시작해요', proSub: '모든 설계 칸이 처음부터 열린 편집 화면으로 가요. 직접 채우고, 막히는 칸만 AI에게 부탁하세요.', blueprint: ['기본 정보 · 성격 · 말투', '설정집 (키워드북)', '상태창 변수 (예: 호감도)', '조건부 이벤트', '스토리 · 에피소드 · 갈래', '등장인물', '모델 설정 · 출력 스타일'],
     proAiLabel: 'AI 기본안 (선택)', proAiHint: '한 줄을 쓰면 AI는 이름·나이·직업·성격 같은 기본만 제안해요. 설정집·변수·이벤트·스토리는 비워 둬요.', proAiPh: '예: 비밀을 숨긴 왕실 근위대장', proAiStart: 'AI 기본안으로 시작', proBlank: '빈 설계도로 시작', proAiNote: 'AI 기본안은 기본 정보만 채워요',
     skeleton: { story: '1화', affection: '호감도' },
+    interview: { label: 'AI와 대화하며 만들기', sub: 'AI 작가의 질문에 답하면 캐릭터가 완성돼요', for: '무엇을 만들지 아직 막연한 분', has: '질문 하나씩 차근차근 · 답한 내용으로 캐릭터 시트 완성 · 다 만든 뒤 간편 편집 화면에서 다듬기' },
   },
 };
 
@@ -54,6 +56,7 @@ const en: StudioCopyX = {
     proTitle: 'Start from a blank blueprint', proSub: 'You go straight to the editor with every design section open. Fill it in yourself and ask the AI only where you get stuck.', blueprint: ['Basics · personality · voice', 'Lorebook', 'Status variables (e.g. affection)', 'Conditional events', 'Stories · episodes · branches', 'Supporting cast', 'Model settings · output style'],
     proAiLabel: 'AI basics (optional)', proAiHint: 'Write one line and the AI only suggests the basics: name, age, occupation, personality. Lore, variables, events and stories stay empty.', proAiPh: 'e.g. a royal guard captain hiding a secret', proAiStart: 'Start from AI basics', proBlank: 'Start from a blank blueprint', proAiNote: 'AI basics fill in only the basic info',
     skeleton: { story: 'Episode 1', affection: 'Affection' },
+    interview: { label: 'Create by chatting with the AI', sub: 'Answer the AI writer’s questions and your character comes together', for: 'Anyone not sure yet what to make', has: 'One question at a time · Your answers become the character sheet · Polish it afterwards in the Easy editor' },
   },
 };
 
@@ -73,6 +76,7 @@ const ja: StudioCopyX = {
     proTitle: '白紙の設計図から始めます', proSub: 'すべての設計欄が開いた編集画面へ進みます。自分で埋めて、詰まった欄だけAIに頼みましょう。', blueprint: ['基本情報・性格・口調', '設定集（キーワードブック）', 'ステータス変数（例：好感度）', '条件付きイベント', 'ストーリー・エピソード・分岐', '登場人物', 'モデル設定・出力スタイル'],
     proAiLabel: 'AIの基本案（任意）', proAiHint: '一行書くと、AIは名前・年齢・職業・性格などの基本だけを提案します。設定集・変数・イベント・ストーリーは空のままです。', proAiPh: '例：秘密を隠した王室近衛隊長', proAiStart: 'AIの基本案で始める', proBlank: '白紙の設計図で始める', proAiNote: 'AIの基本案は基本情報だけを埋めます',
     skeleton: { story: '第1話', affection: '好感度' },
+    interview: { label: 'AIと話しながら作る', sub: 'AI作家の質問に答えるとキャラクターが完成します', for: '何を作るかまだ漠然としている人', has: '質問に一つずつ答える · 答えからキャラクターシートを作成 · 完成後にかんたん編集画面で仕上げ' },
   },
 };
 
@@ -92,6 +96,7 @@ const zh: StudioCopyX = {
     proTitle: '从空白设计图开始', proSub: '直接进入所有设计栏都已展开的编辑页面。自己填写，卡住的地方再请 AI 帮忙。', blueprint: ['基本信息 · 性格 · 说话方式', '设定集（关键词书）', '状态栏变量（例：好感度）', '条件事件', '故事 · 剧集 · 分支', '登场人物', '模型设置 · 输出风格'],
     proAiLabel: 'AI 基础方案（可选）', proAiHint: '写一句话，AI 只建议名字、年龄、职业、性格等基础信息。设定集、变量、事件和故事保持空白。', proAiPh: '例：隐藏秘密的王室近卫队长', proAiStart: '用 AI 基础方案开始', proBlank: '用空白设计图开始', proAiNote: 'AI 基础方案只填写基本信息',
     skeleton: { story: '第1集', affection: '好感度' },
+    interview: { label: '和 AI 聊着创建', sub: '回答 AI 作家的问题，角色就会完成', for: '还没想好要做什么的人', has: '一次回答一个问题 · 用回答生成角色设定 · 完成后在简易编辑页面润色' },
   },
 };
 
@@ -111,6 +116,7 @@ const ar: StudioCopyX = {
     proTitle: 'ابدأ من مخطط فارغ', proSub: 'تنتقل مباشرة إلى المحرر وكل أقسام التصميم مفتوحة. املأها بنفسك واطلب المساعدة فقط حين تتوقف.', blueprint: ['الأساسيات · الشخصية · الأسلوب', 'كتاب المعرفة', 'متغيرات الحالة (مثل الإعجاب)', 'أحداث مشروطة', 'القصص · الحلقات · التفرعات', 'الشخصيات المساندة', 'إعدادات النموذج · أسلوب الإخراج'],
     proAiLabel: 'أساسيات من الذكاء الاصطناعي (اختياري)', proAiHint: 'اكتب سطرًا واحدًا وسيقترح الذكاء الاصطناعي الأساسيات فقط: الاسم والعمر والمهنة والشخصية. تبقى المعرفة والمتغيرات والأحداث والقصص فارغة.', proAiPh: 'مثال: قائد حرس ملكي يخفي سرًا', proAiStart: 'ابدأ بالأساسيات المقترحة', proBlank: 'ابدأ بمخطط فارغ', proAiNote: 'الأساسيات المقترحة تملأ المعلومات الأساسية فقط',
     skeleton: { story: 'الحلقة 1', affection: 'الإعجاب' },
+    interview: { label: 'أنشئ بالدردشة مع الذكاء الاصطناعي', sub: 'أجب عن أسئلة الكاتب الذكي وستكتمل شخصيتك', for: 'من لم يقرر بعد ماذا يصنع', has: 'سؤال واحد في كل مرة · إجاباتك تصبح ورقة الشخصية · حسّنها بعد ذلك في المحرر السهل' },
   },
 };
 
