@@ -13,6 +13,8 @@ import {
 import { parseData, toCreatorCharacter, toCreatorVersion, type CreatorStore } from '../../creator/store';
 import type { CreatorWriter } from '../../creator/writer';
 import { publicCards, publishedCard, refreshPublished } from '../../creator/published';
+import { appSettings } from '../../content/state';
+import type { MemoryOwner } from '../../memory/store';
 import { rateLimitPerMinute, sendError } from '../middleware';
 import { ownerResolver, rejectCrossSite, type OwnerDeps } from '../owner';
 
@@ -20,7 +22,7 @@ export interface CreatorRouteDeps extends OwnerDeps {
   store: CreatorStore;
   /** AI 제작 도우미 (사내 LLM). 없으면 /generate·/edit·/interview 는 503 */
   writer?: CreatorWriter;
-  /** 한 사람이 만들 수 있는 캐릭터 수 (기본 50) */
+  /** 한 사람이 만들 수 있는 캐릭터 수 (없으면 어드민 운영 설정) */
   maxPerOwner?: number;
 }
 
@@ -33,8 +35,22 @@ const list = <T>(items: (T | null)[]) => items.filter((x): x is T => x !== null)
  * Creator Studio — 내가 만든 캐릭터 서버 저장 (회원 또는 게스트 체험 세션).
  * 계약: packages/shared/src/creator.ts
  */
-export function creatorRouter({ store, writer, maxPerOwner = CREATOR_MAX_CHARACTERS, ...ownerDeps }: CreatorRouteDeps): Router {
+export function creatorRouter({ store, writer, maxPerOwner: fixedMax, ...ownerDeps }: CreatorRouteDeps): Router {
   const router = Router();
+  const settings = () => appSettings().operations.creator;
+  const limitOf = () => fixedMax ?? settings().maxCharacters ?? CREATOR_MAX_CHARACTERS;
+  /** AI 작가 하루 사용량 (사람별, 24시간 창). 서버를 다시 켜면 0부터 — 비용 상한용 안전장치 */
+  const aiUse = new Map<string, number[]>();
+  const takeAiUse = (owner: MemoryOwner): boolean => {
+    const key = `${owner.kind}:${owner.id}`;
+    const since = Date.now() - 24 * 60 * 60 * 1000;
+    const recent = (aiUse.get(key) ?? []).filter((t) => t > since);
+    if (recent.length >= settings().aiDailyLimit) { aiUse.set(key, recent); return false; }
+    recent.push(Date.now());
+    aiUse.set(key, recent);
+    if (aiUse.size > 20_000) for (const [k, v] of aiUse) if (!v.some((t) => t > since)) aiUse.delete(k);
+    return true;
+  };
   const { requireOwner } = ownerResolver(ownerDeps);
   router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
@@ -42,7 +58,7 @@ export function creatorRouter({ store, writer, maxPerOwner = CREATOR_MAX_CHARACT
     const owner = await requireOwner(req, res);
     if (!owner) return;
     const characters: CreatorCharacter[] = list((await store.list(owner)).map(toCreatorCharacter));
-    return res.json({ characters, max: maxPerOwner });
+    return res.json({ characters, max: limitOf() });
   });
 
   router.put('/characters/:id', rateLimitPerMinute(60), async (req, res) => {
@@ -56,6 +72,7 @@ export function creatorRouter({ store, writer, maxPerOwner = CREATOR_MAX_CHARACT
     if (!owner) return;
     const { data, publishing, note } = parsed.data;
     const before = await store.get(owner, id.data);
+    const maxPerOwner = limitOf();
     const saved = await store.save(owner, id.data, data, publishing, note, maxPerOwner);
     // 공개 중이던 캐릭터를 고치면 다시 심사 대기 → 공개 목록에서 바로 내린다
     if (saved.ok && before?.status === 'PUBLISHED') await refreshPublished(store);
@@ -94,7 +111,7 @@ export function creatorRouter({ store, writer, maxPerOwner = CREATOR_MAX_CHARACT
     const old = rows?.find((v) => v.version === parsed.data.version);
     const data = old ? parseData(old.data) : null;
     if (!data) return sendError(res, 404, 'VERSION_NOT_FOUND', 'That version is no longer kept.');
-    const saved = await store.save(owner, id, data, undefined, `↺ v${parsed.data.version}`, maxPerOwner);
+    const saved = await store.save(owner, id, data, undefined, `↺ v${parsed.data.version}`, limitOf());
     if (!saved.ok) return sendError(res, 409, 'CHARACTER_ID_TAKEN', 'This character id belongs to someone else.');
     return res.json({ character: toCreatorCharacter(saved.row) });
   });
@@ -109,6 +126,7 @@ export function creatorRouter({ store, writer, maxPerOwner = CREATOR_MAX_CHARACT
     if (!owner) return;
     // 공개는 회원만 (게스트 체험 세션은 며칠 뒤 사라지고, 신고·정산 대상이 없다)
     if (owner.kind !== 'user') return res.json({ blocked: 'login_required' });
+    if (!settings().publishing) return res.json({ blocked: 'closed' });
     const row = await store.get(owner, String(req.params.id));
     const data = row ? parseData(row.data) : null;
     if (!row || !data) return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Save the character first.');
@@ -154,15 +172,22 @@ export function creatorRouter({ store, writer, maxPerOwner = CREATOR_MAX_CHARACT
   const ready = (req: Request, res: Response) => {
     if (!req.is('application/json')) { sendError(res, 415, 'JSON_REQUIRED', 'Send this request as JSON.'); return false; }
     if (rejectCrossSite(req, res)) return false;
-    if (!writer) { sendError(res, 503, 'CREATOR_AI_OFF', 'The AI writer is not available.'); return false; }
+    if (!writer || !settings().aiWriter) { sendError(res, 503, 'CREATOR_AI_OFF', 'The AI writer is not available.'); return false; }
     return true;
+  };
+  /** 주인 확인 + 하루 사용량 */
+  const aiOwner = async (req: Request, res: Response) => {
+    const owner = await requireOwner(req, res);
+    if (!owner) return null;
+    if (!takeAiUse(owner)) { sendError(res, 429, 'CREATOR_AI_DAILY_LIMIT', 'You have used the AI writer a lot today. Please try again tomorrow.'); return null; }
+    return owner;
   };
 
   router.post('/generate', rateLimitPerMinute(6), async (req, res) => {
     if (!ready(req, res)) return;
     const parsed = creatorGenerateRequestSchema.safeParse(req.body);
     if (!parsed.success) return sendError(res, 400, 'INVALID_IDEA', 'Describe the character in a sentence (up to 400 characters).');
-    if (!(await requireOwner(req, res))) return;
+    if (!(await aiOwner(req, res))) return;
     const out = await withTimeout(req, res, (signal) => writer!.generate(parsed.data, signal));
     if (out && !res.destroyed) return res.json(out);
   });
@@ -171,7 +196,7 @@ export function creatorRouter({ store, writer, maxPerOwner = CREATOR_MAX_CHARACT
     if (!ready(req, res)) return;
     const parsed = creatorEditRequestSchema.safeParse(req.body);
     if (!parsed.success) return sendError(res, 400, 'INVALID_EDIT', 'Send the character and what to change.');
-    if (!(await requireOwner(req, res))) return;
+    if (!(await aiOwner(req, res))) return;
     const out = await withTimeout(req, res, (signal) => writer!.edit(parsed.data.data, parsed.data.request, parsed.data.locale, signal));
     if (out && !res.destroyed) return res.json(out);
   });
@@ -180,7 +205,7 @@ export function creatorRouter({ store, writer, maxPerOwner = CREATOR_MAX_CHARACT
     if (!ready(req, res)) return;
     const parsed = creatorInterviewRequestSchema.safeParse(req.body);
     if (!parsed.success) return sendError(res, 400, 'INVALID_INTERVIEW', 'Send the conversation so far.');
-    if (!(await requireOwner(req, res))) return;
+    if (!(await aiOwner(req, res))) return;
     const out = await withTimeout(req, res, (signal) => writer!.interview(parsed.data.messages, parsed.data.locale, signal));
     if (out && !res.destroyed) return res.json(out);
   });

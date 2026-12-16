@@ -97,6 +97,7 @@ export function appContent(): AppContent {
     features: operations.features,
     maintenance: operations.maintenance,
     guestTrialLimit: operations.guestTrialLimit,
+    creator: { modes: operations.creator.modes, aiWriter: operations.creator.aiWriter, publishing: operations.creator.publishing },
     ...(guestTrialUnlimited ? { guestTrialUnlimited: true } : {}),
   };
 }

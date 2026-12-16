@@ -32,7 +32,7 @@ export type StudioCopy = {
   pro: { lore: string; loreHint: string; keys: string; keysPh: string; content: string; addLore: string; vars: string; varsHint: string; varKey: string; varLabel: string; init: string; min: string; max: string; rule: string; rulePh: string; delta: string; addVar: string; addRule: string; hidden: string; events: string; eventsHint: string; when: string; whenVar: string; whenKeyword: string; then: string; thenPh: string; once: string; addEvent: string; history: string; historyEmpty: string; restore: string; export: string; exportDone: string; limits: string };
   // 시나리오 선택 (채팅)
   pickStory: string;
-  errors: { minor: string; real_person: string; failed: string; network: string };
+  errors: { minor: string; real_person: string; failed: string; network: string; limit: string; off: string };
 };
 
 const ko: StudioCopy = {
@@ -77,7 +77,7 @@ const ko: StudioCopy = {
   pickStory: '어떤 이야기로 시작할까요?',
   errors: {
     minor: '19세 미만으로 보이는 캐릭터는 만들 수 없어요.', real_person: '실존 인물을 닮은 캐릭터는 만들 수 없어요. 가상의 인물로 바꿔 주세요.',
-    failed: 'AI가 이번에는 완성하지 못했어요. 다시 시도해 주세요.', network: '서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
+    failed: 'AI가 이번에는 완성하지 못했어요. 다시 시도해 주세요.', network: '서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.', limit: '오늘은 AI 작가를 많이 사용했어요. 내일 다시 이용해 주세요.', off: '지금은 AI 작가를 쓸 수 없어요. 직접 만들기를 이용해 주세요.',
   },
 };
 
@@ -123,7 +123,7 @@ const en: StudioCopy = {
   pickStory: 'Which story do you want to start?',
   errors: {
     minor: 'Characters who seem under 19 can’t be created.', real_person: 'Characters based on real people can’t be created. Please make them fictional.',
-    failed: 'The AI couldn’t finish this time. Please try again.', network: 'Couldn’t reach the server. Please try again shortly.',
+    failed: 'The AI couldn’t finish this time. Please try again.', network: 'Couldn’t reach the server. Please try again shortly.', limit: 'You’ve used the AI writer a lot today. Please try again tomorrow.', off: 'The AI writer is off right now. Please create it yourself.',
   },
 };
 
@@ -155,7 +155,7 @@ const ja: StudioCopy = {
   story: { add: '物語を追加', title: 'タイトル', genre: 'ジャンル', setting: '舞台・状況', userRole: '私の役', opening: '最初の場面', ending: '向かう結末', hint: '一人のキャラクターで複数の物語を作れます。会話を始めるときに選べます。' },
   pro: { ...en.pro, lore: 'キーワードブック・設定集', loreHint: '会話にキーワードが出たときだけAIに渡します（一度に最大4つ）。', keys: 'キーワード', keysPh: 'カンマ区切り', content: '内容', addLore: '項目を追加', vars: 'ステータス変数', varsHint: 'サーバーが計算します。キーワードで値が変わり、会話画面にステータスとして表示されます。', varKey: '英字キー', varLabel: '名前', init: '初期値', min: '最小', max: '最大', rule: '変化ルール', rulePh: 'この言葉が出たら（カンマ区切り）', delta: '変化量', addVar: '変数を追加', addRule: 'ルールを追加', hidden: 'ステータスに表示しない', events: '条件付きイベント', eventsHint: '条件を満たすと次の返信でそれが起きます。', when: '条件', whenVar: '変数の値', whenKeyword: 'キーワード', then: '起きること', thenPh: '例：デートに誘う', once: '一度だけ', addEvent: 'イベントを追加', history: 'バージョン履歴', historyEmpty: 'まだ保存履歴がありません', restore: 'このバージョンに戻す', export: 'キャラクターカードを書き出す（JSON）', exportDone: 'コピーしました', limits: '項目ごとに文字数制限があります。長い設定はキーワードブックに分けるとAIが守りやすくなります。' },
   pickStory: 'どの物語で始めますか？',
-  errors: { minor: '19歳未満に見えるキャラクターは作れません。', real_person: '実在の人物に似たキャラクターは作れません。架空の人物にしてください。', failed: 'AIが今回は完成できませんでした。もう一度お試しください。', network: 'サーバーに接続できませんでした。少し後でお試しください。' },
+  errors: { minor: '19歳未満に見えるキャラクターは作れません。', real_person: '実在の人物に似たキャラクターは作れません。架空の人物にしてください。', failed: 'AIが今回は完成できませんでした。もう一度お試しください。', network: 'サーバーに接続できませんでした。少し後でお試しください。', limit: '今日はAIライターをたくさん使いました。明日またお試しください。', off: '今はAIライターを使えません。手動で作成してください。' },
 };
 
 const zh: StudioCopy = {
@@ -186,7 +186,7 @@ const zh: StudioCopy = {
   story: { add: '添加故事', title: '标题', genre: '类型', setting: '背景 · 情境', userRole: '我的角色', opening: '第一幕', ending: '走向的结局', hint: '一个角色可以有多个故事，开始对话时可选择。' },
   pro: { ...en.pro, lore: '关键词书 · 设定集', loreHint: '只有对话中出现关键词时才发给 AI（一次最多 4 条）。', keys: '关键词', keysPh: '用逗号分隔', content: '内容', addLore: '添加条目', vars: '状态变量', varsHint: '由服务器计算。出现关键词时数值变化，并在对话中显示状态栏。', varKey: '英文键', varLabel: '名称', init: '初始值', min: '最小', max: '最大', rule: '变化规则', rulePh: '出现这些词时（逗号分隔）', delta: '变化量', addVar: '添加变量', addRule: '添加规则', hidden: '不在状态栏显示', events: '条件事件', eventsHint: '满足条件时，下一条回复中会发生。', when: '条件', whenVar: '变量值', whenKeyword: '关键词', then: '发生的事', thenPh: '例：约你去约会', once: '仅一次', addEvent: '添加事件', history: '版本记录', historyEmpty: '还没有保存记录', restore: '恢复到此版本', export: '导出角色卡（JSON）', exportDone: '已复制', limits: '每项都有长度限制。把较长的设定拆成关键词条目，AI 会更好地遵守。' },
   pickStory: '从哪个故事开始？',
-  errors: { minor: '不能创建看起来未满 19 岁的角色。', real_person: '不能创建像真实人物的角色，请改为虚构人物。', failed: 'AI 这次没能完成，请重试。', network: '无法连接服务器，请稍后再试。' },
+  errors: { minor: '不能创建看起来未满 19 岁的角色。', real_person: '不能创建像真实人物的角色，请改为虚构人物。', failed: 'AI 这次没能完成，请重试。', network: '无法连接服务器，请稍后再试。', limit: '今天 AI 写手用得太多了，请明天再试。', off: 'AI 写手暂时不可用，请手动创建。' },
 };
 
 const ar: StudioCopy = {
@@ -217,7 +217,7 @@ const ar: StudioCopy = {
   story: { add: 'إضافة قصة', title: 'العنوان', genre: 'النوع', setting: 'المكان · الوضع', userRole: 'دوري', opening: 'المشهد الأول', ending: 'إلى أين تتجه', hint: 'شخصية واحدة وقصص كثيرة. تختار واحدة عند بدء المحادثة.' },
   pro: { ...en.pro, lore: 'كتاب الكلمات · المعارف', loreHint: 'يُرسل للذكاء الاصطناعي فقط عند ذكر الكلمة (حتى 4 في كل مرة).', keys: 'الكلمات', content: 'المحتوى', addLore: 'إضافة عنصر', vars: 'متغيرات الحالة', history: 'سجل النسخ', historyEmpty: 'لا توجد نسخ محفوظة بعد', restore: 'استعادة هذه النسخة', events: 'أحداث مشروطة', addEvent: 'إضافة حدث', addVar: 'إضافة متغير' },
   pickStory: 'بأي قصة تبدأ؟',
-  errors: { minor: 'لا يمكن إنشاء شخصيات تبدو دون 19 عامًا.', real_person: 'لا يمكن إنشاء شخصيات تشبه أشخاصًا حقيقيين. اجعلها خيالية.', failed: 'لم يكمل الذكاء الاصطناعي هذه المرة. حاول مرة أخرى.', network: 'تعذّر الوصول إلى الخادم. حاول بعد قليل.' },
+  errors: { minor: 'لا يمكن إنشاء شخصيات تبدو دون 19 عامًا.', real_person: 'لا يمكن إنشاء شخصيات تشبه أشخاصًا حقيقيين. اجعلها خيالية.', failed: 'لم يكمل الذكاء الاصطناعي هذه المرة. حاول مرة أخرى.', network: 'تعذّر الوصول إلى الخادم. حاول بعد قليل.', limit: 'استخدمت كاتب الذكاء الاصطناعي كثيرًا اليوم. حاول غدًا.', off: 'كاتب الذكاء الاصطناعي متوقف الآن. أنشئها بنفسك.' },
 };
 
 export const STUDIO_COPY: Record<AppLocale, StudioCopy> = { ko, en, ja, zh, ar };

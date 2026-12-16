@@ -55,6 +55,25 @@ export const noticeSettingsSchema = z.object({
 });
 export type NoticeSettings = z.infer<typeof noticeSettingsSchema>;
 
+/** Creator Studio 운영 (어드민 > 운영 설정) */
+export const creatorSettingsSchema = z.object({
+  /** 앱에 보이는 편집 모드 (끈 모드의 값은 지워지지 않는다) */
+  modes: z
+    .object({ beginner: z.boolean().default(true), advanced: z.boolean().default(true), professional: z.boolean().default(true) })
+    .default({ beginner: true, advanced: true, professional: true })
+    .refine((m) => m.beginner || m.advanced || m.professional, 'Keep at least one mode on'),
+  /** AI 작가 (한 문장 생성·자연어 수정·인터뷰, 사내 LLM) */
+  aiWriter: z.boolean().default(true),
+  /** 공개 신청 받기 */
+  publishing: z.boolean().default(true),
+  /** 한 사람이 만들 수 있는 캐릭터 수 */
+  maxCharacters: z.number().int().min(1).max(500).default(50),
+  /** 한 사람의 AI 작가 사용 횟수 (24시간, 생성·수정·인터뷰 합산) */
+  aiDailyLimit: z.number().int().min(1).max(10000).default(100),
+});
+export type CreatorSettings = z.infer<typeof creatorSettingsSchema>;
+const CREATOR_SETTINGS_DEFAULT: CreatorSettings = { modes: { beginner: true, advanced: true, professional: true }, aiWriter: true, publishing: true, maxCharacters: 50, aiDailyLimit: 100 };
+
 /** 운영 설정 */
 export const operationsSettingsSchema = z.object({
   /** 비회원 무료 체험 대화 횟수 (24시간) */
@@ -74,6 +93,7 @@ export const operationsSettingsSchema = z.object({
   maintenance: z
     .object({ enabled: z.boolean().default(false), message: localizedTextSchema(300).default({}) })
     .default({ enabled: false, message: {} }),
+  creator: creatorSettingsSchema.default(CREATOR_SETTINGS_DEFAULT),
 });
 export type OperationsSettings = z.infer<typeof operationsSettingsSchema>;
 
@@ -102,6 +122,8 @@ export const appContentSchema = z.object({
   features: operationsSettingsSchema.shape.features,
   maintenance: operationsSettingsSchema.shape.maintenance,
   guestTrialLimit: z.number().int(),
+  /** Creator Studio: 보이는 모드, AI 작가, 공개 신청 (예전 캐시에는 없음 → 모두 켜짐) */
+  creator: z.object({ modes: creatorSettingsSchema.shape.modes, aiWriter: z.boolean(), publishing: z.boolean() }).optional(),
   /** 테스트 기간: 게스트 체험 제한 없음 (앱은 체험 안내·소진 화면을 숨긴다) */
   guestTrialUnlimited: z.boolean().optional(),
 });

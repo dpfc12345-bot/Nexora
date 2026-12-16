@@ -121,7 +121,8 @@ export const creatorSubmitSchema = z.object({
 export type CreatorSubmitRequest = z.infer<typeof creatorSubmitSchema>;
 
 /** 공개 신청이 막힌 이유 (minor·real_person 은 절대 공개하지 않는다) */
-export const CREATOR_SUBMIT_BLOCKS = ['minor', 'real_person', 'failed', 'login_required', 'changed'] as const;
+/** closed = 어드민이 공개 신청을 잠시 닫음 */
+export const CREATOR_SUBMIT_BLOCKS = ['minor', 'real_person', 'failed', 'login_required', 'changed', 'closed'] as const;
 export type CreatorSubmitBlock = (typeof CREATOR_SUBMIT_BLOCKS)[number];
 
 export const adminCreatorReviewSchema = z.object({

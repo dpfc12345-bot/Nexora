@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { AppSettings } from '@nexora/shared';
+import { allCharacterEntries, allWorldEntries, appSettings, resetContentState, setContentState } from '../../content/state';
 import request from 'supertest';
 import { MockAdapter } from '../../ai/adapters/mock';
 import { createConversationOrchestrator } from '../../conversation/orchestrator';
@@ -133,5 +135,33 @@ describe('creator publishing', () => {
     await agent.put('/v1/creator/characters/my-pubv01').send({ data: { ...sheet, bio: '바뀐 소개' } });
     expect(await creator.review('my-pubv01', { status: 'PUBLISHED', reviewNote: null, reviewedBy: 'admin', version: 1 })).toBeNull();
     expect((await creator.review('my-pubv01', { status: 'PUBLISHED', reviewNote: null, reviewedBy: 'admin', version: 2 }))?.status).toBe('PUBLISHED');
+  });
+});
+
+describe('creator operations settings', () => {
+  afterEach(() => resetContentState());
+  const withCreator = (patch: Partial<AppSettings['operations']['creator']>) => {
+    const settings = appSettings();
+    setContentState({ characters: [...allCharacterEntries()], worlds: [...allWorldEntries()], settings: { ...settings, operations: { ...settings.operations, creator: { ...settings.operations.creator, ...patch } } } });
+  };
+
+  it('turns the AI writer off and caps characters per person from the admin settings', async () => {
+    const { app } = setup();
+    const agent = await guest(app);
+    withCreator({ aiWriter: false, maxCharacters: 1 });
+    expect((await agent.post('/v1/creator/generate').send({ idea: '카페 사장' })).body.error.code).toBe('CREATOR_AI_OFF');
+    expect((await agent.put('/v1/creator/characters/my-cap001').send({ data: sheet })).status).toBe(200);
+    expect((await agent.put('/v1/creator/characters/my-cap002').send({ data: sheet })).status).toBe(409);
+    expect((await agent.get('/v1/creator/characters')).body.max).toBe(1);
+  });
+
+  it('limits AI writer uses per person per day', async () => {
+    const { app } = setup();
+    const agent = await guest(app);
+    withCreator({ aiDailyLimit: 1 });
+    await agent.post('/v1/creator/interview').send({ messages: [{ role: 'user', content: '카페 사장' }] });
+    const second = await agent.post('/v1/creator/interview').send({ messages: [{ role: 'user', content: '카페 사장' }] });
+    expect(second.status).toBe(429);
+    expect(second.body.error.code).toBe('CREATOR_AI_DAILY_LIMIT');
   });
 });

@@ -3,9 +3,10 @@ import type {
   CreatorGenerateRequest,
   CreatorGenerateResponse,
   CreatorInterviewResponse,
+  CreatorMode,
   CustomCharacter,
 } from '@nexora/shared';
-import { apiRequest } from '@/lib/query-client';
+import { ApiError, apiRequest } from '@/lib/query-client';
 
 /**
  * Creator Studio 도우미: 화면 사이 초안 전달, 캐릭터 카드 가져오기·내보내기, AI 제작 API.
@@ -56,7 +57,7 @@ export function exportCard(sheet: CustomCharacter) {
   return JSON.stringify({ format: 'nexora-character', version: 1, data }, null, 2);
 }
 
-export type StudioError = 'minor' | 'real_person' | 'failed' | 'network';
+export type StudioError = 'minor' | 'real_person' | 'failed' | 'network' | 'limit' | 'off';
 export class StudioBlocked extends Error {
   constructor(public reason: StudioError) { super(reason); }
 }
@@ -70,6 +71,8 @@ const call = async <T>(path: string, body: unknown, signal?: AbortSignal): Promi
     return await apiRequest<T>(path, { method: 'POST', body: JSON.stringify(body), ...(signal ? { signal } : {}) });
   } catch (e) {
     if (e instanceof StudioBlocked) throw e;
+    if (e instanceof ApiError && e.code === 'CREATOR_AI_DAILY_LIMIT') throw new StudioBlocked('limit');
+    if (e instanceof ApiError && e.code === 'CREATOR_AI_OFF') throw new StudioBlocked('off');
     throw new StudioBlocked('network');
   }
 };
@@ -82,4 +85,10 @@ export async function aiEdit(data: CustomCharacter, request: string, locale: str
 }
 export async function aiInterview(messages: { role: 'user' | 'assistant'; content: string }[], locale: string, signal?: AbortSignal) {
   return unwrap(await call<CreatorInterviewResponse>('/v1/creator/interview', { messages, locale }, signal));
+}
+
+/** 어드민이 켜 둔 모드 중 하나 (원하는 모드가 꺼져 있으면 켜진 첫 모드) */
+export function allowedMode(modes: Record<CreatorMode, boolean>, want: CreatorMode | undefined): CreatorMode {
+  if (want && modes[want]) return want;
+  return (['beginner', 'advanced', 'professional'] as const).find((m) => modes[m]) ?? 'beginner';
 }

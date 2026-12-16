@@ -13,7 +13,7 @@ import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollV
 import { Chip, W } from '@/components/NexoraUI';
 import { STUDIO_COPY } from '@/components/studio-copy';
 import { Button, Choice, OptionCard, useDir } from '@/components/studio-ui';
-import { StudioBlocked, aiGenerate, importCard, setStudioDraft } from '@/lib/studio';
+import { StudioBlocked, aiGenerate, allowedMode, importCard, setStudioDraft } from '@/lib/studio';
 
 /**
  * Creator Studio 시작: 한 문장 → AI가 캐릭터 시트 전체를 만든다 (Beginner).
@@ -35,6 +35,7 @@ function StudioStart() {
   const insets = useSafeAreaInsets();
   const topInset = Platform.OS === 'web' ? Math.max(insets.top, 8) : insets.top;
   const c = STUDIO_COPY[locale];
+  const { creator: creatorOps } = useContent();
 
   const [idea, setIdea] = useState('');
   const [gender, setGender] = useState<'FEMALE' | 'MALE' | 'any'>('any');
@@ -102,7 +103,7 @@ function StudioStart() {
         <Text accessibilityRole="header" style={{ color: colors.foreground, fontSize: 22, fontWeight: W.bold, lineHeight: 30, textAlign: ta }}>{c.startTitle}</Text>
         <Text style={{ color: colors.mutedForeground, fontSize: 13, lineHeight: 19, marginTop: 6, textAlign: ta }}>{c.startSub}</Text>
 
-        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.primaryLine }]}>
+        {creatorOps.aiWriter ? <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.primaryLine }]}>
           <TextInput testID="studio-idea" value={idea} onChangeText={setIdea} placeholder={c.ideaPh} placeholderTextColor={colors.mutedForeground}
             maxLength={CREATOR_IDEA_MAX} multiline editable={!busy} selectionColor={colors.primary}
             style={[styles.idea, { color: colors.foreground, textAlign: ta }]} />
@@ -118,14 +119,14 @@ function StudioStart() {
             </View>
           ) : null}
           <Button testID="studio-ai-make" label={busy ? c.making : c.aiMake} icon="sparkles" busy={busy} disabled={idea.trim().length < 2} onPress={() => void make()} style={{ marginTop: 16 }} />
-        </View>
+        </View> : null}
 
         {error ? <Text accessibilityRole="alert" style={{ color: colors.destructive, fontSize: 13, marginTop: 12, textAlign: ta }}>{error}</Text> : null}
 
         <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold, marginTop: 26, marginBottom: 10, textAlign: ta }}>{c.otherWays}</Text>
         <View style={{ gap: 10 }}>
-          <OptionCard testID="studio-way-interview" icon="chatbubbles-outline" title={c.interview} sub={c.interviewSub} onPress={() => router.push('/studio-interview')} />
-          <OptionCard testID="studio-way-manual" icon="create-outline" title={c.manual} sub={c.manualSub} onPress={() => { setStudioDraft({ mode: 'advanced' }); router.push('/studio-edit?draft=1&mode=advanced'); }} />
+          {creatorOps.aiWriter ? <OptionCard testID="studio-way-interview" icon="chatbubbles-outline" title={c.interview} sub={c.interviewSub} onPress={() => router.push('/studio-interview')} /> : null}
+          <OptionCard testID="studio-way-manual" icon="create-outline" title={c.manual} sub={c.manualSub} onPress={() => { const m = allowedMode(creatorOps.modes, 'advanced'); setStudioDraft({ mode: m }); router.push(`/studio-edit?draft=1&mode=${m}`); }} />
           <OptionCard testID="studio-way-import" icon="download-outline" title={c.importTitle} sub={c.importSub} onPress={() => setImportOpen((v) => !v)} />
         </View>
         {importOpen ? (

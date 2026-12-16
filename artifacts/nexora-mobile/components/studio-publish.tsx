@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import type { CreatorSubmitBlock } from '@nexora/shared';
 import { useAuth } from '@/contexts/AuthContext';
+import { useContent } from '@/contexts/ContentContext';
 import { useLocale, type AppLocale } from '@/contexts/LocaleContext';
 import { useMyCharacters, type MyCharacter } from '@/contexts/MyCharactersContext';
 import { useColors } from '@/hooks/useColors';
@@ -40,6 +41,7 @@ const COPY: Record<AppLocale, PubCopy> = {
       failed: '지금은 확인하지 못했어요. 잠시 후 다시 시도해 주세요.',
       login_required: '공개는 로그인한 회원만 신청할 수 있어요.',
       changed: '그 사이 내용이 바뀌었어요. 저장한 뒤 다시 신청해 주세요.',
+      closed: '지금은 공개 신청을 받지 않아요. 나중에 다시 신청해 주세요.',
     },
   },
   en: {
@@ -64,6 +66,7 @@ const COPY: Record<AppLocale, PubCopy> = {
       failed: 'We couldn’t check it right now. Please try again shortly.',
       login_required: 'Only signed-in members can publish.',
       changed: 'It changed in the meantime. Save, then ask again.',
+      closed: 'Publishing requests are paused right now. Please try later.',
     },
   },
   ja: {
@@ -88,6 +91,7 @@ const COPY: Record<AppLocale, PubCopy> = {
       failed: '今は確認できませんでした。しばらくしてからもう一度お試しください。',
       login_required: '公開はログインした会員のみ申請できます。',
       changed: 'その間に内容が変わりました。保存してから再申請してください。',
+      closed: '現在、公開申請を受け付けていません。後でもう一度お試しください。',
     },
   },
   zh: {
@@ -112,6 +116,7 @@ const COPY: Record<AppLocale, PubCopy> = {
       failed: '暂时无法检查，请稍后再试。',
       login_required: '只有登录的会员才能申请公开。',
       changed: '内容在此期间有变化。请保存后重新申请。',
+      closed: '目前暂停接受公开申请，请稍后再试。',
     },
   },
   ar: {
@@ -136,6 +141,7 @@ const COPY: Record<AppLocale, PubCopy> = {
       failed: 'تعذّر التحقق الآن. حاول مرة أخرى بعد قليل.',
       login_required: 'النشر متاح للأعضاء المسجّلين فقط.',
       changed: 'تغيّرت أثناء ذلك. احفظ ثم اطلب مرة أخرى.',
+      closed: 'طلبات النشر متوقفة الآن. حاول لاحقًا.',
     },
   },
 };
@@ -149,6 +155,7 @@ export function PublishPanel({ character, dirty }: { character: MyCharacter | un
   const router = useRouter();
   const { user } = useAuth();
   const mine = useMyCharacters();
+  const { creator: creatorOps } = useContent();
   const current = character?.publishing;
   const [visibility, setVisibility] = useState<'PUBLIC' | 'LINK'>(current?.visibility === 'LINK' ? 'LINK' : 'PUBLIC');
   const [showPrompt, setShowPrompt] = useState(current?.showPrompt ?? false);
@@ -195,7 +202,8 @@ export function PublishPanel({ character, dirty }: { character: MyCharacter | un
           <Choice label={c.rating} value={rating} onChange={setRating} testID="studio-pub-rating" options={[{ value: 'GENERAL', label: c.general }, { value: 'MATURE', label: c.mature }]} />
           <Text style={{ color: colors.mutedForeground, fontSize: 11.5, lineHeight: 16, marginTop: 10, textAlign: ta }}>{c.rules}</Text>
           {dirty || !character ? <Text style={{ color: colors.accent, fontSize: 12.5, marginTop: 8, textAlign: ta }}>{c.needSave}</Text> : null}
-          <Button testID="studio-publish-submit" icon="paper-plane-outline" busy={busy} disabled={dirty || !character || busy}
+          {!creatorOps.publishing ? <Text style={{ color: colors.accent, fontSize: 12.5, marginTop: 8, textAlign: ta }}>{c.blocked.closed}</Text> : null}
+          <Button testID="studio-publish-submit" icon="paper-plane-outline" busy={busy} disabled={dirty || !character || busy || !creatorOps.publishing}
             label={busy ? c.checking : status === 'REJECTED' || live ? c.resubmit : c.submit} onPress={() => void submit()} style={{ marginTop: 10 }} />
           {live ? <Button testID="studio-publish-cancel" kind="danger" label={c.unpublish} disabled={busy} onPress={() => void unpublish()} style={{ marginTop: 8 }} /> : null}
         </>

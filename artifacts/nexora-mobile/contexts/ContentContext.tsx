@@ -18,6 +18,7 @@ import { apiRequest } from '@/lib/query-client';
  */
 
 const CACHE_KEY = 'justu.content.v1';
+const CREATOR_ALL_ON: NonNullable<AppContent['creator']> = { modes: { beginner: true, advanced: true, professional: true }, aiWriter: true, publishing: true };
 export const contentQueryKey = ['v1/content'] as const;
 
 function bundledContent(): AppContent {
@@ -44,6 +45,8 @@ type ContentValue = {
   features: AppContent['features'];
   maintenance: AppContent['maintenance'];
   guestTrialLimit: number;
+  /** Creator Studio 운영 설정 (보이는 모드, AI 작가, 공개 신청) */
+  creator: NonNullable<AppContent['creator']>;
   /** 테스트 기간: 게스트 체험 제한 없음 (체험 안내·소진 화면 숨김) */
   guestTrialUnlimited: boolean;
   refresh: () => Promise<void>;
@@ -114,6 +117,7 @@ export function ContentProvider({ children }: { children: ReactNode }) {
       features: content.features,
       maintenance: content.maintenance,
       guestTrialLimit: content.guestTrialLimit,
+      creator: content.creator ?? CREATOR_ALL_ON,
       guestTrialUnlimited: !!content.guestTrialUnlimited,
       refresh,
       dismissedNotices: dismissed,

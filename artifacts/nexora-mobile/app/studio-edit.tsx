@@ -26,7 +26,7 @@ import { Chip, W } from '@/components/NexoraUI';
 import { AiLookMaker } from '@/components/AiLookMaker';
 import { STUDIO_COPY, type StudioCopy } from '@/components/studio-copy';
 import { Button, Choice, Field, Label, Levels, ListField, ModeTabs, Section, useDir } from '@/components/studio-ui';
-import { StudioBlocked, aiEdit, exportCard, takeStudioDraft, type SheetDraft } from '@/lib/studio';
+import { StudioBlocked, aiEdit, allowedMode, exportCard, takeStudioDraft, type SheetDraft } from '@/lib/studio';
 import { PublishPanel } from '@/components/studio-publish';
 
 /**
@@ -79,7 +79,7 @@ function Editor() {
   const topInset = Platform.OS === 'web' ? Math.max(insets.top, 8) : insets.top;
   const c = STUDIO_COPY[locale];
   const mine = useMyCharacters();
-  const { worlds } = useContent();
+  const { worlds, creator: creatorOps } = useContent();
   const editing = mine.get(params.id);
 
   const initial = useMemo<SheetDraft>(() => {
@@ -90,7 +90,9 @@ function Editor() {
   }, []);
   const [sheet, setSheet] = useState<SheetDraft>({ gender: 'FEMALE', ...initial });
   const [ageText, setAgeText] = useState(initial.age ? String(initial.age) : '');
-  const [mode, setMode] = useState<CreatorMode>((params.mode as CreatorMode) || initial.mode || 'beginner');
+  const [wantMode, setMode] = useState<CreatorMode>((params.mode as CreatorMode) || initial.mode || 'beginner');
+  // 어드민이 끈 모드는 보이지 않는다 (그 모드에서 쓴 값은 그대로 남는다)
+  const mode = allowedMode(creatorOps.modes, wantMode);
   const [savedId, setSavedId] = useState<string | undefined>(editing?.id);
   const [dirty, setDirty] = useState(!!params.draft);
   const [saving, setSaving] = useState(false);
@@ -146,7 +148,7 @@ function Editor() {
 
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(null), 2500); return () => clearTimeout(t); }, [notice]);
 
-  const tabs = (['beginner', 'advanced', 'professional'] as const).map((k) => ({ key: k, label: c.modes[k], sub: c.modeSub[k] }));
+  const tabs = (['beginner', 'advanced', 'professional'] as const).filter((k) => creatorOps.modes[k]).map((k) => ({ key: k, label: c.modes[k], sub: c.modeSub[k] }));
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: topInset }}>
@@ -161,11 +163,11 @@ function Editor() {
         </Pressable>
       </View>
       <KeyboardAwareScrollViewCompat bottomOffset={90} contentContainerStyle={[styles.wrap, { paddingBottom: insets.bottom + 120 }]}>
-        <ModeTabs tabs={tabs} value={mode} onChange={(m) => { setMode(m); setDirty(true); }} />
+        {tabs.length > 1 ? <ModeTabs tabs={tabs} value={mode} onChange={(m) => { setMode(m); setDirty(true); }} /> : null}
         <Text style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 8, textAlign: 'center' }}>{c.syncedNote}</Text>
 
         {mode === 'beginner' ? (
-          <BeginnerPane c={c} sheet={sheet} setSheet={(s, note) => { setSheet(s); setDirty(true); noteRef.current = note; }} set={set} ageText={ageText} setAgeText={(v) => { setAgeText(v); setDirty(true); }}
+          <BeginnerPane aiWriter={creatorOps.aiWriter} c={c} sheet={sheet} setSheet={(s, note) => { setSheet(s); setDirty(true); noteRef.current = note; }} set={set} ageText={ageText} setAgeText={(v) => { setAgeText(v); setDirty(true); }}
             worlds={worlds.map((w) => ({ id: w.id, name: worldCopy(w, locale).name }))} locale={locale} ta={ta} row={row} />
         ) : null}
         {mode === 'advanced' ? <AdvancedPane c={c} sheet={sheet} set={set} ageText={ageText} setAgeText={(v) => { setAgeText(v); setDirty(true); }} worlds={worlds.map((w) => ({ id: w.id, name: worldCopy(w, locale).name }))} /> : null}
@@ -212,7 +214,7 @@ function BasicFields({ c, sheet, set, ageText, setAgeText, worlds }: PaneProps &
   );
 }
 
-function BeginnerPane(props: PaneProps & { setSheet: (s: SheetDraft, note: string) => void; ageText: string; setAgeText: (v: string) => void; worlds: { id: string; name: string }[]; locale: string; ta: 'left' | 'right'; row: object }) {
+function BeginnerPane(props: PaneProps & { aiWriter: boolean; setSheet: (s: SheetDraft, note: string) => void; ageText: string; setAgeText: (v: string) => void; worlds: { id: string; name: string }[]; locale: string; ta: 'left' | 'right'; row: object }) {
   const { c, sheet, set, setSheet, ageText, locale, ta } = props;
   const colors = useColors();
   const { row } = useDir();
@@ -247,7 +249,7 @@ function BeginnerPane(props: PaneProps & { setSheet: (s: SheetDraft, note: strin
         </View>
       ) : null}
 
-      <View style={[styles.preview, { backgroundColor: colors.card, borderColor: colors.primaryLine }]}>
+      {props.aiWriter ? <View style={[styles.preview, { backgroundColor: colors.card, borderColor: colors.primaryLine }]}>
         <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold, textAlign: ta }}>{c.aiEdit}</Text>
         <Field value={request} onChange={setRequest} max={200} placeholder={c.aiEditPh} testID="studio-ai-edit" />
         <View style={[row, { flexWrap: 'wrap', gap: 6, marginTop: 8 }]}>
@@ -257,7 +259,7 @@ function BeginnerPane(props: PaneProps & { setSheet: (s: SheetDraft, note: strin
         {result ? <Text style={{ color: colors.accent, fontSize: 13, marginTop: 10, textAlign: ta }}>✓ {result.text}</Text> : null}
         {result?.look ? <Text style={{ color: colors.destructive, fontSize: 12.5, marginTop: 4, textAlign: ta }}>{c.lookChanged}</Text> : null}
         {error ? <Text accessibilityRole="alert" style={{ color: colors.destructive, fontSize: 13, marginTop: 8, textAlign: ta }}>{error}</Text> : null}
-      </View>
+      </View> : null}
 
       <Section title={c.look} defaultOpen={!sheet.imageUrl} testID="studio-sec-look">
         <AiLookMaker gender={sheet.gender ?? 'FEMALE'} prompt={sheet.lookPrompt ?? ''} onPromptChange={(v) => set('lookPrompt', v)} imageUrl={sheet.imageUrl} onImage={(u) => set('imageUrl', u)} />
