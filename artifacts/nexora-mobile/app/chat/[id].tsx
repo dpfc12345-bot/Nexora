@@ -21,6 +21,8 @@ import { VideoBubble, VideoSheet, useVideoPolling, videoOpenLabel } from '@/comp
 import { VideoFab } from '@/components/VideoPlayer';
 import type { ChatTurn, ChatVideo } from '@/contexts/ChatContext';
 import { STUDIO_COPY } from '@/components/studio-copy';
+import { STUDIO_COPY_X } from '@/components/studio-copy-x';
+import { Image } from 'expo-image';
 
 export default function ChatScreen() {
   const params = useLocalSearchParams<{ id: string }>();
@@ -166,7 +168,14 @@ export default function ChatScreen() {
   const turns = thread?.turns ?? [];
   // Professional 상태창: 숨기지 않은 변수만 (값은 서버가 답장마다 계산)
   const statusBars = (myChar?.variables?.filter((v) => !v.hidden) ?? thread?.character.creator?.status ?? publicCard?.status ?? []).slice(0, 4);
-  const stories: { id: string; title: string }[] = myChar?.scenarios ?? thread?.character.creator?.stories ?? publicCard?.stories ?? [];
+  const stories: { id: string; title: string; coverUrl?: string }[] = myChar?.scenarios ?? thread?.character.creator?.stories ?? publicCard?.stories ?? [];
+  // 에피소드 방식: 앞 화가 끝나야(서버가 done 에 넣음) 다음 화가 열린다
+  const episodic = !!(myChar ? myChar.episodic : thread?.character.creator?.episodic ?? publicCard?.episodic);
+  const doneEpisodes = thread?.creatorState?.done ?? [];
+  const currentStory = thread?.scenarioId ?? stories[0]?.id;
+  const storyUnlocked = (i: number) => !episodic || i === 0 || doneEpisodes.includes(stories[i - 1]!.id);
+  const nextStory = episodic && currentStory && doneEpisodes.includes(currentStory) ? stories[stories.findIndex((s) => s.id === currentStory) + 1] : undefined;
+  const ex = STUDIO_COPY_X[locale];
   const guest = chat.isGuest;
   const trial = chat.guestTrial;
   const exhausted = guest && chat.trialExhausted && !guestTrialUnlimited;
@@ -201,13 +210,29 @@ export default function ChatScreen() {
         </View>
       </View>
       {id && stories.length >= 2 && !turns.some((t) => t.role === 'user') ? (
-        <View testID="chat-story-picker" style={{ marginTop: 14, gap: 7 }}>
+        <View testID="chat-story-picker" style={{ marginTop: 14, gap: 8 }}>
           <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: W.semibold, textAlign: ta }}>{STUDIO_COPY[locale].pickStory}</Text>
           <View style={[row, { flexWrap: 'wrap', gap: 8 }]}>
-            {stories.map((s) => (
-              <Chip key={s.id} testID={`chat-story-${s.id}`} label={s.title} selected={(thread?.scenarioId ?? stories[0]!.id) === s.id} onPress={() => chat.chooseScenario(id, s.id)} />
-            ))}
+            {stories.map((s, i) => {
+              const open = storyUnlocked(i);
+              const on = currentStory === s.id;
+              const done = doneEpisodes.includes(s.id);
+              return (
+                <Pressable key={s.id} testID={`chat-story-${s.id}`} accessibilityRole="button" accessibilityState={{ selected: on, disabled: !open }} disabled={!open}
+                  onPress={() => chat.chooseScenario(id, s.id)}
+                  style={[styles.storyCard, { borderColor: on ? colors.primary : colors.glassLine, backgroundColor: colors.card, opacity: open ? 1 : 0.55 }]}>
+                  {s.coverUrl ? <Image source={{ uri: mediaUri(s.coverUrl) }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <LinearGradient colors={[colors.primarySoft, colors.card]} style={StyleSheet.absoluteFill} />}
+                  <LinearGradient pointerEvents="none" colors={[colors.scrimClear, 'rgba(0,0,0,0.75)']} style={StyleSheet.absoluteFill} />
+                  <View style={{ position: 'absolute', left: 8, right: 8, bottom: 7 }}>
+                    {episodic ? <Text style={{ color: colors.accent, fontSize: 10.5, fontWeight: W.bold }}>{ex.ep.episode(i + 1)}{done ? ` · ${ex.ep.done}` : ''}</Text> : null}
+                    <Text numberOfLines={2} style={{ color: colors.onImage, fontSize: 12.5, fontWeight: W.bold }}>{s.title}</Text>
+                  </View>
+                  {!open ? <View style={styles.storyLock}><Ionicons name="lock-closed" size={15} color={colors.onImage} /></View> : null}
+                </Pressable>
+              );
+            })}
           </View>
+          {episodic && stories.some((_, i) => !storyUnlocked(i)) ? <Text style={{ color: colors.mutedForeground, fontSize: 11.5, textAlign: ta }}>🔒 {ex.ep.locked}</Text> : null}
         </View>
       ) : null}
       {turns.length === 0 && (
@@ -308,6 +333,16 @@ export default function ChatScreen() {
           contentContainerStyle={styles.thread}
           ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
           ListHeaderComponent={<View>
+            {id && nextStory && !pending ? (
+              <View testID="chat-next-episode" style={[styles.nextEp, { backgroundColor: colors.card, borderColor: colors.primaryLine }]}>
+                <Text style={{ color: colors.foreground, fontSize: 13.5, fontWeight: W.semibold, textAlign: ta }}>{ex.ep.endedNote}</Text>
+                <Pressable testID="chat-next-episode-go" accessibilityRole="button" onPress={() => chat.chooseScenario(id, nextStory.id, { nextEpisode: true })}
+                  style={[row, styles.nextEpBtn, { backgroundColor: colors.primary }]}>
+                  <Text style={{ color: colors.primaryForeground, fontWeight: W.bold, fontSize: 14 }}>{ex.ep.next} · {ex.ep.episode(stories.findIndex((s) => s.id === nextStory.id) + 1)} {nextStory.title}</Text>
+                  <Ionicons name={isRTL ? 'arrow-back' : 'arrow-forward'} size={16} color={colors.primaryForeground} />
+                </Pressable>
+              </View>
+            ) : null}
             {pending && (
               <View accessibilityLiveRegion="polite" style={[styles.thinking, row]}>
                 <ActivityIndicator size="small" color={colors.accent} />
@@ -399,6 +434,10 @@ export default function ChatScreen() {
 type ListItem = { key: string; at: number; turn?: ChatTurn; video?: ChatVideo };
 
 const styles = StyleSheet.create({
+  storyCard: { width: 132, height: 92, borderRadius: 14, borderWidth: 1.5, overflow: 'hidden' },
+  storyLock: { position: 'absolute', top: 6, right: 6, width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
+  nextEp: { borderWidth: 1, borderRadius: 16, padding: 12, marginTop: 8, gap: 10 },
+  nextEpBtn: { height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 14 },
   row: { flexDirection: 'row' },
   rowRTL: { flexDirection: 'row-reverse' },
   headerWrap: { borderBottomWidth: StyleSheet.hairlineWidth },

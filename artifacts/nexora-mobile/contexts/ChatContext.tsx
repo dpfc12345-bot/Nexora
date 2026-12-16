@@ -37,7 +37,7 @@ export type ChatCharacterSnapshot = Pick<AiCharacter, 'id' | 'name' | 'portrait'
     /** 스튜디오에서 직접 만든 캐릭터 설정 (서버가 이걸로 캐릭터를 연기한다) */
     custom?: CustomCharacter;
     /** 다른 사람이 만들어 공개한 캐릭터: 설정은 서버에 있고, 앱은 이야기 목록·첫 장면만 안다 */
-    creator?: { stories?: { id: string; title: string; opening?: string }[]; openingLine?: string; status?: { key: string; label: string; initial: number; min: number; max: number }[] };
+    creator?: { stories?: { id: string; title: string; opening?: string; coverUrl?: string }[]; episodic?: boolean; openingLine?: string; status?: { key: string; label: string; initial: number; min: number; max: number }[] };
   };
 
 /** 채팅 중에 만든 영상 (대화 메시지와 별도로 보관하고, 화면에서 시간 순으로 끼워 보여 준다. LLM 에는 보내지 않는다) */
@@ -84,7 +84,7 @@ type ChatContextValue = {
   /** 영상 추가·갱신 (같은 ID 면 덮어쓴다) */
   upsertVideo: (characterId: string, video: ChatVideo) => void;
   /** 대화를 시작하기 전(사용자 메시지 없음)에만: 이야기를 고르면 오프닝 대사도 그 이야기 것으로 바뀐다 */
-  chooseScenario: (characterId: string, scenarioId: string) => void;
+  chooseScenario: (characterId: string, scenarioId: string, opts?: { nextEpisode?: boolean }) => void;
   isGuest: boolean;
   guestTrial: GuestTrial | null;
   guestTrialLoading: boolean;
@@ -455,12 +455,22 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     void request(userId, characterId, thread.turns, thread.guestRequestId, thread.requestLocale);
   }, [patch, request, userId]);
 
-  const chooseScenario = useCallback((characterId: string, scenarioId: string) => {
+  /**
+   * 이야기 고르기. 첫 메시지 전에만 바꿀 수 있다.
+   * nextEpisode: 에피소드 방식에서 이번 화가 끝난 뒤 다음 화로 — 상태창 값·끝난 화·기억은 이어 가고 화면과 이번 화 메시지 수만 새로 시작한다.
+   */
+  const chooseScenario = useCallback((characterId: string, scenarioId: string, opts?: { nextEpisode?: boolean }) => {
     if (!userId) return;
     patch(userId, characterId, (t) => {
-      if (t.turns.some((x) => x.role === 'user') || t.scenarioId === scenarioId) return t;
+      if (t.scenarioId === scenarioId) return t;
       const opening = openingFor(t.character, localeRef.current, scenarioId);
       const turns: ChatTurn[] = opening ? [{ id: newId(), role: 'assistant', content: opening, createdAt: Date.now() }] : [];
+      if (opts?.nextEpisode) {
+        if (t.status === 'pending') return t;
+        const state = t.creatorState ? { ...t.creatorState, turns: 0 } : undefined;
+        return { ...t, scenarioId, turns, memoryUpto: 0, ...(state ? { creatorState: state } : {}), updatedAt: Date.now() };
+      }
+      if (t.turns.some((x) => x.role === 'user')) return t;
       return { ...t, scenarioId, turns, memory: undefined, memoryUpto: undefined, creatorState: undefined, updatedAt: Date.now() };
     });
   }, [patch, userId]);

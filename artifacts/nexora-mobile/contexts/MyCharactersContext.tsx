@@ -54,6 +54,8 @@ type Value = {
   submit: (id: string, publishing: CreatorSubmitRequest['publishing']) => Promise<{ ok: true } | { ok: false; reason: CreatorSubmitBlock }>;
   /** 공개 취소 → 비공개 */
   unpublish: (id: string) => Promise<void>;
+  /** 스튜디오에서 보이는 순서 바꾸기 (이 기기에 저장) */
+  move: (id: string, dir: -1 | 1) => void;
 };
 const Ctx = createContext<Value | null>(null);
 
@@ -80,7 +82,7 @@ export function publicSnapshot(card: CreatorPublicCard): ChatCharacterSnapshot {
   return {
     id: card.id, name: card.name, portrait: (card.portrait ?? '') as ChatCharacterSnapshot['portrait'], occupation: card.occupation, age: card.age, gender: card.gender,
     ...(card.imageUrl ? { imageUrl: card.imageUrl } : {}),
-    creator: { ...(card.stories ? { stories: card.stories } : {}), ...(card.openingLine ? { openingLine: card.openingLine } : {}), ...(card.status ? { status: card.status } : {}) },
+    creator: { ...(card.stories ? { stories: card.stories } : {}), ...(card.episodic ? { episodic: true } : {}), ...(card.openingLine ? { openingLine: card.openingLine } : {}), ...(card.status ? { status: card.status } : {}) },
   };
 }
 
@@ -95,8 +97,11 @@ const fromServer = (c: CreatorCharacter, createdAt?: number): MyCharacter => ({
   publishing: { visibility: c.visibility, rating: c.rating, allowRemix: c.allowRemix, allowVideo: c.allowVideo, showPrompt: c.showPrompt },
 });
 
+const ORDER_KEY = 'justu.myCharacters.order.v1';
+
 export function MyCharactersProvider({ children }: { children: ReactNode }) {
   const [list, setList] = useState<MyCharacter[]>([]);
+  const [order, setOrder] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const listRef = useRef(list);
@@ -111,6 +116,9 @@ export function MyCharactersProvider({ children }: { children: ReactNode }) {
       .then((raw) => { if (raw) { const parsed = storedSchema.safeParse(JSON.parse(raw)); if (parsed.success) setList(parsed.data); } })
       .catch(() => undefined)
       .finally(() => setReady(true));
+    AsyncStorage.getItem(ORDER_KEY)
+      .then((raw) => { const v: unknown = raw ? JSON.parse(raw) : null; if (Array.isArray(v)) setOrder(v.filter((x): x is string => typeof x === 'string').slice(0, 200)); })
+      .catch(() => undefined);
   }, []);
 
   const persist = useCallback(async (next: MyCharacter[]) => {
@@ -222,8 +230,21 @@ export function MyCharactersProvider({ children }: { children: ReactNode }) {
   }, [applyServer]);
 
   const get = useCallback((id: string | undefined) => list.find((c) => c.id === id), [list]);
+  // 순서를 정하지 않은(새로 만든) 캐릭터가 앞에, 그다음 내가 정한 순서
+  const ordered = useMemo(() => {
+    const rank = new Map(order.map((id, i) => [id, i]));
+    return [...list.filter((c) => !rank.has(c.id)), ...list.filter((c) => rank.has(c.id)).sort((a, b) => rank.get(a.id)! - rank.get(b.id)!)];
+  }, [list, order]);
+  const move = useCallback((id: string, dir: -1 | 1) => {
+    const ids = ordered.map((c) => c.id);
+    const i = ids.indexOf(id); const j = i + dir;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+    setOrder(ids);
+    void AsyncStorage.setItem(ORDER_KEY, JSON.stringify(ids)).catch(() => undefined);
+  }, [ordered]);
 
-  const value = useMemo(() => ({ list, ready, syncing, get, save, remove, versions, restore, applyServer, submit, unpublish }), [list, ready, syncing, get, save, remove, versions, restore, applyServer, submit, unpublish]);
+  const value = useMemo(() => ({ list: ordered, ready, syncing, get, save, remove, versions, restore, applyServer, submit, unpublish, move }), [ordered, ready, syncing, get, save, remove, versions, restore, applyServer, submit, unpublish, move]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

@@ -151,7 +151,9 @@ export interface CreatorPublicCard {
   opening?: string;
   /** 이야기에 첫 장면이 없을 때 쓰는 기본 오프닝 대사 */
   openingLine?: string;
-  stories?: { id: string; title: string; opening?: string }[];
+  stories?: { id: string; title: string; opening?: string; coverUrl?: string }[];
+  /** 에피소드 방식: 이야기가 1화부터 순서대로 열린다 */
+  episodic?: boolean;
   rating: CreatorRating;
   allowVideo: boolean;
   allowRemix: boolean;
