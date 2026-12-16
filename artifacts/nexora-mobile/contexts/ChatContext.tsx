@@ -146,6 +146,9 @@ export function splitReply(reply: string): string[] {
 /** 다음 말풍선까지 '입력 중' 시간 (글자 수에 비례, 최대 2.2초) */
 const typingDelay = (text: string) => Math.min(2200, 500 + text.length * 35);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** 답장이 아직 처리 중일 때 자동 재시도 (5초 간격, 최대 약 60초) */
+const PENDING_RETRY_MS = 5000;
+const PENDING_RETRIES = 12;
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -314,11 +317,23 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       if (owner === 'guest') {
         await queryClient.fetchQuery<GuestTrial>({ queryKey: guestTrialQueryKey, staleTime: 0 });
         if (controller.signal.aborted) return;
-        const payload = await apiRequest('v1/guest/chat', {
+        const send = () => apiRequest('v1/guest/chat', {
           method: 'POST',
           body: JSON.stringify({ characterId, requestId, messages: body.messages, locale: body.locale, ...(custom ? { customCharacter: custom } : {}), ...(memory ? { memory } : {}), timing }),
           signal: controller.signal,
         });
+        // 같은 요청이 아직 처리 중(서버 재시작 등으로 남은 예약)이면 잠시 뒤 자동으로 다시 시도한다
+        let payload: unknown;
+        for (let attempt = 0; ; attempt++) {
+          try {
+            payload = await send();
+            break;
+          } catch (e) {
+            if (!(e instanceof ApiError && e.code === 'TRIAL_REQUEST_PENDING') || attempt >= PENDING_RETRIES || controller.signal.aborted) throw e;
+            await sleep(PENDING_RETRY_MS);
+            if (controller.signal.aborted) return;
+          }
+        }
         const parsed = guestChatResponseSchema.parse(payload);
         await queryClient.cancelQueries({ queryKey: guestTrialQueryKey });
         queryClient.setQueryData(guestTrialQueryKey, parsed.trial);
@@ -353,7 +368,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         } : previous);
       }
       const raw = err instanceof Error ? err.message : '';
-      const message = ar
+      const message = requestedLocale === 'ko'
+        ? '답장을 받지 못했어요. 잠시 후 다시 보내기를 눌러 주세요.'
+        : ar
         ? `لم يصل الرد. ${raw || 'تحقق من الاتصال وحاول مرة أخرى.'}`
         : ja
         ? `返信が届きませんでした。${raw || '接続を確認して、もう一度お試しください。'}`

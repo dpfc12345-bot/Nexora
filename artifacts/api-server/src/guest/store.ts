@@ -17,6 +17,9 @@ export interface GuestStore {
   recover(trialId: string): Promise<void>;
 }
 
+/** 이 시간이 지나도 답이 없는 예약은 서버 재시작 등으로 버려진 것으로 보고 푼다 */
+export const STALE_RESERVATION_MS = 45_000;
+
 export function createGuestStore(db: PrismaClient): GuestStore {
   return {
     async create(tokenHash, expiresAt) {
@@ -65,9 +68,10 @@ export function createGuestStore(db: PrismaClient): GuestStore {
     },
     async recover(trialId) {
       // A crashed process must not leave a reservation charged indefinitely.
+      // 답장 요청은 30초 안에 끝나거나 취소되므로, 45초가 지나도 답이 없으면 서버가 도중에 꺼진 것이다.
       await db.$transaction(async (tx) => {
         const stale = await tx.guestTrialRequest.deleteMany({
-          where: { trialId, reply: null, createdAt: { lt: new Date(Date.now() - 120_000) } },
+          where: { trialId, reply: null, createdAt: { lt: new Date(Date.now() - STALE_RESERVATION_MS) } },
         });
         if (stale.count) await tx.guestTrial.update({ where: { id: trialId }, data: { used: { decrement: stale.count } } });
       });
