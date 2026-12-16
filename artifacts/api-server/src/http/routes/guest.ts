@@ -103,7 +103,7 @@ export function guestRouter({ store, session, chat }: GuestDependencies, memory?
     const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? (body.customCharacter ?? publishedSheet(body.characterId)) : undefined;
     const character = custom ? { id: body.characterId, gender: custom.gender } : findCharacter(body.characterId);
     if (!character) return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Character not found.');
-    const creator = creatorTurn(custom, body.creatorState, body.messages);
+    const creator = creatorTurn(custom, body.creatorState, body.messages, body.scenarioId);
     const persona = characterPersona(character.id, body.locale, custom, { recentText: recentTextOf(body.messages), ...(body.scenarioId ? { scenarioId: body.scenarioId } : {}), ...(creator ? { state: creator.lines } : {}) });
     const withState = creator ? { creatorState: creator.state } : {};
     if (body.messages.at(-1)?.role !== 'user') {

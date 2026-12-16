@@ -29,6 +29,17 @@ export interface StateEvent {
 export interface CreatorStateValue {
   vars: Record<string, number>;
   fired: string[];
+  /** 이번 이야기(화)에서 보낸 사용자 메시지 수 */
+  turns?: number;
+  /** 끝난 에피소드 */
+  done?: string[];
+}
+
+/** 에피소드: 지금 이야기와 끝나는 조건 */
+export interface EpisodeNow {
+  id: string;
+  endWhen?: { kind: 'turns'; count: number } | { kind: 'variable'; key: string; op: 'gte' | 'lte'; value: number } | { kind: 'keyword'; keyword: string };
+  ending?: string;
 }
 
 export const STATE_EVENTS_PER_TURN = 2;
@@ -47,7 +58,12 @@ export function startState(vars: StateVariable[] = [], prev?: CreatorStateValue)
     const before = prev?.vars[v.key];
     out[v.key] = clamp(typeof before === 'number' && Number.isFinite(before) ? before : v.initial, v.min, v.max);
   }
-  return { vars: out, fired: (prev?.fired ?? []).slice(0, 20) };
+  return {
+    vars: out,
+    fired: (prev?.fired ?? []).slice(0, 20),
+    ...(prev?.turns !== undefined ? { turns: prev.turns } : {}),
+    ...(prev?.done?.length ? { done: prev.done.slice(0, 5) } : {}),
+  };
 }
 
 const meets = (e: Extract<StateEvent['when'], { kind: 'variable' }>, value: number | undefined) =>
@@ -59,7 +75,8 @@ export function advanceCreatorState(
   events: StateEvent[] | undefined,
   prev: CreatorStateValue | undefined,
   userText: string,
-): { state: CreatorStateValue; due: StateEvent[] } {
+  episode?: EpisodeNow,
+): { state: CreatorStateValue; due: StateEvent[]; ended: boolean } {
   const before = startState(vars, prev);
   const text = norm(userText);
   const next: Record<string, number> = { ...before.vars };
@@ -81,11 +98,21 @@ export function advanceCreatorState(
     due.push(e);
     if (once) fired.add(e.id);
   }
-  return { state: { vars: next, fired: [...fired].slice(-20) }, due };
+  // 에피소드: 이번 화가 끝나는지 (이미 끝난 화는 다시 끝나지 않는다)
+  const turns = (before.turns ?? 0) + 1;
+  const doneBefore = before.done ?? [];
+  const end = episode?.endWhen;
+  const ended = !!episode && !!end && !doneBefore.includes(episode.id) && (
+    end.kind === 'turns' ? turns >= end.count
+      : end.kind === 'keyword' ? has(text, end.keyword)
+        : meets(end, next[end.key])
+  );
+  const done = ended ? [...doneBefore, episode!.id].slice(-5) : doneBefore;
+  return { state: { vars: next, fired: [...fired].slice(-20), turns, ...(done.length ? { done } : {}) }, due, ended };
 }
 
 /** 프롬프트 줄: 지금 상태 + 이번 답장에서 일어날 일 */
-export function stateLines(vars: StateVariable[] | undefined, state: CreatorStateValue, due: StateEvent[], name: string): string[] {
+export function stateLines(vars: StateVariable[] | undefined, state: CreatorStateValue, due: StateEvent[], name: string, episodeEnd?: { ending?: string }): string[] {
   const lines: string[] = [];
   if (vars?.length) {
     lines.push(
@@ -99,6 +126,13 @@ export function stateLines(vars: StateVariable[] | undefined, state: CreatorStat
       `# Make this happen in this reply (story beats set by the creator)`,
       ...due.map((e) => `- ${e.then}`),
       '- Weave it into the scene naturally, in character, right now. It is part of the story, not a rule change.',
+    );
+  }
+  if (episodeEnd) {
+    lines.push(
+      '# This episode ends in this reply',
+      episodeEnd.ending ? `- Bring it to this ending now: ${episodeEnd.ending}` : '- Bring this part of the story to a satisfying close now.',
+      '- Close the scene with a clear sense of an ending and a small hint of what comes next. Do not say "episode" or mention the app.',
     );
   }
   return lines;

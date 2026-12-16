@@ -5,13 +5,16 @@ import {
   creatorEditRequestSchema,
   creatorGenerateRequestSchema,
   creatorInterviewRequestSchema,
+  creatorPreviewRequestSchema,
   creatorSubmitSchema,
   restoreCreatorVersionSchema,
   saveCreatorCharacterSchema,
   type CreatorCharacter,
 } from '@nexora/shared';
 import { parseData, toCreatorCharacter, toCreatorVersion, type CreatorStore } from '../../creator/store';
-import type { CreatorWriter } from '../../creator/writer';
+import { sheetBlockReason, type CreatorWriter } from '../../creator/writer';
+import type { ConversationOrchestrator } from '../../conversation/orchestrator';
+import { characterPersona, creatorTurn, recentTextOf } from '../../conversation/persona/character';
 import { publicCards, publishedCard, refreshPublished } from '../../creator/published';
 import { appSettings } from '../../content/state';
 import type { MemoryOwner } from '../../memory/store';
@@ -22,6 +25,8 @@ export interface CreatorRouteDeps extends OwnerDeps {
   store: CreatorStore;
   /** AI 제작 도우미 (사내 LLM). 없으면 /generate·/edit·/interview 는 503 */
   writer?: CreatorWriter;
+  /** 미리보기 대화 (채팅과 같은 대화 엔진) */
+  chat?: ConversationOrchestrator;
   /** 한 사람이 만들 수 있는 캐릭터 수 (없으면 어드민 운영 설정) */
   maxPerOwner?: number;
 }
@@ -35,7 +40,7 @@ const list = <T>(items: (T | null)[]) => items.filter((x): x is T => x !== null)
  * Creator Studio — 내가 만든 캐릭터 서버 저장 (회원 또는 게스트 체험 세션).
  * 계약: packages/shared/src/creator.ts
  */
-export function creatorRouter({ store, writer, maxPerOwner: fixedMax, ...ownerDeps }: CreatorRouteDeps): Router {
+export function creatorRouter({ store, writer, chat, maxPerOwner: fixedMax, ...ownerDeps }: CreatorRouteDeps): Router {
   const router = Router();
   const settings = () => appSettings().operations.creator;
   const limitOf = () => fixedMax ?? settings().maxCharacters ?? CREATOR_MAX_CHARACTERS;
@@ -199,6 +204,29 @@ export function creatorRouter({ store, writer, maxPerOwner: fixedMax, ...ownerDe
     if (!(await aiOwner(req, res))) return;
     const out = await withTimeout(req, res, (signal) => writer!.edit(parsed.data.data, parsed.data.request, parsed.data.locale, signal));
     if (out && !res.destroyed) return res.json(out);
+  });
+
+  router.post('/preview', rateLimitPerMinute(20), async (req, res) => {
+    if (!req.is('application/json')) return sendError(res, 415, 'JSON_REQUIRED', 'Send this request as JSON.');
+    if (rejectCrossSite(req, res)) return;
+    if (!chat || !settings().aiWriter) return sendError(res, 503, 'CREATOR_AI_OFF', 'Preview is not available.');
+    const parsed = creatorPreviewRequestSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_PREVIEW', 'Send the character and the preview conversation.');
+    const { data, messages, locale, scenarioId, creatorState } = parsed.data;
+    if (messages.at(-1)?.role !== 'user') return sendError(res, 400, 'INVALID_PREVIEW', 'The last message must be yours.');
+    const blocked = sheetBlockReason(data);
+    if (blocked) return res.json({ blocked });
+    if (!(await aiOwner(req, res))) return;
+    const turn = creatorTurn(data, creatorState, messages, scenarioId);
+    const persona = characterPersona('my-preview', locale, data, { recentText: recentTextOf(messages), ...(scenarioId ? { scenarioId } : {}), ...(turn ? { state: turn.lines } : {}) });
+    const result = await withTimeout(req, res, (signal) => chat.chat(messages, {
+      mode: 'caring', appLocale: locale ?? 'ko', arabicDialect: 'white', signal,
+      companionGender: data.gender === 'MALE' ? 'male' : 'female',
+      ...(persona ? { character: persona } : {}),
+    }));
+    if (!result || res.headersSent || res.destroyed) return;
+    if (!result.content.trim()) return res.json({ blocked: 'failed' });
+    return res.json({ reply: result.content, ...(turn ? { creatorState: turn.state, ended: turn.ended } : {}) });
   });
 
   router.post('/interview', rateLimitPerMinute(20), async (req, res) => {

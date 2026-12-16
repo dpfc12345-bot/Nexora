@@ -149,6 +149,8 @@ export interface CharacterPersona {
     lore: string[];
     /** 상태창·조건부 이벤트 (Professional) */
     state?: string[];
+    /** 함께 등장하는 인물 (castLines) */
+    cast?: string[];
     /** chat = 문자형, story = 웹소설형(기본) */
     narration?: 'chat' | 'story';
   };

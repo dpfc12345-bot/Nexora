@@ -64,6 +64,17 @@ export const creatorStyleSchema = z.object({
 }).strict();
 
 /** 한 캐릭터에 여러 서사 (예: 비서와 CEO / 계약 결혼 / 10년 만의 재회) */
+/** 캐릭터·이야기 이미지 주소 (사내 미디어 또는 https) */
+const imageUrlSchema = z.string().max(600).regex(/^(https:\/\/|\/v1\/media\/|data:image\/)/);
+
+/** 에피소드가 끝나는 조건 (서버가 판정) */
+export const creatorEpisodeEndSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('turns'), count: z.number().int().min(1).max(200) }).strict(),
+  z.object({ kind: z.literal('variable'), key: slug, op: z.enum(['gte', 'lte']), value: z.number().int().min(-9999).max(9999) }).strict(),
+  z.object({ kind: z.literal('keyword'), keyword: oneLine(30).pipe(z.string().min(1)) }).strict(),
+]);
+export type CreatorEpisodeEnd = z.infer<typeof creatorEpisodeEndSchema>;
+
 export const creatorScenarioSchema = z.object({
   id: slug,
   title: oneLine(40).pipe(z.string().min(1)),
@@ -72,6 +83,11 @@ export const creatorScenarioSchema = z.object({
   userRole: oneLine(120).optional(),
   opening: oneLine(400).optional(),
   ending: oneLine(160).optional(),
+  /** 에피소드 모드: 이 조건이 맞으면 이번 화가 끝나고 다음 화가 열린다 */
+  endWhen: creatorEpisodeEndSchema.optional(),
+  /** 이야기 커버 이미지 (AI 생성) */
+  coverUrl: imageUrlSchema.optional(),
+  coverPrompt: oneLine(500).optional(),
 }).strict();
 export type CreatorScenario = z.infer<typeof creatorScenarioSchema>;
 
@@ -95,6 +111,19 @@ export const creatorVariableSchema = z.object({
   hidden: z.boolean().optional(),
 }).strict().refine((v) => v.min <= v.initial && v.initial <= v.max, { message: 'initial must be between min and max' });
 export type CreatorVariable = z.infer<typeof creatorVariableSchema>;
+
+/** 함께 등장하는 인물 (같은 장면에서 [이름] : "대사" 로 말한다). 모두 19세 이상 가상 인물. */
+export const creatorCastSchema = z.object({
+  id: slug,
+  name: oneLine(30).pipe(z.string().min(1)),
+  gender: z.enum(['MALE', 'FEMALE']),
+  age: z.number().int().min(19).max(120),
+  /** 주인공·사용자와의 관계 */
+  role: oneLine(120).pipe(z.string().min(1)),
+  personality: oneLine(200).pipe(z.string().min(1)),
+  speechStyle: oneLine(120).optional(),
+}).strict();
+export type CreatorCast = z.infer<typeof creatorCastSchema>;
 
 /** 조건부 이벤트: 조건이 맞으면 다음 답장에 그 일이 일어나도록 지시한다 */
 export const creatorEventSchema = z.object({
@@ -146,6 +175,10 @@ export const customCharacterSchema = z.object({
   style: creatorStyleSchema.optional(),
   // ── Advanced: 서사 ──
   scenarios: z.array(creatorScenarioSchema).max(5).optional(),
+  /** 켜면 이야기들을 1화·2화… 순서로 진행한다 (앞 화가 끝나야 다음 화가 열림, 상태창 값은 이어진다) */
+  episodic: z.boolean().optional(),
+  /** 함께 등장하는 인물 (최대 3명, 순서대로 소개) */
+  cast: z.array(creatorCastSchema).max(3).optional(),
   // ── Professional ──
   keywordBook: z.array(creatorLoreSchema).max(20).optional(),
   variables: z.array(creatorVariableSchema).max(8).optional(),
@@ -161,7 +194,7 @@ export const customCharacterSchema = z.object({
   /** 외모 설명 프롬프트 (AI 이미지·영상 생성에 쓰고, 캐릭터 설정에도 외모로 들어간다) */
   lookPrompt: oneLine(500).optional(),
   /** 스튜디오에서 AI로 생성한 외모 이미지 (화면 표시용, 대화 프롬프트에는 쓰지 않음) */
-  imageUrl: z.string().max(600).regex(/^(https:\/\/|\/v1\/media\/|data:image\/)/).optional(),
+  imageUrl: imageUrlSchema.optional(),
 }).strict();
 export type CustomCharacter = z.infer<typeof customCharacterSchema>;
 
@@ -184,6 +217,10 @@ export const creatorStateSchema = z.object({
   vars: z.record(slug, z.number().int().min(-9999).max(9999)).refine((o) => Object.keys(o).length <= 8, 'Too many variables'),
   /** 이미 일어난 한 번짜리 이벤트 */
   fired: z.array(slug).max(20),
+  /** 이번 이야기(화)에서 보낸 메시지 수 */
+  turns: z.number().int().min(0).max(100000).optional(),
+  /** 끝난 에피소드 */
+  done: z.array(slug).max(5).optional(),
 }).strict();
 export type CreatorState = z.infer<typeof creatorStateSchema>;
 

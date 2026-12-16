@@ -94,7 +94,7 @@ export function qaChatRouter(chat: ConversationOrchestrator, ratePerMinute: numb
     const { messages, stream, mode, companionGender, userGender, arabicDialect, locale, characterId, customCharacter, memory, timing, scenarioId, creatorState } =
       parsed.data;
     const sheet = customCharacter ?? (characterId ? publishedSheet(characterId) : undefined);
-    const creator = characterId?.startsWith(CUSTOM_CHARACTER_PREFIX) ? creatorTurn(sheet, creatorState, messages) : undefined;
+    const creator = characterId?.startsWith(CUSTOM_CHARACTER_PREFIX) ? creatorTurn(sheet, creatorState, messages, scenarioId) : undefined;
     const character = characterPersona(characterId, locale, sheet, { recentText: recentTextOf(messages), ...(scenarioId ? { scenarioId } : {}), ...(creator ? { state: creator.lines } : {}) });
     // 장기 기억: 로그인 유저 × 캐릭터 대화일 때만. 실패해도 대화는 그대로 진행한다.
     const memoryUser =

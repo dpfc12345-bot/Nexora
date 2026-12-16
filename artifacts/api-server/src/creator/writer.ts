@@ -44,6 +44,9 @@ const slugify = (v: unknown, i: number) => {
   return /^[a-z0-9]/.test(s) ? s : `story-${i + 1}`;
 };
 
+const pick = <T extends object>(o: T | undefined, keys: (keyof T)[]) =>
+  Object.fromEntries(keys.filter((k) => o && o[k] !== undefined).map((k) => [k, o![k]]));
+
 /** LLM JSON → 캐릭터 시트 후보 (잘린 값, 버린 항목 포함). base 는 이미 있는 값 (수정 때). */
 export function sanitizeSheet(raw: Record<string, unknown>, base?: Partial<CustomCharacter>): Record<string, unknown> {
   const out: Record<string, unknown> = { ...(base ?? {}) };
@@ -83,6 +86,8 @@ export function sanitizeSheet(raw: Record<string, unknown>, base?: Partial<Custo
         ...(str(d.userRole, 120) ? { userRole: str(d.userRole, 120) } : {}),
         ...(str(d.opening, 400) ? { opening: str(d.opening, 400) } : {}),
         ...(str(d.ending, 160) ? { ending: str(d.ending, 160) } : {}),
+        // AI 가 글만 고친다: 이미 있던 이야기의 커버·끝나는 조건은 그대로
+        ...pick(base?.scenarios?.find((b) => b.id === id), ['endWhen', 'coverUrl', 'coverPrompt']),
       });
       if (!parsed.success) return [];
       seen.add(id);
@@ -122,10 +127,15 @@ export function inputBlockReason(text: string): CreatorBlockedReason | undefined
 
 /** 만들어진 시트 검사: 나이, 미성년으로 보이는 외모·직업, 실존 인물 이름 */
 export function sheetBlockReason(c: CustomCharacter): CreatorBlockedReason | undefined {
-  if (c.age < 19) return 'minor';
-  const surface = [c.occupation, c.tagline, c.lookPrompt, c.outfit, ...(c.tags ?? [])].filter(Boolean).join(' ');
+  if (c.age < 19 || c.cast?.some((m) => m.age < 19)) return 'minor';
+  const surface = [
+    c.occupation, c.tagline, c.lookPrompt, c.outfit, ...(c.tags ?? []),
+    // 함께 등장하는 인물·이야기 커버 설명도 같은 기준
+    ...(c.cast ?? []).flatMap((m) => [m.role, m.personality]),
+    ...(c.scenarios ?? []).map((s) => s.coverPrompt),
+  ].filter(Boolean).join(' ');
   if (MINOR_VIDEO.test(surface)) return 'minor';
-  if (mentionsRealPerson(`${c.name} ${c.lookPrompt ?? ''}`)) return 'real_person';
+  if (mentionsRealPerson([c.name, c.lookPrompt ?? '', ...(c.cast ?? []).map((m) => m.name), ...(c.scenarios ?? []).map((s) => s.coverPrompt ?? '')].join(' '))) return 'real_person';
   return undefined;
 }
 

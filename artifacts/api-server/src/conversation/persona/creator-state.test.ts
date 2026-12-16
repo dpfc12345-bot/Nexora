@@ -54,3 +54,34 @@ describe('creator status and events', () => {
     expect(creatorTurn({ ...sheet, variables: undefined, events: undefined }, undefined, [])).toBeUndefined();
   });
 });
+
+describe('episodes and cast', () => {
+  const sheet = {
+    name: '서이준', gender: 'MALE' as const, age: 31, occupation: '카페 사장', personality: '무뚝뚝', bio: '비 오는 날만 연다', episodic: true,
+    scenarios: [
+      { id: 'ep1', title: '1화 비 오는 밤', setting: '카페', ending: '비가 그치고 이준이 내일도 오라고 말한다', endWhen: { kind: 'turns' as const, count: 2 } },
+      { id: 'ep2', title: '2화 피아노', setting: '카페 안쪽 방', endWhen: { kind: 'keyword' as const, keyword: '연주' } },
+    ],
+    cast: [{ id: 'sister', name: '서하은', gender: 'FEMALE' as const, age: 27, role: '이준의 여동생, 카페 단골', personality: '밝고 수다스럽다' }],
+  };
+
+  it('ends an episode once when its condition is met and keeps counting per episode', () => {
+    const first = creatorTurn(sheet, undefined, [{ role: 'user', content: '안녕하세요' }], 'ep1');
+    expect(first?.ended).toBe(false);
+    const second = creatorTurn(sheet, first!.state, [{ role: 'user', content: '커피 주세요' }], 'ep1');
+    expect(second?.ended).toBe(true);
+    expect(second?.state.done).toEqual(['ep1']);
+    expect(second?.lines.join('\n')).toContain('내일도 오라고');
+    expect(creatorTurn(sheet, second!.state, [{ role: 'user', content: '또' }], 'ep1')?.ended).toBe(false);
+    const ep2 = creatorTurn(sheet, { ...second!.state, turns: 0 }, [{ role: 'user', content: '연주 들려줘' }], 'ep2');
+    expect(ep2?.ended).toBe(true);
+    expect(ep2?.state.done).toEqual(['ep1', 'ep2']);
+  });
+
+  it('introduces the other characters and keeps the main one in the lead', () => {
+    const persona = characterPersona('my-test02', 'ko', sheet);
+    const cast = persona?.creator?.cast?.join('\n') ?? '';
+    expect(cast).toContain('서하은 (woman, 27): 이준의 여동생, 카페 단골.');
+    expect(cast).toContain('서이준 stays the main character');
+  });
+});

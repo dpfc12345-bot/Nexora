@@ -132,6 +132,22 @@ export function scenarioLines(s: CreatorScenarioLike | undefined): string[] {
   ];
 }
 
+export interface CastMember { name: string; gender: 'MALE' | 'FEMALE'; age: number; role: string; personality: string; speechStyle?: string }
+
+/**
+ * 함께 등장하는 인물 (다중 캐릭터). 같은 장면에 나와 자기 이름으로 말한다 — [이름] : "대사".
+ * 주인공이 중심이고, 조연은 장면에 필요할 때만 (매 답장마다 전원 등장 X).
+ */
+export function castLines(cast: CastMember[] | undefined, mainName: string): string[] {
+  if (!cast?.length) return [];
+  return [
+    `# Other characters in this story (you also play them)`,
+    ...cast.map((c) => `- ${c.name} (${c.gender === 'MALE' ? 'man' : 'woman'}, ${c.age}): ${c.role}. ${c.personality}${c.speechStyle ? ` Speaks: ${c.speechStyle}.` : ''}`),
+    `- ${mainName} stays the main character. Bring the others in only when the scene calls for it, not in every reply, and keep each one's own voice and personality.`,
+    '- When one of them speaks, write it on its own line with their own name: [Name] : "…". Never speak or act for the user.',
+  ];
+}
+
 export const LORE_MAX_ENTRIES = 4;
 export const LORE_MAX_CHARS = 1200;
 

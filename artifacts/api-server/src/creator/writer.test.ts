@@ -88,3 +88,11 @@ describe('creator AI writer', () => {
     expect(sanitizeSheet({ name: 42, age: 'x', scenarios: 'no', keywordBook: [null], traits: null })).toEqual({ keywordBook: [] });
   });
 });
+
+describe('sanitizeSheet keeps what the AI does not touch', () => {
+  it('keeps story covers and episode endings when stories are rewritten', () => {
+    const base = { scenarios: [{ id: 'ep1', title: '1화', setting: '카페', coverUrl: '/v1/media/abc.png', endWhen: { kind: 'turns' as const, count: 5 } }] };
+    const out = sanitizeSheet({ scenarios: [{ id: 'ep1', title: '1화 새 제목', setting: '비 오는 카페' }] }, base as never);
+    expect(out.scenarios).toEqual([{ id: 'ep1', title: '1화 새 제목', setting: '비 오는 카페', coverUrl: '/v1/media/abc.png', endWhen: { kind: 'turns', count: 5 } }]);
+  });
+});

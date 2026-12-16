@@ -1,6 +1,6 @@
 import { CUSTOM_CHARACTER_PREFIX, localizeCharacter, worldCopy, type CreatorState, type CustomCharacter } from '@nexora/shared';
 import { findCharacter, findWorld as findCharacterWorld } from '../../content/state';
-import { advanceCreatorState, pickLore, profileLines, scenarioLines, stateLines, styleDirectives, traitDirectives } from '@nexora/prompt-rules';
+import { advanceCreatorState, castLines, pickLore, profileLines, scenarioLines, stateLines, styleDirectives, traitDirectives } from '@nexora/prompt-rules';
 import type { CharacterPersona } from '../types';
 
 /** 이번 턴 정보: 키워드북은 최근 대화에 키워드가 나올 때만, 서사는 채팅방에서 고른 것 */
@@ -16,11 +16,19 @@ export interface PersonaContext {
  * Professional 상태창: 이번 사용자 메시지로 값을 계산하고 프롬프트 줄을 만든다 (변수·이벤트가 없으면 undefined).
  * 새 값은 답장과 함께 앱으로 돌려준다.
  */
-export function creatorTurn(custom: CustomCharacter | undefined, prev: CreatorState | undefined, messages: { role: string; content: string }[]): { state: CreatorState; lines: string[] } | undefined {
-  if (!custom || (!custom.variables?.length && !custom.events?.length)) return undefined;
+export function creatorTurn(
+  custom: CustomCharacter | undefined,
+  prev: CreatorState | undefined,
+  messages: { role: string; content: string }[],
+  scenarioId?: string,
+): { state: CreatorState; lines: string[]; ended: boolean } | undefined {
+  if (!custom) return undefined;
+  const scenario = custom.scenarios?.find((s) => s.id === scenarioId) ?? custom.scenarios?.[0];
+  const episode = scenario?.endWhen ? { id: scenario.id, endWhen: scenario.endWhen, ...(scenario.ending ? { ending: scenario.ending } : {}) } : undefined;
+  if (!custom.variables?.length && !custom.events?.length && !episode) return undefined;
   const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
-  const { state, due } = advanceCreatorState(custom.variables, custom.events, prev, lastUser);
-  return { state, lines: stateLines(custom.variables, state, due, custom.name) };
+  const { state, due, ended } = advanceCreatorState(custom.variables, custom.events, prev, lastUser, episode);
+  return { state, lines: stateLines(custom.variables, state, due, custom.name, ended ? { ...(scenario?.ending ? { ending: scenario.ending } : {}) } : undefined), ended };
 }
 
 /** 대화 목록 → 키워드북 검사용 최근 글 */
@@ -111,6 +119,7 @@ function customPersona(id: string, c: CustomCharacter, locale?: string, context?
       directives: [...traitDirectives(c.traits), ...styleDirectives(c.style, c.name)],
       scenario: scenarioLines(scenario),
       lore: pickLore(c.keywordBook, context?.recentText ?? ''),
+      ...(c.cast?.length ? { cast: castLines(c.cast, c.name) } : {}),
       ...(context?.state?.length ? { state: context.state } : {}),
       ...(c.style?.narration ? { narration: c.style.narration } : {}),
     },

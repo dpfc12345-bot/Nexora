@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CUSTOM_CHARACTER_PREFIX, customCharacterSchema, type CustomCharacter } from './qa-chat';
+import { CUSTOM_CHARACTER_PREFIX, creatorStateSchema, customCharacterSchema, qaChatMessageSchema, type CreatorState, type CustomCharacter } from './qa-chat';
 
 /**
  * Creator Studio: 사용자가 만든 캐릭터의 서버 저장 계약 (앱 ↔ API ↔ 어드민).
@@ -168,3 +168,18 @@ export interface AdminCreatorItem extends CreatorCharacter {
   reviewedAt: string | null;
   reviewedBy: string | null;
 }
+
+// ── 편집기 미리보기 대화 ──
+//   POST /v1/creator/preview  저장하지 않은 시트로 몇 마디 주고받기 (기록·기억 저장 안 함, AI 작가 하루 사용량에 포함)
+export const CREATOR_PREVIEW_MAX_MESSAGES = 12;
+export const creatorPreviewRequestSchema = z.object({
+  data: customCharacterSchema,
+  messages: z.array(qaChatMessageSchema).min(1).max(CREATOR_PREVIEW_MAX_MESSAGES),
+  locale: z.enum(['ko', 'en', 'ja', 'zh', 'ar']).optional(),
+  scenarioId: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,23}$/).optional(),
+  creatorState: creatorStateSchema.optional(),
+}).strict();
+export type CreatorPreviewRequest = z.infer<typeof creatorPreviewRequestSchema>;
+export type CreatorPreviewResponse =
+  | { reply: string; creatorState?: CreatorState; ended?: boolean }
+  | { blocked: CreatorBlockedReason };

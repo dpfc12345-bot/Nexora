@@ -75,7 +75,17 @@ export function createApp({ env, llm, auth, google, guestPreview, people, media,
     app.use('/v1/video', videoRouter({ video, ...(auth ? { auth } : {}), ...(guestPreview ? { guest: guestPreview } : {}) }));
   }
   if (creator && (auth || guestPreview)) {
-    app.use('/v1/creator', creatorRouter({ store: creator, writer: createCreatorWriter({ llm }), ...(auth ? { auth } : {}), ...(guestPreview ? { guest: guestPreview } : {}) }));
+    app.use('/v1/creator', creatorRouter({
+      store: creator,
+      writer: createCreatorWriter({ llm }),
+      // 미리보기 대화: 채팅과 같은 대화 엔진 (페르소나·안전 규칙·Critic)
+      chat: guestPreview?.chat ?? createConversationOrchestrator(llm, {
+        contentLevel: env.AI_CONTENT_LEVEL,
+        ...(env.AI_CHAT_TEMPERATURE !== undefined ? { temperature: env.AI_CHAT_TEMPERATURE } : {}),
+      }),
+      ...(auth ? { auth } : {}),
+      ...(guestPreview ? { guest: guestPreview } : {}),
+    }));
   }
   // 앱 콘텐츠(세계관·홈 배너·공지·설정): 공개
   app.use('/v1/content', contentRouter());

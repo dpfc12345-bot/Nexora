@@ -165,3 +165,22 @@ describe('creator operations settings', () => {
     expect(second.body.error.code).toBe('CREATOR_AI_DAILY_LIMIT');
   });
 });
+
+describe('creator preview chat', () => {
+  it('chats with an unsaved sheet and returns the new status', async () => {
+    const { app } = setup();
+    const agent = await guest(app);
+    const res = await agent.post('/v1/creator/preview').send({ data: sheet, messages: [{ role: 'user', content: '정말 고마워요' }], locale: 'ko' });
+    expect(res.status).toBe(200);
+    expect(typeof res.body.reply).toBe('string');
+    expect(res.body.creatorState.vars.affection).toBe(15);
+    expect((await agent.get('/v1/creator/characters')).body.characters).toHaveLength(0);
+  });
+
+  it('refuses a sheet that reads as underage', async () => {
+    const { app } = setup();
+    const agent = await guest(app);
+    const res = await agent.post('/v1/creator/preview').send({ data: { ...sheet, occupation: '고등학생' }, messages: [{ role: 'user', content: '안녕' }] });
+    expect(res.body.blocked).toBe('minor');
+  });
+});
