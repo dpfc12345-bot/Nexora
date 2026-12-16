@@ -12,7 +12,7 @@ import { useColors } from '@/hooks/useColors';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { Chip, W } from '@/components/NexoraUI';
 import { STUDIO_COPY } from '@/components/studio-copy';
-import { Button, Choice, ModeTabs, OptionCard, useDir } from '@/components/studio-ui';
+import { Button, Choice, OptionCard, useDir } from '@/components/studio-ui';
 import { StudioBlocked, aiGenerate, allowedMode, importCard, setStudioDraft } from '@/lib/studio';
 
 /**
@@ -109,10 +109,43 @@ function StudioStart() {
         {modeTabs.length > 1 ? (
           <View testID="studio-create-mode" style={{ marginTop: 18 }}>
             <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold, marginBottom: 8, textAlign: ta }}>{c.modePick}</Text>
-            <ModeTabs tabs={modeTabs} value={mode} onChange={setMode} />
-            <View style={[row, { gap: 8, marginTop: 10, padding: 12, borderRadius: 14, borderWidth: 1, backgroundColor: colors.glass, borderColor: colors.glassLine }]}>
-              <Ionicons name="list-outline" size={16} color={colors.primary} style={{ marginTop: 1 }} />
-              <Text testID="studio-create-mode-has" style={{ flex: 1, color: colors.secondaryForeground, fontSize: 12.5, lineHeight: 19, textAlign: ta }}>{c.modeHas[mode]}</Text>
+            <View style={{ gap: 8 }}>
+              {modeTabs.map((t, i) => {
+                const on = t.key === mode;
+                const icon = t.key === 'beginner' ? 'sparkles' : t.key === 'advanced' ? 'options' : 'git-network';
+                return (
+                  <Pressable key={t.key} testID={`studio-mode-${t.key}`} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => setMode(t.key)}
+                    style={({ pressed }) => [styles.modeCard, { borderColor: on ? colors.primary : colors.glassLine, backgroundColor: on ? colors.primarySoft : colors.card, transform: [{ scale: pressed ? 0.99 : 1 }] }]}>
+                    <View style={[row, { alignItems: 'center', gap: 12 }]}>
+                      <View style={[styles.modeIcon, { backgroundColor: on ? colors.primary : colors.glass }]}>
+                        <Ionicons name={icon} size={20} color={on ? colors.primaryForeground : colors.accent} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: colors.foreground, fontSize: 16, fontWeight: W.bold, textAlign: ta }}>{t.label}</Text>
+                        <Text style={{ color: colors.secondaryForeground, fontSize: 12.5, marginTop: 2, textAlign: ta }}>{t.sub}</Text>
+                      </View>
+                      <View style={[row, { gap: 3 }]}>
+                        {[0, 1, 2].map((d) => <View key={d} style={[styles.dot, { backgroundColor: d <= i ? colors.accent : colors.glassLine }]} />)}
+                      </View>
+                      <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={on ? colors.primary : colors.mutedForeground} />
+                    </View>
+                    <Text style={{ color: colors.mutedForeground, fontSize: 12, marginTop: 8, textAlign: ta }}>
+                      <Text style={{ color: colors.accent, fontWeight: W.semibold }}>{c.modeForLabel} · </Text>{c.modeFor[t.key]}
+                    </Text>
+                    {on ? (
+                      <View testID="studio-create-mode-has" style={[styles.modeHas, { borderColor: colors.glassLine }]}>
+                        <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: W.bold, marginBottom: 4, textAlign: ta }}>{c.modeHasLabel}</Text>
+                        {c.modeHas[t.key].split(' · ').map((item) => (
+                          <View key={item} style={[row, { gap: 6, alignItems: 'flex-start' }]}>
+                            <Ionicons name="checkmark" size={14} color={colors.accent} style={{ marginTop: 2 }} />
+                            <Text style={{ flex: 1, color: colors.secondaryForeground, fontSize: 12.5, lineHeight: 19, textAlign: ta }}>{item}</Text>
+                          </View>
+                        ))}
+                      </View>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
             </View>
             <Text style={{ color: colors.mutedForeground, fontSize: 11.5, lineHeight: 17, marginTop: 4, textAlign: 'center' }}>{c.modePickSub}</Text>
           </View>
@@ -168,6 +201,10 @@ const styles = StyleSheet.create({
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   wrap: { paddingHorizontal: 16, paddingTop: 8, width: '100%', maxWidth: 560, alignSelf: 'center' },
   card: { borderWidth: 1, borderRadius: 20, padding: 14, marginTop: 16 },
+  modeCard: { borderWidth: 1.5, borderRadius: 18, padding: 14 },
+  modeIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 7, height: 7, borderRadius: 4 },
+  modeHas: { borderTopWidth: 1, marginTop: 10, paddingTop: 10, gap: 3 },
   idea: { minHeight: 84, fontSize: 16, lineHeight: 23, textAlignVertical: 'top' },
   importBox: { borderWidth: 1, borderRadius: 12, minHeight: 120, padding: 10, fontSize: 12.5, textAlignVertical: 'top', fontFamily: Platform.OS === 'web' ? 'monospace' : undefined },
 });
