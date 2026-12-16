@@ -50,6 +50,20 @@ describe('character persona', () => {
     }
   });
 
+  it('the critic catches a reply that echoes the user\'s "내 앞에서" without flipping it', () => {
+    const persona = characterPersona('yurim')!;
+    const said = [{ role: 'user' as const, content: '그걸 어떻게 사용하는지 내 앞에서 보여줘봐요' }];
+    const { analysis, plan } = orchestrator.inspect(said, { mode: 'caring', character: persona, appLocale: 'ko' });
+    expect(analysis.firstPersonEchoes).toEqual([{ phrase: '내 앞에서', next: '보여' }]);
+    const bad = '*그녀가 굳는다.*' + NL + '[하유림] : "이걸 내 앞에서 보여달라고? 미쳤어?"';
+    const good = '*그녀가 굳는다.*' + NL + '[하유림] : "이걸 네 앞에서 보여달라고? 미쳤어?"';
+    const ownUse = '*그녀가 굳는다.*' + NL + '[하유림] : "내 앞에서 그런 말 하지 마. 됐어."';
+    expect(reviewReply(bad, analysis, plan).violations).toContain('perspective');
+    expect(reviewReply(bad, analysis, plan).needsRegeneration).toBe(true);
+    expect(reviewReply(good, analysis, plan).violations).not.toContain('perspective');
+    expect(reviewReply(ownUse, analysis, plan).violations).not.toContain('perspective');
+  });
+
   it('a story reply with several narration and speech lines is not flagged as too long', () => {
     const persona = characterPersona('arin')!;
     const reply = [

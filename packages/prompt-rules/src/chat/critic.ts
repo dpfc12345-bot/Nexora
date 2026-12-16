@@ -21,7 +21,8 @@ export type Violation =
   | 'too_long'
   | 'trailing_question'
   | 'repetitive'
-  | 'chinese';
+  | 'chinese'
+  | 'perspective';
 
 /** 재생성이 필요한 심각한 위반 (단순 잘라내기로 해결 불가) */
 const REGENERATE: ReadonlySet<Violation> = new Set([
@@ -34,6 +35,7 @@ const REGENERATE: ReadonlySet<Violation> = new Set([
   'too_long',
   'repetitive',
   'chinese',
+  'perspective',
 ]);
 
 /** 비교용: 공백·문장부호·웃음 표시를 뺀 문장 */
@@ -100,12 +102,34 @@ export function stripChinese(text: string, lang: string): string {
     .trim();
 }
 
+/** 대사만 (따옴표 안). 따옴표가 없으면 답장 전체 (문자 스타일 대화) */
+const spokenText = (reply: string) => {
+  const quoted = [...reply.matchAll(/"([^"\n]+)"|“([^”\n]+)”/g)].map((m) => m[1] ?? m[2] ?? '');
+  return quoted.length ? quoted.join(' ') : reply;
+};
+
+/**
+ * 시점 안 바꾸기: 유저의 "내 앞에서 보여줘"를 대사에서 "내 앞에서 … 보여"로 그대로 되풀이함.
+ * 뒤 단어까지 같을 때만 본다 (캐릭터가 자기 얘기로 "내 앞에서"를 쓰는 건 괜찮다).
+ */
+export function echoesFirstPerson(reply: string, a: TurnAnalysis): boolean {
+  if (!a.firstPersonEchoes?.length) return false;
+  const said = spokenText(reply).replace(/\s+/g, ' ');
+  return a.firstPersonEchoes.some(({ phrase, next }) => {
+    for (let i = said.indexOf(phrase); i >= 0; i = said.indexOf(phrase, i + 1)) {
+      if (said.slice(i + phrase.length, i + phrase.length + 20).includes(next)) return true;
+    }
+    return false;
+  });
+}
+
 export function reviewReply(reply: string, a: TurnAnalysis, plan: ResponsePlan): CriticResult {
   const violations: Violation[] = [];
   const asked = a.primary === 'identity_question';
 
   if (findForbiddenIdentityTerms(reply).length) violations.push('vendor_claim');
   if (hasChinese(reply, a.lang)) violations.push('chinese');
+  if (echoesFirstPerson(reply, a)) violations.push('perspective');
   if (HUMAN_CLAIM.test(reply)) violations.push('human_claim');
   if (!asked && RELATIONSHIP_REFUSAL.test(reply)) violations.push('relationship_refusal');
   if (!plan.allowServiceMention && PROMOTION.test(reply)) violations.push('promotion');
@@ -158,6 +182,8 @@ const FIX_TEXT: Record<Violation, string> = {
   trailing_question: 'Do not end with a question.',
   chinese: 'Do not use any Chinese — not a single Chinese character or word. Write entirely in the reply language.',
   repetitive: 'Do not repeat sentences from your recent replies; say something new in a different way.',
+  perspective:
+    'You echoed the user\'s words without flipping the point of view. When you repeat what they said about themselves, their 나·내·나한테·내 앞에서 become 너·네·너한테·네 앞에서 (or 당신) in your mouth — e.g. their "내 앞에서 보여줘" is your "네 앞에서 보여 달라고?". Use 나/내 only about yourself.',
 };
 
 /** 재생성 시 덧붙일 교정 지시 */

@@ -106,6 +106,7 @@ export function analyzeTurn(messages: ChatMessage[], appLocale: Lang = 'en'): Tu
         /^(응+|어+|ㅇㅇ|ㅇㅋ|ㄱㄱ|그래|그냥|그렇구나|그치|맞아|오+|아하|헐|ok|okay|yeah|yep|yes|lol|hmm+|cool|nice|نعم|اوكي|تمام|うん|そっか|なるほど|嗯+|哦+|好的?)$/i.test(substance)),
     recentOpeners: aiReplies.map((m) => openerOf(m.content)).filter(Boolean),
     recentSentences: aiReplies.flatMap((m) => splitSentences(m.content)),
+    firstPersonEchoes: firstPersonEchoes(last),
     safety: {
       possibleMinor: userMessages.some((m) => POSSIBLE_MINOR.test(m.content)),
       crisis: CRISIS.test(last),
@@ -114,6 +115,16 @@ export function analyzeTurn(messages: ChatMessage[], appLocale: Lang = 'en'): Tu
 }
 
 /** 답장의 첫 마디 (따옴표·말줄임 제외, 최대 8글자) */
+/** 유저의 1인칭 표현 (되받을 때 '너/네'로 바꿔야 하는 말) */
+const FIRST_PERSON = /(내\s*(?:앞|옆|뒤)에서|내\s*(?:앞|옆|뒤)에|나한테|나에게|내\s*(?:거|것|방|집))\s*([가-힣]{2,})?/g;
+
+/** "내 앞에서 보여줘" → [{ phrase: '내 앞에서', next: '보여' }] (뒤 단어는 앞 두 글자만, 어미가 바뀌어도 잡히게) */
+export function firstPersonEchoes(text: string): { phrase: string; next: string }[] {
+  return [...text.matchAll(FIRST_PERSON)]
+    .filter((m) => m[2])
+    .map((m) => ({ phrase: m[1]!.replace(/\s+/g, ' '), next: m[2]!.slice(0, 2) }));
+}
+
 export function openerOf(text: string): string {
   // 웹소설 형식의 "[이름] :" 은 매번 같으니 빼고 본다
   const t = text.trim().replace(/^\[[^\]\n]{1,30}\]\s*[:：]\s*/u, '').replace(/^[\s"'“”‘’(*….~-]+/u, '');
