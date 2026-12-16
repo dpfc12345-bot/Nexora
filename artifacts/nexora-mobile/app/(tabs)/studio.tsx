@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { localizeCharacter, charactersForAudience, worldCopy, type AiCharacter } from '@nexora/shared';
 import { useAudience } from '@/contexts/AudienceContext';
@@ -52,11 +53,11 @@ function StudioInner() {
   const blue = audience.mode === 'FOR_HIM';
 
   const copy = pick(locale, {
-    ko: { creators: '크리에이터 캐릭터', creatorsSub: '사용자가 만들고 운영팀이 확인했어요', mature: '19+', mine: '내가 만든 캐릭터', mineSub: '공개 신청 전까지는 나만 볼 수 있어요', create: '새로 만들기', edit: '수정', private: '비공개', status: { PRIVATE: '비공개', PENDING: '심사 중', PUBLISHED: '공개', REJECTED: '반려' }, unsynced: '업로드 대기', title: '스튜디오', studio: 'JUSTU 스튜디오', bio: 'JUSTU가 직접 만든 오리지널 세계관과 캐릭터예요.', works: '작품', chars: '캐릭터', worlds: '오리지널 세계관', worldsSub: '이야기 속으로 들어가 보세요', ranking: '스튜디오 캐릭터', rankingSub: '내 취향 순', error: '스튜디오를 불러오지 못했어요', retry: '다시 시도', open: '세계관 열기', profile: '프로필' },
-    ja: { creators: 'クリエイターのキャラクター', creatorsSub: 'ユーザーが作り、運営が確認しました', mature: '19+', mine: 'マイキャラクター', mineSub: '公開申請するまで自分だけに表示されます', create: '新規作成', edit: '編集', private: '非公開', status: { PRIVATE: '非公開', PENDING: '審査中', PUBLISHED: '公開', REJECTED: '差し戻し' }, unsynced: 'アップロード待ち', title: 'スタジオ', studio: 'JUSTU スタジオ', bio: 'JUSTUが手がけたオリジナルの世界観とキャラクター。', works: '作品', chars: 'キャラクター', worlds: 'オリジナル世界観', worldsSub: '物語の中へ飛び込もう', ranking: 'スタジオのキャラクター', rankingSub: 'あなた好み順', error: 'スタジオを読み込めませんでした', retry: '再試行', open: '世界観を開く', profile: 'プロフィール' },
-    zh: { creators: '创作者角色', creatorsSub: '由用户创作，经运营团队审核', mature: '19+', mine: '我创建的角色', mineSub: '申请公开前仅自己可见', create: '新建', edit: '编辑', private: '私密', status: { PRIVATE: '私密', PENDING: '审核中', PUBLISHED: '已公开', REJECTED: '已驳回' }, unsynced: '等待上传', title: '工作室', studio: 'JUSTU 工作室', bio: '由 JUSTU 亲自打造的原创世界观和角色。', works: '作品', chars: '角色', worlds: '原创世界观', worldsSub: '走进故事里吧', ranking: '工作室角色', rankingSub: '按你的喜好排序', error: '工作室加载失败', retry: '重试', open: '打开世界观', profile: '资料' },
-    ar: { creators: 'شخصيات المبدعين', creatorsSub: 'صنعها المستخدمون وراجعها فريقنا', mature: '19+', mine: 'شخصياتي', mineSub: 'مرئية لك فقط حتى تطلب النشر', create: 'أنشئ جديدة', edit: 'تعديل', private: 'خاص', status: { PRIVATE: 'خاص', PENDING: 'قيد المراجعة', PUBLISHED: 'منشورة', REJECTED: 'مرفوضة' }, unsynced: 'بانتظار الرفع', title: 'الاستوديو', studio: 'استوديو JUSTU', bio: 'عوالم وشخصيات أصلية صنعها فريق JUSTU.', works: 'أعمال', chars: 'شخصيات', worlds: 'عوالم أصلية', worldsSub: 'ادخل إلى القصة', ranking: 'شخصيات الاستوديو', rankingSub: 'حسب تفضيلك', error: 'تعذّر تحميل الاستوديو', retry: 'إعادة المحاولة', open: 'افتح العالم', profile: 'الملف' },
-    en: { creators: 'Creator characters', creatorsSub: 'Made by users, checked by our team', mature: '19+', mine: 'My characters', mineSub: 'Only you can see these until you publish', create: 'Create new', edit: 'Edit', private: 'Private', status: { PRIVATE: 'Private', PENDING: 'In review', PUBLISHED: 'Public', REJECTED: 'Rejected' }, unsynced: 'Not uploaded', title: 'Studio', studio: 'JUSTU Studio', bio: 'Original worlds and characters made by JUSTU.', works: 'Works', chars: 'Characters', worlds: 'Original worlds', worldsSub: 'Step into the story', ranking: 'Studio characters', rankingSub: 'Picked for you', error: 'Studio could not load', retry: 'Try again', open: 'Open world', profile: 'Profile' },
+    ko: { heroKicker: 'CREATOR STUDIO', heroTitle: '나만의 AI 캐릭터를\n만들어 보세요', heroSub: '한 문장이면 충분해요. 성격·서사·첫 대사까지 AI가 채워 줘요.', heroCta: '지금 만들기', heroSteps: ['한 문장 쓰기', 'AI가 완성', '바로 대화'], heroCount: (n: number) => `내 캐릭터 ${n}명`, creators: '크리에이터 캐릭터', creatorsSub: '사용자가 만들고 운영팀이 확인했어요', mature: '19+', mine: '내가 만든 캐릭터', mineSub: '공개 신청 전까지는 나만 볼 수 있어요', create: '새로 만들기', edit: '수정', private: '비공개', status: { PRIVATE: '비공개', PENDING: '심사 중', PUBLISHED: '공개', REJECTED: '반려' }, unsynced: '업로드 대기', title: '스튜디오', studio: 'JUSTU 스튜디오', bio: 'JUSTU가 직접 만든 오리지널 세계관과 캐릭터예요.', works: '작품', chars: '캐릭터', worlds: '오리지널 세계관', worldsSub: '이야기 속으로 들어가 보세요', ranking: '스튜디오 캐릭터', rankingSub: '내 취향 순', error: '스튜디오를 불러오지 못했어요', retry: '다시 시도', open: '세계관 열기', profile: '프로필' },
+    ja: { heroKicker: 'CREATOR STUDIO', heroTitle: 'あなただけの\nAIキャラクターを作ろう', heroSub: '一文で十分。性格・物語・最初のセリフまでAIが仕上げます。', heroCta: '今すぐ作る', heroSteps: ['一文を書く', 'AIが完成', 'すぐ会話'], heroCount: (n: number) => `マイキャラ ${n}人`, creators: 'クリエイターのキャラクター', creatorsSub: 'ユーザーが作り、運営が確認しました', mature: '19+', mine: 'マイキャラクター', mineSub: '公開申請するまで自分だけに表示されます', create: '新規作成', edit: '編集', private: '非公開', status: { PRIVATE: '非公開', PENDING: '審査中', PUBLISHED: '公開', REJECTED: '差し戻し' }, unsynced: 'アップロード待ち', title: 'スタジオ', studio: 'JUSTU スタジオ', bio: 'JUSTUが手がけたオリジナルの世界観とキャラクター。', works: '作品', chars: 'キャラクター', worlds: 'オリジナル世界観', worldsSub: '物語の中へ飛び込もう', ranking: 'スタジオのキャラクター', rankingSub: 'あなた好み順', error: 'スタジオを読み込めませんでした', retry: '再試行', open: '世界観を開く', profile: 'プロフィール' },
+    zh: { heroKicker: 'CREATOR STUDIO', heroTitle: '创造属于你的\nAI 角色', heroSub: '一句话就够了。性格、故事和第一句台词都由 AI 完成。', heroCta: '立即创建', heroSteps: ['写一句话', 'AI 完成', '马上聊天'], heroCount: (n: number) => `我的角色 ${n} 个`, creators: '创作者角色', creatorsSub: '由用户创作，经运营团队审核', mature: '19+', mine: '我创建的角色', mineSub: '申请公开前仅自己可见', create: '新建', edit: '编辑', private: '私密', status: { PRIVATE: '私密', PENDING: '审核中', PUBLISHED: '已公开', REJECTED: '已驳回' }, unsynced: '等待上传', title: '工作室', studio: 'JUSTU 工作室', bio: '由 JUSTU 亲自打造的原创世界观和角色。', works: '作品', chars: '角色', worlds: '原创世界观', worldsSub: '走进故事里吧', ranking: '工作室角色', rankingSub: '按你的喜好排序', error: '工作室加载失败', retry: '重试', open: '打开世界观', profile: '资料' },
+    ar: { heroKicker: 'CREATOR STUDIO', heroTitle: 'اصنع شخصيتك\nبالذكاء الاصطناعي', heroSub: 'جملة واحدة تكفي. الذكاء الاصطناعي يكمل الشخصية والقصة وأول جملة.', heroCta: 'ابدأ الآن', heroSteps: ['اكتب جملة', 'الذكاء يكملها', 'تحدث فورًا'], heroCount: (n: number) => `شخصياتي ${n}`, creators: 'شخصيات المبدعين', creatorsSub: 'صنعها المستخدمون وراجعها فريقنا', mature: '19+', mine: 'شخصياتي', mineSub: 'مرئية لك فقط حتى تطلب النشر', create: 'أنشئ جديدة', edit: 'تعديل', private: 'خاص', status: { PRIVATE: 'خاص', PENDING: 'قيد المراجعة', PUBLISHED: 'منشورة', REJECTED: 'مرفوضة' }, unsynced: 'بانتظار الرفع', title: 'الاستوديو', studio: 'استوديو JUSTU', bio: 'عوالم وشخصيات أصلية صنعها فريق JUSTU.', works: 'أعمال', chars: 'شخصيات', worlds: 'عوالم أصلية', worldsSub: 'ادخل إلى القصة', ranking: 'شخصيات الاستوديو', rankingSub: 'حسب تفضيلك', error: 'تعذّر تحميل الاستوديو', retry: 'إعادة المحاولة', open: 'افتح العالم', profile: 'الملف' },
+    en: { heroKicker: 'CREATOR STUDIO', heroTitle: 'Create your own\nAI character', heroSub: 'One sentence is enough. The AI fills in personality, story and the first line.', heroCta: 'Create now', heroSteps: ['Write a line', 'AI builds it', 'Start chatting'], heroCount: (n: number) => `${n} of mine`, creators: 'Creator characters', creatorsSub: 'Made by users, checked by our team', mature: '19+', mine: 'My characters', mineSub: 'Only you can see these until you publish', create: 'Create new', edit: 'Edit', private: 'Private', status: { PRIVATE: 'Private', PENDING: 'In review', PUBLISHED: 'Public', REJECTED: 'Rejected' }, unsynced: 'Not uploaded', title: 'Studio', studio: 'JUSTU Studio', bio: 'Original worlds and characters made by JUSTU.', works: 'Works', chars: 'Characters', worlds: 'Original worlds', worldsSub: 'Step into the story', ranking: 'Studio characters', rankingSub: 'Picked for you', error: 'Studio could not load', retry: 'Try again', open: 'Open world', profile: 'Profile' },
   });
 
   const creators = usePublicCreatorsQuery();
@@ -89,6 +90,34 @@ function StudioInner() {
           </View>
         ))}
       </View>
+
+      {/* 만들기 배너: 스튜디오에서 가장 먼저 눈에 띄게 */}
+      <Pressable testID="studio-hero" accessibilityRole="button" accessibilityLabel={copy.heroCta} onPress={() => router.push('/studio-create')}
+        style={({ pressed }) => [styles.hero, { borderColor: colors.primaryLine, transform: [{ scale: pressed ? 0.985 : 1 }] }]}>
+        <LinearGradient colors={[colors.primary, '#7b3fe4', '#1b1030']} locations={[0, 0.55, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+        <View pointerEvents="none" style={[styles.heroGlow, { backgroundColor: colors.accent }, isRTL ? { left: -40 } : { right: -40 }]} />
+        <View pointerEvents="none" style={[styles.heroGlow2, isRTL ? { right: -30 } : { left: -30 }]} />
+        <View style={[row, { alignItems: 'center', gap: 6 }]}>
+          <Ionicons name="sparkles" size={14} color="#fff" />
+          <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 11.5, fontWeight: W.bold, letterSpacing: 2 }}>{copy.heroKicker}</Text>
+          {mine.list.length ? <View style={[styles.heroCount, isRTL ? { marginRight: 'auto' } : { marginLeft: 'auto' }]}><Text style={{ color: '#fff', fontSize: 11, fontWeight: W.bold }}>{copy.heroCount(mine.list.length)}</Text></View> : null}
+        </View>
+        <Text style={{ color: '#fff', fontSize: 25, lineHeight: 32, fontWeight: W.bold, letterSpacing: -0.6, marginTop: 10, textAlign: ta }}>{copy.heroTitle}</Text>
+        <Text style={{ color: 'rgba(255,255,255,0.82)', fontSize: 13, lineHeight: 19, marginTop: 6, textAlign: ta }}>{copy.heroSub}</Text>
+        <View style={[row, { gap: 6, marginTop: 14, flexWrap: 'wrap' }]}>
+          {copy.heroSteps.map((t, i) => (
+            <View key={t} style={[row, styles.heroStep]}>
+              <View style={styles.heroStepNum}><Text style={{ color: '#2a0f1a', fontSize: 10.5, fontWeight: W.bold }}>{i + 1}</Text></View>
+              <Text style={{ color: '#fff', fontSize: 12, fontWeight: W.semibold }}>{t}</Text>
+            </View>
+          ))}
+        </View>
+        <View style={[row, styles.heroCta]}>
+          <Ionicons name="add-circle" size={20} color="#2a0f1a" />
+          <Text style={{ color: '#2a0f1a', fontSize: 15.5, fontWeight: W.bold }}>{copy.heroCta}</Text>
+          <Ionicons name={isRTL ? 'arrow-back' : 'arrow-forward'} size={18} color="#2a0f1a" />
+        </View>
+      </Pressable>
 
       {/* 내가 만든 캐릭터: 계정(서버)에 저장, 공개 신청 전까지는 나만 보기 */}
       <View style={[row, styles.sectionHead]}>
@@ -244,6 +273,13 @@ function RankCard({ character: raw, rank, width, label, onPress }: { character: 
 }
 
 const styles = StyleSheet.create({
+  hero: { marginTop: 18, borderRadius: 24, borderWidth: 1, padding: 18, overflow: 'hidden' },
+  heroGlow: { position: 'absolute', top: -60, width: 180, height: 180, borderRadius: 90, opacity: 0.35 },
+  heroGlow2: { position: 'absolute', bottom: -70, width: 160, height: 160, borderRadius: 80, opacity: 0.25, backgroundColor: '#4f7bff' },
+  heroCount: { backgroundColor: 'rgba(0,0,0,0.25)', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
+  heroStep: { alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.14)', borderColor: 'rgba(255,255,255,0.22)', borderWidth: 1, borderRadius: 999, paddingStart: 4, paddingEnd: 10, paddingVertical: 4 },
+  heroStepNum: { width: 18, height: 18, borderRadius: 9, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  heroCta: { marginTop: 16, height: 50, borderRadius: 25, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', gap: 8, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
   row: { flexDirection: 'row' },
   rowRTL: { flexDirection: 'row-reverse' },
   list: { paddingHorizontal: PAD, paddingTop: 4, paddingBottom: 28, width: '100%', maxWidth: MAX, alignSelf: 'center' },

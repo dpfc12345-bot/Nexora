@@ -122,7 +122,11 @@ function StudioStart() {
           <TextInput testID="studio-idea" value={idea} onChangeText={setIdea} placeholder={c.ideaPh} placeholderTextColor={colors.mutedForeground}
             maxLength={CREATOR_IDEA_MAX} multiline editable={!busy} selectionColor={colors.primary}
             style={[styles.idea, { color: colors.foreground, textAlign: ta }]} />
-          <View style={[row, { flexWrap: 'wrap', gap: 6, marginTop: 4 }]}>
+          <View style={[row, { alignItems: 'center', gap: 5, marginTop: 6 }]}>
+            <Ionicons name="bulb-outline" size={14} color={colors.accent} />
+            <Text testID="studio-idea-examples-label" style={{ color: colors.accent, fontSize: 12, fontWeight: W.semibold }}>{c.exampleLabel}</Text>
+          </View>
+          <View style={[row, { flexWrap: 'wrap', gap: 6, marginTop: 6 }]}>
             {c.ideaExamples.map((ex, i) => <Chip key={i} testID={`studio-idea-example-${i}`} label={ex} onPress={() => setIdea(ex)} />)}
           </View>
           <Choice label={c.gender} value={gender} onChange={setGender} testID="studio-idea-gender"
