@@ -14,7 +14,7 @@ export type StudioCopy = {
   // 가져오기
   importPh: string; importRun: string; importBad: string; importAge: string; importFile: string;
   // 편집기 공통
-  modes: Record<'beginner' | 'advanced' | 'professional', string>; modeSub: Record<'beginner' | 'advanced' | 'professional', string>; modePick: string; modePickSub: string;
+  modes: Record<'beginner' | 'advanced' | 'professional', string>; modeSub: Record<'beginner' | 'advanced' | 'professional', string>; modePick: string; modePickSub: string; modeHas: Record<'beginner' | 'advanced' | 'professional', string>;
   save: string; saved: string; saving: string; test: string; del: string; delQ: string; cancel: string; need: string;
   syncedNote: string; localNote: string;
   // Beginner
@@ -50,6 +50,7 @@ const ko: StudioCopy = {
   modes: { beginner: '간편 · Beginner', advanced: '상세 · Advanced', professional: '전문가 · Pro' },
   modeSub: { beginner: 'AI가 만들고 내가 골라요', advanced: '항목별로 직접 다듬어요', professional: '설정집·변수·이벤트까지 설계해요' },
   modePick: '편집 모드 선택', modePickSub: '만든 뒤 이 모드로 편집 화면이 열려요. 편집 화면 위쪽 탭에서 언제든 바꿀 수 있어요.',
+  modeHas: { beginner: '미리보기 카드 · AI에게 수정 요청 · 외모 · 기본 정보(이름·나이·성격·첫 대사)', advanced: '간편 항목 전부 + 외모·의상 · 성격·취향 · 과거·비밀 · 관계·말투 · 대화 성향 · 출력 스타일 · 여러 스토리 · 등록 정보', professional: '키워드북·설정집 · 상태창 변수 · 조건부 이벤트 · 버전 기록·되돌리기 · 캐릭터 카드 내보내기' },
   save: '저장', saved: '저장했어요', saving: '저장 중…', test: '대화 테스트', del: '삭제', delQ: '이 캐릭터를 삭제할까요?', cancel: '취소',
   need: '이름, 나이(19세 이상), 성격은 꼭 필요해요.',
   syncedNote: '내 계정에 저장돼요. 모드를 바꿔도 내용은 그대로예요.', localNote: '지금은 이 기기에 저장되고, 연결되면 서버에 올라가요.',
@@ -97,6 +98,7 @@ const en: StudioCopy = {
   modes: { beginner: 'Easy', advanced: 'Detailed', professional: 'Pro' },
   modeSub: { beginner: 'The AI makes it, you choose', advanced: 'Fine-tune every field', professional: 'Design lore, variables and events' },
   modePick: 'Choose an editing mode', modePickSub: 'The editor opens in this mode. You can switch anytime from the tabs at the top of the editor.',
+  modeHas: { beginner: 'Preview card · Ask the AI to edit · Looks · Basics (name, age, personality, first line)', advanced: 'Everything in Easy + looks & outfit · personality & tastes · past & secrets · relationship & voice · chat tendency · output style · multiple stories · listing', professional: 'Lorebook · status variables · conditional events · version history & restore · export character card' },
   save: 'Save', saved: 'Saved', saving: 'Saving…', test: 'Test chat', del: 'Delete', delQ: 'Delete this character?', cancel: 'Cancel',
   need: 'Name, age (19+) and personality are required.',
   syncedNote: 'Saved to your account. Switching modes keeps everything.', localNote: 'Saved on this device for now; it uploads when you’re connected.',
@@ -144,6 +146,7 @@ const ja: StudioCopy = {
   modes: { beginner: 'かんたん', advanced: '詳細', professional: 'プロ' },
   modeSub: { beginner: 'AIが作って、私が選ぶ', advanced: '項目ごとに調整', professional: '設定集・変数・イベントまで設計' },
   modePick: '編集モードを選ぶ', modePickSub: '作成後、このモードで編集画面が開きます。編集画面上部のタブでいつでも切り替えられます。',
+  modeHas: { beginner: 'プレビューカード・AIに修正依頼・外見・基本情報(名前・年齢・性格・最初のセリフ)', advanced: 'かんたんの全項目+外見・衣装・性格・好み・過去・秘密・関係・口調・会話傾向・出力スタイル・複数ストーリー・登録情報', professional: 'キーワードブック・ステータス変数・条件イベント・バージョン履歴と復元・キャラクターカード書き出し' },
   save: '保存', saved: '保存しました', saving: '保存中…', test: '会話テスト', del: '削除', delQ: 'このキャラクターを削除しますか？', cancel: 'キャンセル',
   need: '名前、年齢（19歳以上）、性格は必須です。', syncedNote: 'アカウントに保存されます。モードを変えても内容はそのままです。', localNote: '今はこの端末に保存され、接続するとアップロードされます。',
   aiEdit: 'AIに修正を頼む', aiEditPh: '例：もう少し優しく、舞台をニューヨークに', aiEditRun: '修正する', aiEditing: 'AIが修正中…', aiEditDone: '反映しました',
@@ -176,6 +179,7 @@ const zh: StudioCopy = {
   modes: { beginner: '简单', advanced: '详细', professional: '专业' },
   modeSub: { beginner: 'AI 创建，我来选择', advanced: '逐项精细调整', professional: '设计设定集、变量和事件' },
   modePick: '选择编辑模式', modePickSub: '创建后将以此模式打开编辑页面，可随时在编辑页顶部的标签中切换。',
+  modeHas: { beginner: '预览卡片 · 让AI修改 · 外貌 · 基本信息(姓名、年龄、性格、第一句台词)', advanced: '简易模式全部内容 + 外貌服装 · 性格喜好 · 过去秘密 · 关系语气 · 对话倾向 · 输出风格 · 多个故事 · 登记信息', professional: '关键词设定集 · 状态变量 · 条件事件 · 版本记录与恢复 · 导出角色卡' },
   save: '保存', saved: '已保存', saving: '保存中…', test: '测试对话', del: '删除', delQ: '要删除这个角色吗？', cancel: '取消',
   need: '名字、年龄（19 岁以上）和性格为必填项。', syncedNote: '保存在你的账号中。切换模式内容不变。', localNote: '目前保存在此设备上，连接后会上传。',
   aiEdit: '让 AI 修改', aiEditPh: '例：更温柔一点，把背景改到纽约', aiEditRun: '修改', aiEditing: 'AI 正在修改…', aiEditDone: '已应用',
@@ -208,6 +212,7 @@ const ar: StudioCopy = {
   modes: { beginner: 'سهل', advanced: 'مفصل', professional: 'محترف' },
   modeSub: { beginner: 'الذكاء الاصطناعي يصنع وأنت تختار', advanced: 'اضبط كل حقل', professional: 'صمّم المعارف والمتغيرات والأحداث' },
   modePick: 'اختر وضع التحرير', modePickSub: 'سيفتح المحرر بهذا الوضع، ويمكنك التبديل في أي وقت من التبويبات أعلى المحرر.',
+  modeHas: { beginner: 'بطاقة معاينة · اطلب من الذكاء الاصطناعي التعديل · المظهر · المعلومات الأساسية', advanced: 'كل ما في الوضع السهل + المظهر والملابس · الشخصية · الماضي والأسرار · العلاقة وأسلوب الكلام · نمط المحادثة · أسلوب الإخراج · قصص متعددة · معلومات النشر', professional: 'كتاب المعارف · متغيرات الحالة · الأحداث المشروطة · سجل الإصدارات والاستعادة · تصدير بطاقة الشخصية' },
   save: 'حفظ', saved: 'تم الحفظ', saving: 'جارٍ الحفظ…', test: 'تجربة المحادثة', del: 'حذف', delQ: 'حذف هذه الشخصية؟', cancel: 'إلغاء',
   need: 'الاسم والعمر (19+) والشخصية مطلوبة.', syncedNote: 'محفوظة في حسابك. تغيير الوضع لا يغيّر المحتوى.', localNote: 'محفوظة على هذا الجهاز الآن، وتُرفع عند الاتصال.',
   aiEdit: 'اطلب من الذكاء الاصطناعي التعديل', aiEditPh: 'مثال: أكثر دفئًا، انقل القصة إلى نيويورك', aiEditRun: 'تطبيق', aiEditing: 'جارٍ التعديل…', aiEditDone: 'تم التطبيق',

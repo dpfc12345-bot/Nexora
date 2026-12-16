@@ -110,6 +110,10 @@ function StudioStart() {
           <View testID="studio-create-mode" style={{ marginTop: 18 }}>
             <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold, marginBottom: 8, textAlign: ta }}>{c.modePick}</Text>
             <ModeTabs tabs={modeTabs} value={mode} onChange={setMode} />
+            <View style={[row, { gap: 8, marginTop: 10, padding: 12, borderRadius: 14, borderWidth: 1, backgroundColor: colors.glass, borderColor: colors.glassLine }]}>
+              <Ionicons name="list-outline" size={16} color={colors.primary} style={{ marginTop: 1 }} />
+              <Text testID="studio-create-mode-has" style={{ flex: 1, color: colors.secondaryForeground, fontSize: 12.5, lineHeight: 19, textAlign: ta }}>{c.modeHas[mode]}</Text>
+            </View>
             <Text style={{ color: colors.mutedForeground, fontSize: 11.5, lineHeight: 17, marginTop: 4, textAlign: 'center' }}>{c.modePickSub}</Text>
           </View>
         ) : null}
