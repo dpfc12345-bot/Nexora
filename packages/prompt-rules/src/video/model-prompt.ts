@@ -75,6 +75,25 @@ export const wanNegativePrompt = (scene: SceneLike) =>
 export const PROP_SCALE =
   'Every object keeps its real-world size and proportions: small handheld items (a lipstick, a ring, a key, a phone, a cup) are small and fit inside the hand, never oversized.';
 
+/**
+ * 닫힌 문(창문·대문) 사이로 나누는 장면: 문은 끝까지 닫혀 있고 두 사람은 문 양쪽에 있다.
+ * 막는 문제: 닫힌 문 앞에서 열어 달라고 소리치며 문 너머로 대화하는 장면인데, 영상에서는 문이 처음부터 열려 있음.
+ * 장면에 닫힌 문이 있을 때만 넣는다 (프롬프트가 쓸데없이 길어지지 않게). 장면에서 문을 여는 동작이 있으면 그 장면부터는 열어도 된다.
+ */
+export const CLOSED_BARRIER =
+  /\b(closed|shut|locked|bolted)\s+(front\s+|bedroom\s+|bathroom\s+|apartment\s+|glass\s+|wooden\s+|metal\s+)?(doors?|gates?|windows?)\b|\bthrough\s+the\s+(closed\s+|locked\s+)?(doors?|gates?|windows?|wall)\b|\b(doors?|gates?|windows?)\s+(stays?|remains?|is|are|still)\s+(closed|shut|locked)\b|\bbehind\s+the\s+(closed\s+|locked\s+)?doors?\b|닫힌\s*(현관)?문|잠긴\s*(현관)?문|문(이|을)?\s*(닫|잠)|문\s*(너머|사이|건너|밖에서|안에서)|문을\s*사이에/i;
+export const OPENS_BARRIER = /\b(opens?|opened|opening|unlocks?|unlocked|unlocking|swings?\s+open|bursts?\s+open|flings?\s+open)\b[^.]{0,30}\b(doors?|gates?|windows?)\b|\b(doors?|gates?|windows?)\b[^.]{0,20}\b(opens|swings open|bursts open|creaks open)\b|문(을|이)?\s*(열|벌컥)/i;
+export const CLOSED_BARRIER_RULE =
+  'The closed door (or window, gate) between them stays fully CLOSED for the whole video: never show it open or ajar, the two people stay on opposite sides and talk through it, each seen on their own side.';
+export const CLOSED_BARRIER_UNTIL_OPENED =
+  'The closed door (or window, gate) between them starts fully CLOSED and stays closed, with the two people on opposite sides talking through it, until the exact moment a shot above says it opens — never open or ajar before that.';
+/** 장면에 닫힌 문이 있으면 문 규칙 한 줄, 없으면 빈 문자열 */
+export function barrierNote(scene: SceneLike): string {
+  const all = sceneText(scene);
+  if (!CLOSED_BARRIER.test(all)) return '';
+  return OPENS_BARRIER.test(scene.shots.map((s) => s.action).join(' ')) ? CLOSED_BARRIER_UNTIL_OPENED : CLOSED_BARRIER_RULE;
+}
+
 export const characterName =(scene: SceneLike) => scene.characters.find((c) => c.who === 'character')?.name ?? scene.characters[0]!.name;
 const partnerLabel = (p: { who: string; name: string }) => (p.who === 'user' ? 'the partner' : p.name);
 

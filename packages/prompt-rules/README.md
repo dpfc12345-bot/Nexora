@@ -62,6 +62,7 @@ Nexora의 프롬프트 규칙 모음. 채팅(캐릭터 말투·나레이션·진
 | 참조 이미지 + 그 이미지의 머리색·길이·대표 의상을 글로도 고정 (기본 캐릭터는 api-server `video/portrait-looks.ts`) | `referenceLook`, `REFERENCE_LOOK`, scene-writer `Looks` 줄 | 대표 이미지는 분홍 머리인데 다음 영상에서 검은 머리 |
 | 요청하지 않으면 기괴한 동작 금지 (혀 내밀기, 핥기, 침, 일그러진 입, 신체 변형, 촉수·튜브처럼 휘는 물건, 몸에 튄 이상한 액체, 신체에 없는 기괴한 부위). 사용자가 장면에 직접 넣으면 허용 | `TASTEFUL_MOTION`, `tastefulNote`, `wanNegativePrompt`, scene-writer | 키스 장면이 혀를 길게 내민 기괴한 영상으로 나옴 |
 | 작은 소품은 실제 크기로 (장면에 크기를 글로 적고, 프롬프트에도 한 줄) | `PROP_SCALE`, `shotRules` | 립스틱 같은 작은 물건이 손전등만 하게 커짐 |
+| 닫힌 문(창문·대문) 사이 장면은 문을 끝까지 닫힌 채로, 두 사람은 문 양쪽에. 장면에서 문을 여는 동작이 있으면 그 순간부터만 열림. 장면에 닫힌 문이 있을 때만 한 줄 추가 | `barrierNote`, `CLOSED_BARRIER`, scene-writer `shotRules` | 닫힌 문 앞에서 열어 달라고 소리치며 문 너머로 대화하는데 영상에서는 문이 열려 있음 |
 | 화면 글자·자막·워터마크 금지 | `VIDEO_CLOSING`, `WAN_NEGATIVE_PROMPT` | 영상에 글자가 찍힘 |
 
 ## 채팅 흐름

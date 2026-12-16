@@ -559,3 +559,32 @@ describe('several video providers together', () => {
     expect(seen).toEqual(['submit:minimax', 'status:minimax']);
   });
 });
+
+describe('a closed door stays closed', () => {
+  const doorScene: VideoScene = {
+    ...scene,
+    setting: 'apartment hallway, a closed wooden front door between them, dim corridor light',
+    shots: [
+      { start: 0, end: 4, camera: 'medium shot', action: 'Yuna pounds on the closed door and shouts to be let in', line: '문 좀 열어 줘!' },
+      { start: 4, end: 8, action: 'On the other side, the partner leans against the door and answers through it' },
+    ],
+  };
+  it('adds the rule only when the scene has a closed door, for every model', async () => {
+    const rules = await import('@nexora/prompt-rules');
+    for (const m of ['seedance', 'wan', 'vivix', 'minimax'] as const) {
+      expect(formatVideoPrompt(m, doorScene).prompt, m).toContain(rules.CLOSED_BARRIER_RULE);
+      expect(formatVideoPrompt(m, scene).prompt, m).not.toContain('door (or window, gate)');
+    }
+  });
+  it('lets the door open from the shot that opens it', async () => {
+    const rules = await import('@nexora/prompt-rules');
+    const opens: VideoScene = { ...doorScene, shots: [...doorScene.shots, { start: 8, end: 10, action: 'The partner finally opens the door and Yuna rushes in' }] };
+    expect(formatVideoPrompt('vivix', opens).prompt).toContain(rules.CLOSED_BARRIER_UNTIL_OPENED);
+  });
+  it('spots a Korean closed-door scene too', async () => {
+    const rules = await import('@nexora/prompt-rules');
+    const ko: VideoScene = { ...scene, setting: '닫힌 현관문 앞 복도', shots: [{ start: 0, end: 5, action: 'Yuna talks through the door' }] };
+    expect(rules.barrierNote(ko)).toBe(rules.CLOSED_BARRIER_RULE);
+    expect(rules.barrierNote(scene)).toBe('');
+  });
+});
