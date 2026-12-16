@@ -5,9 +5,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import { CREATOR_IMAGE_MAX_CHARS, CREATOR_INTERVIEW_MAX_MESSAGES, type CreatorMode } from '@nexora/shared';
+import { CREATOR_INTERVIEW_MAX_MESSAGES, type CreatorMode } from '@nexora/shared';
 import { STUDIO_COPY_X } from '@/components/studio-copy-x';
 import { useContent } from '@/contexts/ContentContext';
 import { FeatureOffScreen } from '@/components/FeatureOff';
@@ -16,6 +15,7 @@ import { useColors } from '@/hooks/useColors';
 import { W } from '@/components/NexoraUI';
 import { STUDIO_COPY } from '@/components/studio-copy';
 import { Button, enterToSend, useDir } from '@/components/studio-ui';
+import { photoNote, pickStudioPhoto } from '@/lib/studio-photo';
 import { StudioBlocked, aiGenerate, aiInterview, aiReadImage, allowedMode, setStudioDraft } from '@/lib/studio';
 
 /**
@@ -24,20 +24,6 @@ import { StudioBlocked, aiGenerate, aiInterview, aiReadImage, allowedMode, setSt
  */
 type Msg = { role: 'user' | 'assistant'; content: string; image?: string; apiContent?: string; checking?: boolean; character?: boolean };
 const toApi = (list: Msg[]) => list.filter((m) => !m.checking).map((m) => ({ role: m.role, content: (m.apiContent ?? m.content).slice(0, 600) }));
-
-/** 웹: 고른 사진을 긴 변 768px JPEG 로 줄여 data URL 로 (보내는 크기를 줄인다) */
-async function shrinkOnWeb(file: File): Promise<string | null> {
-  if (typeof document === 'undefined') return null;
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => { const i = new window.Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url; });
-    const scale = Math.min(1, 768 / Math.max(img.width, img.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
-    canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', 0.82);
-  } catch { return null; } finally { URL.revokeObjectURL(url); }
-}
 
 /** AI 작가와 대화하며 만들기: 질문에 답하다가 '이대로 만들기' → 캐릭터 시트 → 편집기 */
 export default function StudioInterviewScreen() {
@@ -117,23 +103,9 @@ function Interview() {
    */
   const addPhoto = async () => {
     if (busy || full) return;
-    let data: string | null = null;
-    if (Platform.OS === 'web') {
-      const file = await new Promise<File | null>((resolve) => {
-        const input = document.createElement('input');
-        input.type = 'file'; input.accept = 'image/png,image/jpeg,image/webp';
-        input.onchange = () => resolve(input.files?.[0] ?? null);
-        input.click();
-      });
-      if (!file) return;
-      data = await shrinkOnWeb(file);
-    } else {
-      const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], base64: true, quality: 0.5 });
-      const a = picked.canceled ? null : picked.assets[0];
-      if (!a?.base64) return;
-      data = `data:${a.mimeType === 'image/png' ? 'image/png' : a.mimeType === 'image/webp' ? 'image/webp' : 'image/jpeg'};base64,${a.base64}`;
-    }
-    if (!data || data.length > CREATOR_IMAGE_MAX_CHARS) { setError(ph.tooBig); return; }
+    const data = await pickStudioPhoto();
+    if (!data) return;
+    if (data === 'tooBig') { setError(ph.tooBig); return; }
     const before = messages;
     setMessages([...before, { role: 'user', content: ph.checking, image: data, checking: true }]);
     setBusy('ask');
@@ -141,7 +113,7 @@ function Interview() {
     abort.current = new AbortController();
     try {
       const out = await aiReadImage(data, locale, abort.current.signal);
-      const apiContent = `[${ph.note}] ${out.summary}${out.look ? ` (look: ${out.look})` : ''}${out.mood ? ` (mood: ${out.mood})` : ''}`.slice(0, 600);
+      const apiContent = photoNote(out, ph.note);
       const next: Msg[] = [...before, { role: 'user', content: out.summary, image: data, apiContent, character: out.kind === 'character' }];
       setMessages(next);
       await ask(next);
@@ -241,26 +213,7 @@ function Interview() {
           );
         })}
         {answered === 0 && !busy ? (
-          <View testID="studio-interview-examples" style={{ marginTop: 4 }}>
-            <View style={[row, { alignItems: 'center', gap: 6 }]}>
-              <Ionicons name="bulb" size={15} color="#fbbf24" />
-              <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: W.bold }}>{wc.examplesTitle}</Text>
-            </View>
-            <Text style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 2, marginBottom: 8, textAlign: ta }}>{wc.examplesHint}</Text>
-            <View style={styles.exGrid}>
-              {wc.examples.map((ex, i) => (
-                <Pressable key={ex.title} testID={`studio-interview-example-${i}`} accessibilityRole="button" accessibilityLabel={`${ex.title}: ${ex.text}`} onPress={() => setText(ex.text)}
-                  style={({ pressed }) => [styles.exCard, { borderColor: text === ex.text ? colors.primary : colors.glassLine, backgroundColor: pressed || text === ex.text ? colors.primarySoft : colors.card }]}>
-                  <GenreArt i={i} />
-                  <View style={[row, { alignItems: 'center', gap: 8 }]}>
-                    <View style={[styles.exIcon, { backgroundColor: `${GENRE_ART[i % GENRE_ART.length].tint}26` }]}>
-                      <Ionicons name={GENRE_ART[i % GENRE_ART.length].icon} size={16} color={GENRE_ART[i % GENRE_ART.length].tint} />
-                    </View>
-                    <Text style={{ flex: 1, color: colors.foreground, fontSize: 14, fontWeight: W.bold, textAlign: ta }}>{ex.title}</Text>
-                  </View>
-                </Pressable>
-              ))}
-            </View>
+          <View testID="studio-interview-start" style={{ marginTop: 4 }}>
             <Pressable testID="studio-interview-photo-tip" accessibilityRole="button" onPress={() => void addPhoto()}
               style={[row, styles.photoTip, { borderColor: colors.glassLine, backgroundColor: colors.glass }]}>
               <View style={[styles.photoTipIcon, { backgroundColor: colors.primarySoft }]}><Ionicons name="image" size={16} color={colors.accent} /></View>
@@ -320,38 +273,12 @@ function WriterAvatar({ size }: { size: number }) {
   );
 }
 
-type IconName = keyof typeof Ionicons.glyphMap;
-/** 장르 카드 뒤에 연하게 깔리는 그림 (예시 순서: 오피스, 판타지, 힐링, 미스터리, SF, 연예계) */
-const GENRE_ART: { tint: string; icon: IconName; art: { name: IconName; size: number; right: number; bottom: number; rotate: string }[] }[] = [
-  { tint: '#60a5fa', icon: 'briefcase', art: [{ name: 'business', size: 64, right: -8, bottom: -14, rotate: '-8deg' }, { name: 'cafe', size: 26, right: 52, bottom: 30, rotate: '10deg' }] },
-  { tint: '#a78bfa', icon: 'shield', art: [{ name: 'shield-half', size: 62, right: -6, bottom: -14, rotate: '12deg' }, { name: 'sparkles', size: 24, right: 54, bottom: 32, rotate: '0deg' }] },
-  { tint: '#f59e0b', icon: 'cafe', art: [{ name: 'cafe', size: 62, right: -6, bottom: -14, rotate: '-6deg' }, { name: 'rainy', size: 26, right: 52, bottom: 30, rotate: '0deg' }] },
-  { tint: '#818cf8', icon: 'moon', art: [{ name: 'moon', size: 60, right: -6, bottom: -12, rotate: '-14deg' }, { name: 'key', size: 24, right: 54, bottom: 32, rotate: '30deg' }] },
-  { tint: '#22d3ee', icon: 'rocket', art: [{ name: 'planet', size: 64, right: -10, bottom: -16, rotate: '0deg' }, { name: 'rocket', size: 24, right: 56, bottom: 32, rotate: '20deg' }] },
-  { tint: '#f472b6', icon: 'mic', art: [{ name: 'musical-notes', size: 62, right: -8, bottom: -14, rotate: '-8deg' }, { name: 'star', size: 22, right: 56, bottom: 34, rotate: '15deg' }] },
-];
-
-function GenreArt({ i }: { i: number }) {
-  const g = GENRE_ART[i % GENRE_ART.length];
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <LinearGradient colors={[`${g.tint}2e`, `${g.tint}00`]} start={{ x: 1, y: 1 }} end={{ x: 0.3, y: 0 }} style={StyleSheet.absoluteFill} />
-      {g.art.map((a, k) => (
-        <Ionicons key={k} name={a.name} size={a.size} color={g.tint} style={{ position: 'absolute', right: a.right, bottom: a.bottom, opacity: 0.16 - k * 0.04, transform: [{ rotate: a.rotate }] }} />
-      ))}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   welcome: { borderRadius: 20, borderWidth: 1, padding: 16, overflow: 'hidden' },
   welcomeArt: { position: 'absolute', right: -18, top: -20, opacity: 0.12, transform: [{ rotate: '-10deg' }] },
   step: { alignItems: 'center', gap: 5, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },
   stepNum: { color: '#fff', fontSize: 10.5, fontWeight: '800', backgroundColor: '#7c3aed', width: 16, height: 16, borderRadius: 8, textAlign: 'center', lineHeight: 16, overflow: 'hidden' },
-  exGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  exCard: { flexGrow: 1, flexBasis: '46%', borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, minHeight: 64, justifyContent: 'center', overflow: 'hidden' },
-  exIcon: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  photoTip: { alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 14, padding: 10, marginTop: 10 },
+  photoTip: { alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 14, padding: 10 },
   photoTipIcon: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   typing: { gap: 4, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11 },
   typingDot: { width: 6, height: 6, borderRadius: 3 },
