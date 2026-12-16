@@ -171,6 +171,8 @@ describe('no grotesque motion unless asked', () => {
       expect(formatVideoPrompt(m, scene).prompt).toMatch(/no tongues sticking out, no licking/);
     }
     expect(formatVideoPrompt('wan', scene).negativePrompt).toMatch(/tongue out, licking/);
+    expect(formatVideoPrompt('vivix', scene).prompt).toMatch(/nothing bends, melts, stretches or turns into tubes or tentacles/);
+    expect(formatVideoPrompt('wan', scene).negativePrompt).toMatch(/tentacles, melting objects/);
   });
   it('drops the ban when the user asked for it in the scene', () => {
     const asked: VideoScene = { ...scene, shots: scene.shots.map((s, i) => (i === 0 ? { ...s, action: `${s.action} She sticks her tongue out playfully.` } : s)) };

@@ -38,14 +38,14 @@ export const WAN_NEGATIVE_PROMPT =
 
 /**
  * 기괴한 동작 금지: 혀 내밀기, 핥기, 침, 일그러진 입, 신체 변형 같은 장면.
- * 막는 문제: 키스 장면이 혀를 길게 내민 기괴한 영상으로 나옴.
+ * 막는 문제: 키스 장면이 혀를 길게 내민 기괴한 영상으로 나옴. 손에 든 물건이 촉수·튜브처럼 휘어지고 몸에 붉은 액체가 튄 영상.
  * 사용자가 직접 요청해서 장면(동작·대사·장소)에 이미 들어 있으면 막지 않는다.
  */
 export const GROTESQUE_ACTION =
   /\b(tongues?|lick(s|ed|ing)?|drool(s|ed|ing)?|saliva|spit(s|ting)?|slobber\w*|vomit\w*|gore|gory|body[- ]horror|mutilat\w*|disfigur\w*|grotesque)\b|혀|핥|침을?\s*흘|군침|토하|구토|기괴|엽기/i;
 export const TASTEFUL_MOTION =
-  'Faces and bodies stay natural and tasteful: no tongues sticking out, no licking, no drool or saliva, no gaping or distorted mouths, no grotesque or body-horror close-ups; kisses are gentle, closed-mouth lip kisses.';
-const WAN_TASTEFUL_NEGATIVE = 'tongue out, licking, drool, saliva, gaping mouth, distorted mouth, grotesque, body horror';
+  'Faces and bodies stay natural and tasteful: no tongues sticking out, no licking, no drool or saliva, no gaping or distorted mouths, no grotesque or body-horror close-ups; kisses are gentle, closed-mouth lip kisses. Objects keep a simple, solid, recognizable shape: nothing bends, melts, stretches or turns into tubes or tentacles, and no strange red or sticky liquid splatters on skin or clothes.';
+const WAN_TASTEFUL_NEGATIVE = 'tongue out, licking, drool, saliva, gaping mouth, distorted mouth, grotesque, body horror, tentacles, melting objects, warped objects, splattered liquid';
 
 const sceneText = (scene: SceneLike) =>
   [scene.setting ?? '', ...scene.shots.flatMap((s) => [s.action, s.line ?? ''])].join(' ');
