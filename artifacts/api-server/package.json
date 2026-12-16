@@ -18,7 +18,8 @@
     "ai:identity-test": "tsx src/ai/companion-eval.ts identity",
     "ai:probe": "tsx src/ai/capability-probe.ts",
     "ai:arabic-test": "tsx src/ai/arabic-eval.ts",
-    "ai:temperature-test": "tsx src/ai/temperature-eval.ts"
+    "ai:temperature-test": "tsx src/ai/temperature-eval.ts",
+    "ai:regression-test": "tsx src/ai/regression-eval.ts"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
