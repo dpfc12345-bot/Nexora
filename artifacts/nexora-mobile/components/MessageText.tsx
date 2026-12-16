@@ -21,6 +21,8 @@ export function MessageText({ text, style, color, actionColor }: {
           <Text key={i} style={{ color: actionColor, fontStyle: 'italic', fontSize: 13.5, lineHeight: 20, letterSpacing: -0.1 }}>
             {p.text}
           </Text>
+        ) : p.kind === 'speaker' ? (
+          <Text key={i} style={{ fontWeight: '700' }}>{`[${p.text}] : `}</Text>
         ) : (
           <Text key={i}>{p.text}</Text>
         ),

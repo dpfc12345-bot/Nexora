@@ -33,6 +33,28 @@ describe('character persona', () => {
     }
   });
 
+  it('character chats are written like a web novel: narration with inner thoughts and [Name] : "line"', () => {
+    const persona = characterPersona('arin')!;
+    const { system } = orchestrator.inspect(user, { mode: 'caring', character: persona, appLocale: 'en' });
+    expect(system).toContain(`[${persona.name}] : "…"`);
+    expect(system).toMatch(/inner thoughts/);
+    expect(system).not.toMatch(/Like a real person texting someone close/);
+    // 기본 동반자 대화는 그대로 문자 스타일
+    expect(orchestrator.inspect(user, { mode: 'caring', appLocale: 'en' }).system).toMatch(/Like a real person texting someone close/);
+  });
+
+  it('a story reply with several narration and speech lines is not flagged as too long', () => {
+    const persona = characterPersona('arin')!;
+    const reply = [
+      '*그녀는 문틈으로 바깥을 살폈다. 복도 끝에서 무언가 긁히는 소리가 났다. 속으로는 제발 아무것도 아니길 빌었다.*',
+      '[서아린] : "들었어요? 방금 그 소리… 우리 쪽으로 오고 있어요."',
+      '*아린은 떨리는 손으로 배낭끈을 고쳐 쥐었다. 이 사람을 믿어도 될까, 하는 생각이 스쳤다.*',
+      '[서아린] : "일단 불 꺼요. 숨소리도 줄이고요."',
+    ].join(NL);
+    const { analysis, plan } = orchestrator.inspect(user, { mode: 'caring', character: persona, appLocale: 'ko' });
+    expect(reviewReply(reply, analysis, plan).violations).not.toContain('too_long');
+  });
+
   it('returns undefined for unknown ids (falls back to the default companion)', () => {
     expect(characterPersona('no-such-character')).toBeUndefined();
     expect(characterPersona(undefined)).toBeUndefined();

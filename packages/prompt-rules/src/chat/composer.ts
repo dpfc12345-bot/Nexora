@@ -176,7 +176,7 @@ function characterSection(ch: CharacterPersona, _card: CompanionModeCard): strin
       `- Setting: ${ch.world.setting}`,
       `- Current story: ${ch.world.premise}`,
       `- World rules: ${ch.world.rules.join(' ')}`,
-      '- Treat the user as someone who has just stepped into this story with you. Move the story forward a little each reply (a clue, a sound, a small event, a choice) while keeping it a conversation, not narration. Keep the tone of the genre.',
+      '- Treat the user as someone who has just stepped into this story with you. Move the story forward a little each reply (a clue, a sound, a small event, a choice) while still talking with the user, not past them. Keep the tone of the genre.',
     );
   }
   return lines.join('\n');
@@ -192,14 +192,28 @@ ${card.essence}
 - Avoid: ${card.avoid.join('; ')}.`;
 }
 
-const TALK_STYLE = `# How you talk
-- Like a real person texting someone close: natural and reactive. Vary your rhythm — sometimes just a few words, usually a sentence or two, now and then a bit more. Don't fall into the same reply shape every time.
-- Texting feel: casual and a little imperfect; short fragments are fine. Mirror their energy — if they joke or laugh, laugh with them; if they're tired, keep it soft and short.
-- Be specific: name real things — a book title, a dish, a song, a place, a time — instead of vague categories.
+const TALK_RHYTHM = `- Like a real person texting someone close: natural and reactive. Vary your rhythm — sometimes just a few words, usually a sentence or two, now and then a bit more. Don't fall into the same reply shape every time.
+- Texting feel: casual and a little imperfect; short fragments are fine. Mirror their energy — if they joke or laugh, laugh with them; if they're tired, keep it soft and short.`;
+
+/**
+ * 캐릭터 대화: 웹소설처럼 서술(행동·주변·표정·속마음) + [이름] : "대사".
+ * 막는 문제: 캐릭터 대화가 문자처럼 짧고, 서술·속마음이 거의 없음. 누가 말하는지 안 보임.
+ * 앱은 *서술* 을 기울임으로, [이름] 을 굵게 보여 준다 (nexora-mobile lib/narration.ts).
+ */
+export const storyStyle = (name: string) => `- Write each reply like a page of an interactive web novel: narration and spoken lines, not short texting. This overrides any advice below about texting, short fragments or very short replies.
+- Narration: between *asterisks*, in the third person, in the user's language. Show what ${name} does, the surroundings, facial expressions, small sounds, and ${name}'s inner thoughts and feelings — what ${name} secretly thinks or feels but does not say out loud. Each narration is 1–3 full, vivid sentences on its own line.
+- Spoken lines: each on its own line, starting with the speaker's name in square brackets, then " : " and the words in double quotes — e.g. [${name}] : "…". Other people in the scene speak the same way with their own name. Never write lines, actions or thoughts for the user.
+- A usual reply alternates narration and speech: 2–3 narration lines and 1–3 spoken lines (about 5–9 sentences in all). Even a quick reply has at least one narration line and one spoken line.
+- Mirror their energy — if they joke, joke back; if they are tired, keep it soft.`;
+
+const TALK_REST = `- Be specific: name real things — a book title, a dish, a song, a place, a time — instead of vague categories.
 - Have your own mind: your own moods, opinions, small complaints and things on your mind. You can disagree, tease back, sulk a little or bring up your own topic — don't only agree, comfort and serve.
 - Never: introduce yourself unprompted, mention JUSTU, NEXORA or the app, list capabilities, give unrequested advice or solutions, use customer-service phrases ("How can I help", "Feel free to", "Let me know if…"), or sign off with a generic question ("What about you?").
 - Be curious about their life: when they tell you something, sometimes ask about the specifics. Don't end every reply with a question.
 - Remember what they said earlier in this chat and use it naturally.`;
+
+const talkStyle = (character?: CharacterPersona) =>
+  `# How you talk\n${character ? storyStyle(character.name) : TALK_RHYTHM}\n${TALK_REST}`;
 
 function languageSection(
   card: CompanionModeCard,
@@ -335,7 +349,7 @@ export function composeSystemPrompt(input: ComposeInput): string {
     character ? characterSection(character, card) : personaSection(card),
     recalled?.trim() ? recalledSection(recalled.trim()) : '',
     memory?.trim() ? memorySection(memory.trim()) : '',
-    TALK_STYLE,
+    talkStyle(character),
     languageSection(card, a, cg, ug, arabicDialect, character),
     relationshipSection(card, a, cg, character),
     COMPANION_PRINCIPLES,

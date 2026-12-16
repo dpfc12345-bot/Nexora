@@ -4,10 +4,30 @@
  * - 묘사 표기: (…) · （…） · *…*  (괄호·별표는 화면에서 뺀다)
  * - 묘사가 메시지 맨 앞/맨 끝에 있으면 대사와 줄을 나눠 보여 준다.
  */
-export type MessagePart = { kind: 'speech' | 'action'; text: string };
+export type MessagePart = { kind: 'speech' | 'action' | 'speaker'; text: string };
+
+/** 웹소설 형식 대사 앞 이름: [서아린] : "…" */
+const SPEAKER = /\[([^\]\n]{1,30})\]\s*[:：]\s*/g;
+export const hasSpeakerLabel = (text: string) => /(^|\n)\s*\[[^\]\n]{1,30}\]\s*[:：]/.test(text);
+
+/** 대사 조각 안의 "[이름] :" 을 이름 조각으로 떼어 낸다 */
+function withSpeakers(parts: MessagePart[]): MessagePart[] {
+  return parts.flatMap((p) => {
+    if (p.kind !== 'speech') return [p];
+    const out: MessagePart[] = [];
+    let last = 0;
+    for (const m of p.text.matchAll(SPEAKER)) {
+      if (m.index! > last) out.push({ kind: 'speech', text: p.text.slice(last, m.index) });
+      out.push({ kind: 'speaker', text: m[1]!.trim() });
+      last = m.index! + m[0].length;
+    }
+    if (last < p.text.length) out.push({ kind: 'speech', text: p.text.slice(last) });
+    return out.length ? out : [p];
+  });
+}
 
 const SENTENCE_END = /[.!?…~。！？]\s*$/;
-const ACTION =/\(([^()\n]{2,120})\)|（([^（）\n]{2,120})）|\*([^*\n]{2,160})\*/g;
+const ACTION =/\(([^()\n]{2,120})\)|（([^（）\n]{2,120})）|\*([^*\n]{2,600})\*/g;
 
 export function splitNarration(text: string): MessagePart[] {
   const parts: MessagePart[] = [];
@@ -20,10 +40,10 @@ export function splitNarration(text: string): MessagePart[] {
     last = m.index! + m[0].length;
   }
   if (last < text.length) parts.push({ kind: 'speech', text: text.slice(last) });
-  if (!parts.some((p) => p.kind === 'action')) return [{ kind: 'speech', text }];
+  if (!parts.some((p) => p.kind === 'action')) return withSpeakers([{ kind: 'speech', text }]);
 
   // 묘사 앞뒤 공백 정리 + 맨 앞/맨 끝 묘사는 줄 나누기
-  return parts
+  return withSpeakers(parts
     .map((p, i) => {
       if (p.kind === 'action') return p;
       let t = p.text;
@@ -40,12 +60,12 @@ export function splitNarration(text: string): MessagePart[] {
       if (beforeTail && t.trim() && !t.endsWith('\n')) t = `${t}\n`;
       return { ...p, text: t };
     })
-    .filter((p) => p.text.length > 0);
+    .filter((p) => p.text.length > 0));
 }
 
 /** 미리보기·알림용: 묘사는 빼고 대사만 (대사가 없으면 묘사를 그대로). */
 export function speechOnly(text: string): string {
   const parts = splitNarration(text);
   const speech = parts.filter((p) => p.kind === 'speech').map((p) => p.text).join(' ').replace(/\s+/g, ' ').trim();
-  return speech || parts.map((p) => p.text).join(' ').trim();
+  return speech || parts.filter((p) => p.kind !== 'speaker').map((p) => p.text).join(' ').trim();
 }

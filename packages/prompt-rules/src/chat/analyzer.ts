@@ -115,7 +115,8 @@ export function analyzeTurn(messages: ChatMessage[], appLocale: Lang = 'en'): Tu
 
 /** 답장의 첫 마디 (따옴표·말줄임 제외, 최대 8글자) */
 export function openerOf(text: string): string {
-  const t = text.trim().replace(/^[\s"'“”‘’(*….~-]+/u, '');
+  // 웹소설 형식의 "[이름] :" 은 매번 같으니 빼고 본다
+  const t = text.trim().replace(/^\[[^\]\n]{1,30}\]\s*[:：]\s*/u, '').replace(/^[\s"'“”‘’(*….~-]+/u, '');
   const word = t.split(/[\s,.!?…~]/u)[0] ?? '';
   return word.slice(0, 8);
 }

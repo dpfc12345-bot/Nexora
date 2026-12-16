@@ -27,6 +27,7 @@ import {
 import { ApiError, apiRequest, queryClient } from '@/lib/query-client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLocale, type AppLocale } from '@/contexts/LocaleContext';
+import { hasSpeakerLabel } from '@/lib/narration';
 
 export type ChatTurn = QaChatMessage & { id: string; createdAt: number };
 export type ChatStatus = 'idle' | 'pending' | 'error' | 'cancelled';
@@ -128,6 +129,8 @@ export function toApiMessages(turns: Pick<ChatTurn, 'role' | 'content'>[], limit
  * 없으면 세 문장 이상인 긴 답장만 반으로. 최대 3개.
  */
 export function splitReply(reply: string): string[] {
+  // 웹소설 형식(서술 + [이름] : "대사")은 한 장면이라 말풍선 하나로
+  if (hasSpeakerLabel(reply)) return [reply.trim()];
   let parts = reply.split(/\n+/).map((s) => s.trim()).filter(Boolean);
   if (parts.length === 1 && reply.length > 50) {
     const sentences = reply.split(/(?<=[.!?。！？…~])\s+/u).map((s) => s.trim()).filter(Boolean);

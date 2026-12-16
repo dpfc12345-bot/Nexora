@@ -15,6 +15,10 @@ import type {
   RelationshipRole,
 } from './types';
 
+/** 캐릭터 대화(웹소설 형식) 답장 길이 */
+const STORY_MAX_SENTENCES = 8;
+const STORY_MAX_TOKENS = 900;
+
 export interface ConversationResult extends ChatResult {
   mode: CompanionMode;
   meta: QaChatTurnMeta;
@@ -47,6 +51,8 @@ export function createConversationOrchestrator(llm: LlmAdapter, config: Orchestr
       opts.companionGender ??
       card.defaultGender;
     const plan = planResponse(analysis, mode);
+    // 캐릭터 대화는 웹소설 형식(서술 + [이름] : "대사")이라 문장이 많다
+    if (opts.character) plan.maxSentences = Math.max(plan.maxSentences, STORY_MAX_SENTENCES);
     const system = composeSystemPrompt({
       card,
       analysis,
@@ -68,7 +74,7 @@ export function createConversationOrchestrator(llm: LlmAdapter, config: Orchestr
     opts: ConversationOptions = {},
   ): Promise<ConversationResult> {
     const { conversation, mode, analysis, plan, system } = prepare(messages, opts);
-    const maxOutputTokens = opts.maxOutputTokens ?? 400;
+    const maxOutputTokens = opts.maxOutputTokens ?? (opts.character ? STORY_MAX_TOKENS : 400);
     const request = (systemPrompt: string) => ({
       maxOutputTokens,
       ...(config.temperature !== undefined ? { temperature: config.temperature } : {}),
@@ -129,7 +135,7 @@ export function createConversationOrchestrator(llm: LlmAdapter, config: Orchestr
     let full = '';
     for await (const text of llm.streamChat(
       {
-        maxOutputTokens: opts.maxOutputTokens ?? 400,
+        maxOutputTokens: opts.maxOutputTokens ?? (opts.character ? STORY_MAX_TOKENS : 400),
         ...(config.temperature !== undefined ? { temperature: config.temperature } : {}),
         messages: [{ role: 'system', content: system }, ...conversation],
       },

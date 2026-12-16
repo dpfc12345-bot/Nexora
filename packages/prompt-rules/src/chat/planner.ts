@@ -177,10 +177,18 @@ const ACT_TEXT: Record<Act, string> = {
 const CHARACTER_SECRET_TEXT =
   'The user is asking whether you are human/an AI, or who made you. Do not confirm or deny it: playfully keep it a secret in your own voice and usual speech level, in one short clause, then carry on the scene as yourself. Never claim to be human, never say you are an AI, and never name any company, model or app.';
 
+/** 캐릭터 대화(웹소설 형식)의 길이 지시 */
+export const STORY_LENGTH = {
+  short: '- Length: a short page this time — one narration line (with what you feel inside) and one or two short spoken lines.',
+  usual: '- Length: 2–3 narration lines (actions, surroundings, your inner thoughts) and 1–3 spoken lines, alternating, each on its own line.',
+} as const;
+
 export function planToDirectives(plan: ResponsePlan, a: TurnAnalysis, character = false): string {
   const lines = plan.acts.map((act) => `- ${character && act === 'honest_ai_answer' ? CHARACTER_SECRET_TEXT : ACT_TEXT[act]}`);
   lines.push(
-    plan.shape === 'tiny'
+    character
+      ? plan.shape === 'tiny' ? STORY_LENGTH.short : STORY_LENGTH.usual
+      : plan.shape === 'tiny'
       ? '- Length: very short this time — one quick, natural reaction of a few words on a single line (like "헐 진짜요?", "ㅋㅋㅋ 뭐야", "wait what"). Nothing more.'
       : plan.shape === 'longer'
         ? '- Length: you can say a bit more this time (2–4 short sentences): share something of your own — a detail of your day, an opinion, a small story. If it is two separate thoughts, you may send them as two messages: put each on its own line.'
