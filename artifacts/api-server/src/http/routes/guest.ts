@@ -5,7 +5,7 @@ import { readCookie, sessionTokenHash } from '../../auth/session';
 import type { GuestDependencies } from '../../guest/dependencies';
 import type { TrialRecord } from '../../guest/store';
 import { findCharacter, guestTrialCap, publishedCharacters } from '../../content/state';
-import { characterPersona } from '../../conversation/persona/character';
+import { characterPersona, recentTextOf } from '../../conversation/persona/character';
 import { rateLimitPerMinute, sendError } from '../middleware';
 import type { MemoryService } from '../../memory/service';
 import { memoryTurn } from '../../memory/turn';
@@ -102,7 +102,7 @@ export function guestRouter({ store, session, chat }: GuestDependencies, memory?
     const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? body.customCharacter : undefined;
     const character = custom ? { id: body.characterId, gender: custom.gender } : findCharacter(body.characterId);
     if (!character) return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Character not found.');
-    const persona = characterPersona(character.id, body.locale, custom);
+    const persona = characterPersona(character.id, body.locale, custom, { recentText: recentTextOf(body.messages), ...(body.scenarioId ? { scenarioId: body.scenarioId } : {}) });
     if (body.messages.at(-1)?.role !== 'user') {
       return sendError(res, 400, 'INVALID_TRIAL_MESSAGE', 'The last message must be yours. System messages are not accepted.');
     }

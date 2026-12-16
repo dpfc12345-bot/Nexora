@@ -20,6 +20,7 @@ import { createMemoryService } from './memory/service';
 import { createVideoProvider } from './video/provider';
 import { createVideoJobStore } from './video/store';
 import { createVideoService } from './video/service';
+import { createCreatorStore } from './creator/store';
 
 const env = getEnv();
 const authEnv = getAuthEnv();
@@ -63,6 +64,7 @@ if (env.VIDEO_UNLIMITED) console.warn(`[video] daily limit OFF (VIDEO_UNLIMITED=
 const app = createApp({
   memory,
   video,
+  creator: createCreatorStore(prisma),
   people: createPeopleStore(prisma),
   media: {
     credits: createCreditStore(prisma),

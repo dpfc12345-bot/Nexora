@@ -1,7 +1,6 @@
-import { Router, type Request, type Response } from 'express';
+import { Router, type Request } from 'express';
 import { CUSTOM_CHARACTER_PREFIX, videoDraftRequestSchema, videoFormatRequestSchema, videoIdeasRequestSchema, videoJobRequestSchema, type VideoModelsResponse } from '@nexora/shared';
 import type { AuthDependencies } from '../../auth/dependencies';
-import { resolveSession } from '../../auth/session';
 import type { GuestDependencies } from '../../guest/dependencies';
 import { findCharacter } from '../../content/state';
 import { characterPersona } from '../../conversation/persona/character';
@@ -9,9 +8,9 @@ import { mockVideoSvg } from '../../video/provider';
 import { PORTRAIT_FILES, portraitPath } from '../../video/portraits';
 import { PORTRAIT_LOOKS } from '../../video/portrait-looks';
 import type { VideoService } from '../../video/service';
-import { toVideoJob, type VideoOwner } from '../../video/store';
+import { toVideoJob } from '../../video/store';
 import { rateLimitPerMinute, sendError } from '../middleware';
-import { resolveGuestTrial } from './guest';
+import { ownerResolver, rejectCrossSite } from '../owner';
 
 export interface VideoRouteDeps {
   video: VideoService;
@@ -50,29 +49,8 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
     return res.sendFile(file, { maxAge: '1d', dotfiles: 'deny' });
   });
 
-  const ownerOf = async (req: Request): Promise<VideoOwner | null> => {
-    if (auth) {
-      const session = await resolveSession(req, auth.store, auth.session).catch(() => null);
-      if (session) return { kind: 'user', id: session.user.id };
-    }
-    if (guest) {
-      const trial = await resolveGuestTrial(req, guest).catch(() => null);
-      if (trial) return { kind: 'guest', id: trial.id };
-    }
-    return null;
-  };
-  const requireOwner = async (req: Request, res: Response) => {
-    const owner = await ownerOf(req);
-    if (!owner) sendError(res, 401, 'SESSION_REQUIRED', 'Sign in or start a guest preview first.');
-    return owner;
-  };
-  const crossSite = (req: Request, res: Response) => {
-    if (['same-site', 'cross-site'].includes(req.get('sec-fetch-site') ?? '')) {
-      sendError(res, 403, 'ORIGIN_REJECTED', 'Use the app’s same-origin API.');
-      return true;
-    }
-    return false;
-  };
+  const { requireOwner } = ownerResolver({ ...(auth ? { auth } : {}), ...(guest ? { guest } : {}) });
+  const crossSite = rejectCrossSite;
 
   router.get('/models', rateLimitPerMinute(60), async (req, res) => {
     const owner = await requireOwner(req, res);

@@ -39,15 +39,122 @@ export const CUSTOM_CHARACTER_PREFIX = 'my-';
 /** 한 줄 텍스트: 줄바꿈·제어문자 제거 (프롬프트 구조를 흐트러뜨리지 못하게). */
 const oneLine = (max: number) =>
   z.string().max(max * 2).transform((s) => s.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max));
-/** 스튜디오 '내가 만들기' 캐릭터 설정. 서버는 이것을 캐릭터 설명으로만 쓰고 안전 규칙은 서버가 항상 덧붙인다. */
+const lineList = (count: number, max: number) => z.array(oneLine(max).pipe(z.string().min(1))).max(count);
+const slug = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,23}$/);
+
+/**
+ * Creator Studio 성향 슬라이더 (0~100). 화면은 슬라이더지만 프롬프트에는 3단계 문장으로만 들어간다
+ * (LLM은 70과 75를 구분하지 못한다 — prompt-rules `traitDirectives`).
+ */
+export const CREATOR_TRAITS = ['warmth', 'expressiveness', 'initiative', 'humor', 'detail', 'pace', 'fantasy'] as const;
+export type CreatorTrait = (typeof CREATOR_TRAITS)[number];
+export const creatorTraitsSchema = z.object(
+  Object.fromEntries(CREATOR_TRAITS.map((k) => [k, z.number().int().min(0).max(100).optional()])) as Record<CreatorTrait, z.ZodOptional<z.ZodNumber>>,
+).strict();
+
+/** 말투·출력 스타일 */
+export const creatorStyleSchema = z.object({
+  /** 존댓말·반말 (auto = 첫 대사를 따름) */
+  speech: z.enum(['auto', 'formal', 'casual']).optional(),
+  length: z.enum(['short', 'medium', 'long']).optional(),
+  /** chat = 문자 대화형, story = 웹소설형(*서술* + [이름] : "대사") */
+  narration: z.enum(['chat', 'story']).optional(),
+  pov: z.enum(['first', 'third']).optional(),
+  emoji: z.boolean().optional(),
+}).strict();
+
+/** 한 캐릭터에 여러 서사 (예: 비서와 CEO / 계약 결혼 / 10년 만의 재회) */
+export const creatorScenarioSchema = z.object({
+  id: slug,
+  title: oneLine(40).pipe(z.string().min(1)),
+  genre: oneLine(40).optional(),
+  setting: oneLine(400),
+  userRole: oneLine(120).optional(),
+  opening: oneLine(400).optional(),
+  ending: oneLine(160).optional(),
+}).strict();
+export type CreatorScenario = z.infer<typeof creatorScenarioSchema>;
+
+/** 키워드북·설정집: 키워드가 대화에 나올 때만 해당 내용을 프롬프트에 넣는다 */
+export const creatorLoreSchema = z.object({
+  keys: lineList(5, 30).min(1),
+  content: oneLine(400).pipe(z.string().min(1)),
+  /** 높을수록 먼저 들어간다 (1~5) */
+  priority: z.number().int().min(1).max(5).optional(),
+}).strict();
+export type CreatorLore = z.infer<typeof creatorLoreSchema>;
+
+/** 상태창 변수 (서버가 계산한다). 증감 규칙은 키워드 기반. */
+export const creatorVariableSchema = z.object({
+  key: slug,
+  label: oneLine(20).pipe(z.string().min(1)),
+  initial: z.number().int().min(-9999).max(9999),
+  min: z.number().int().min(-9999).max(9999),
+  max: z.number().int().min(-9999).max(9999),
+  rules: z.array(z.object({ keywords: lineList(6, 30).min(1), delta: z.number().int().min(-100).max(100) }).strict()).max(6).optional(),
+  hidden: z.boolean().optional(),
+}).strict().refine((v) => v.min <= v.initial && v.initial <= v.max, { message: 'initial must be between min and max' });
+export type CreatorVariable = z.infer<typeof creatorVariableSchema>;
+
+/** 조건부 이벤트: 조건이 맞으면 다음 답장에 그 일이 일어나도록 지시한다 */
+export const creatorEventSchema = z.object({
+  id: slug,
+  when: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('variable'), key: slug, op: z.enum(['gte', 'lte']), value: z.number().int().min(-9999).max(9999) }).strict(),
+    z.object({ kind: z.literal('keyword'), keyword: oneLine(30).pipe(z.string().min(1)) }).strict(),
+  ]),
+  then: oneLine(300).pipe(z.string().min(1)),
+  once: z.boolean().optional(),
+}).strict();
+export type CreatorEvent = z.infer<typeof creatorEventSchema>;
+
+export const CREATOR_MODES = ['beginner', 'advanced', 'professional'] as const;
+export type CreatorMode = (typeof CREATOR_MODES)[number];
+
+/**
+ * 스튜디오 '내가 만들기' 캐릭터 설정 = Creator Studio 공통 데이터 구조.
+ * Beginner·Advanced·Professional 은 같은 데이터를 편집하는 서로 다른 화면이다 (모드를 바꿔도 값은 그대로).
+ * 서버는 이것을 캐릭터 설명으로만 쓰고 안전 규칙은 서버가 항상 덧붙인다.
+ * 모든 글은 한 줄·길이 제한을 거친다 (긴 설정은 키워드북으로 — 필요할 때만 프롬프트에 들어간다).
+ */
 export const customCharacterSchema = z.object({
   name: oneLine(30).pipe(z.string().min(1)),
   gender: z.enum(['FEMALE', 'MALE']),
   age: z.number().int().min(19).max(99),
   occupation: oneLine(40),
-  personality: oneLine(160).pipe(z.string().min(1)),
-  bio: oneLine(300),
-  openingLine: oneLine(200).optional(),
+  personality: oneLine(300).pipe(z.string().min(1)),
+  bio: oneLine(500),
+  openingLine: oneLine(400).optional(),
+  // ── Advanced: 기본 정보·캐릭터 설정 ──
+  nickname: oneLine(30).optional(),
+  nationality: oneLine(30).optional(),
+  outfit: oneLine(200).optional(),
+  likes: oneLine(200).optional(),
+  dislikes: oneLine(200).optional(),
+  habits: oneLine(200).optional(),
+  values: oneLine(200).optional(),
+  /** 숨기고 있는 정보 (신뢰가 쌓이기 전에는 털어놓지 않는다) */
+  secret: oneLine(300).optional(),
+  backstory: oneLine(600).optional(),
+  /** 사용자와의 관계 (연인, 친구, 라이벌 …) */
+  relationship: oneLine(200).optional(),
+  // ── Advanced: 대화 및 행동 ──
+  speechStyle: oneLine(200).optional(),
+  sampleLines: lineList(5, 150).optional(),
+  neverDo: lineList(5, 120).optional(),
+  traits: creatorTraitsSchema.optional(),
+  style: creatorStyleSchema.optional(),
+  // ── Advanced: 서사 ──
+  scenarios: z.array(creatorScenarioSchema).max(5).optional(),
+  // ── Professional ──
+  keywordBook: z.array(creatorLoreSchema).max(20).optional(),
+  variables: z.array(creatorVariableSchema).max(8).optional(),
+  events: z.array(creatorEventSchema).max(20).optional(),
+  // ── 등록 정보 ──
+  tagline: oneLine(80).optional(),
+  tags: lineList(8, 20).optional(),
+  /** 마지막으로 편집한 화면 모드 (데이터는 모드와 무관) */
+  mode: z.enum(CREATOR_MODES).optional(),
   worldId: z.string().max(40).optional(),
   /** 기본 이미지 키 (예전 버전 호환용. 새 캐릭터는 AI 생성 이미지 또는 이름 첫 글자로 표시) */
   portrait: characterPortraitSchema.optional(),
@@ -70,6 +177,8 @@ const memoryText = (max: number) =>
     s.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, max));
 /** 기억 메모 + 시간 감각 (답장 요청에 함께 보낸다) */
 export const chatContextFields = {
+  /** Creator Studio: 이 채팅방에서 고른 서사 (캐릭터 시트 scenarios[].id) */
+  scenarioId: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,23}$/).optional(),
   memory: memoryText(CHAT_MEMORY_LIMITS.maxChars).optional(),
   timing: z.object({
     /** 이 대화의 직전 메시지 이후 지난 시간(분) */

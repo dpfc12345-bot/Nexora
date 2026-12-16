@@ -24,6 +24,8 @@ import { memoriesRouter } from './routes/memories';
 import type { MemoryService } from '../memory/service';
 import type { VideoService } from '../video/service';
 import { videoRouter } from './routes/video';
+import { creatorRouter } from './routes/creator';
+import type { CreatorStore } from '../creator/store';
 
 export interface AppDeps {
   env: Pick<ApiEnv, 'NODE_ENV' | 'QA_CHAT_ENABLED' | 'QA_CHAT_RATE_LIMIT_PER_MIN'> &
@@ -53,11 +55,13 @@ export interface AppDeps {
   memory?: MemoryService;
   /** 채팅 → 영상 만들기 (회원·게스트) */
   video?: VideoService;
+  /** Creator Studio: 내가 만든 캐릭터 서버 저장 (회원·게스트) */
+  creator?: CreatorStore;
   /** Avatar 사용량 JSONL 로그 경로 (없으면 메모리만) */
   avatarUsageLogFile?: string;
 }
 
-export function createApp({ env, llm, auth, google, guestPreview, people, media, admin, memory, video, avatarUsageLogFile }: AppDeps): Express {
+export function createApp({ env, llm, auth, google, guestPreview, people, media, admin, memory, video, creator, avatarUsageLogFile }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   // X-Forwarded-* 헤더는 신뢰하지 않는다 (사내 전용, 프록시는 같은 PC의 Vite 뿐).
@@ -68,6 +72,9 @@ export function createApp({ env, llm, auth, google, guestPreview, people, media,
   if (guestPreview) app.use('/v1/guest', guestRouter(guestPreview, memory));
   if (video && (auth || guestPreview)) {
     app.use('/v1/video', videoRouter({ video, ...(auth ? { auth } : {}), ...(guestPreview ? { guest: guestPreview } : {}) }));
+  }
+  if (creator && (auth || guestPreview)) {
+    app.use('/v1/creator', creatorRouter({ store: creator, ...(auth ? { auth } : {}), ...(guestPreview ? { guest: guestPreview } : {}) }));
   }
   // 앱 콘텐츠(세계관·홈 배너·공지·설정): 공개
   app.use('/v1/content', contentRouter());

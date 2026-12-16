@@ -60,6 +60,7 @@ model User {
   mediaGenerations   MediaGeneration[]
   chatMemories       ChatMemory[]
   videoJobs          VideoJob[]
+  creatorCharacters  CreatorCharacter[]
 
   @@map("users")
 }
@@ -259,6 +260,7 @@ model GuestTrial {
   requests  GuestTrialRequest[]
   chatMemories ChatMemory[]
   videoJobs    VideoJob[]
+  creatorCharacters CreatorCharacter[]
 
   @@index([expiresAt])
   @@map("guest_trials")
@@ -388,4 +390,52 @@ model VideoJob {
   @@index([userId, createdAt])
   @@index([guestTrialId, createdAt])
   @@map("video_jobs")
+}
+
+// Creator Studio: 사용자가 만든 캐릭터 (세 모드 공통 데이터). 주인은 회원 또는 게스트 체험 세션.
+// id 는 앱이 만든 my-… 그대로 쓴다 (채팅방과 연결이 끊기지 않게). 다른 주인의 같은 id 는 거절한다.
+model CreatorCharacter {
+  id           String      @id @db.VarChar(64)
+  userId       String?
+  user         User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  guestTrialId String?
+  guestTrial   GuestTrial? @relation(fields: [guestTrialId], references: [id], onDelete: Cascade)
+  /// customCharacterSchema (JSON)
+  data         Json
+  name         String      @db.VarChar(30)
+  /// PRIVATE | PENDING | PUBLISHED | REJECTED
+  status       String      @default("PRIVATE") @db.VarChar(16)
+  /// PRIVATE | LINK | PUBLIC
+  visibility   String      @default("PRIVATE") @db.VarChar(16)
+  /// GENERAL | MATURE
+  rating       String      @default("GENERAL") @db.VarChar(16)
+  allowRemix   Boolean     @default(false)
+  allowVideo   Boolean     @default(false)
+  showPrompt   Boolean     @default(false)
+  reviewNote   String?     @db.VarChar(300)
+  reviewedAt   DateTime?   @db.Timestamptz(3)
+  reviewedBy   String?     @db.VarChar(64)
+  version      Int         @default(1)
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
+  versions     CreatorCharacterVersion[]
+
+  @@index([userId, updatedAt])
+  @@index([guestTrialId, updatedAt])
+  @@index([status, updatedAt])
+  @@map("creator_characters")
+}
+
+// 저장 이력 (버전 관리·복원). 캐릭터마다 최근 20개만 남긴다.
+model CreatorCharacterVersion {
+  id          String           @id @default(cuid())
+  characterId String           @db.VarChar(64)
+  character   CreatorCharacter @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  version     Int
+  data        Json
+  note        String?          @db.VarChar(80)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@unique([characterId, version])
+  @@map("creator_character_versions")
 }

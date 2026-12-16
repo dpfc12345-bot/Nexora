@@ -188,6 +188,40 @@ describe('character persona', () => {
     expect(customCharacterSchema.safeParse({ ...custom, age: 17 }).success).toBe(false);
   });
 
+  it('turns the creator studio sheet into prompt lines: sliders as words, lore only on keywords, hidden secret, chosen story', () => {
+    const custom = customCharacterSchema.parse({
+      name: '강도현', gender: 'MALE', age: 29, occupation: 'CEO', personality: '냉철함', bio: '태성그룹 후계자',
+      likes: '블랙커피', secret: '비밀 계약', relationship: '비서와 CEO',
+      traits: { warmth: 10, humor: 90, detail: 50 }, style: { speech: 'casual', emoji: false },
+      scenarios: [
+        { id: 'office', title: '비서와 CEO', setting: '회장실, 밤', userRole: '새로 온 비서', opening: '*서류를 내려놓는다* [강도현] : "늦었네."' },
+        { id: 'reunion', title: '10년 만의 재회', setting: '비 오는 카페', userRole: '첫사랑' },
+      ],
+      keywordBook: [{ keys: ['태성그룹'], content: '국내 최대 기업집단' }, { keys: ['서재'], content: '혼자만의 공간' }],
+    });
+    const quiet = characterPersona('my-abc', 'ko', custom, { recentText: '오늘 날씨 좋다' })!;
+    expect(quiet.creator?.lore).toEqual([]);
+    expect(quiet.openingLine).toContain('늦었네');
+    expect(quiet.creator?.scenario.join(' ')).toContain('새로 온 비서');
+    const persona = characterPersona('my-abc', 'ko', custom, { recentText: '태성그룹 얘기 좀 해줘', scenarioId: 'reunion' })!;
+    expect(persona.creator?.lore).toEqual(['- 태성그룹: 국내 최대 기업집단']);
+    expect(persona.creator?.scenario.join(' ')).toContain('첫사랑');
+    const { system } = orchestrator.inspect([{ role: 'user', content: '태성그룹 얘기 좀 해줘' }], { mode: 'romantic', character: persona, appLocale: 'ko' });
+    expect(system).toMatch(/Keep some distance at first/); // warmth 10 → 낮음
+    expect(system).toMatch(/playful and funny/); // humor 90 → 높음
+    expect(system).not.toMatch(/Describe richly|Keep descriptions short/); // detail 50 → 보통이면 지시 없음
+    expect(system).not.toMatch(/\b(10|90)\b.*(warmth|humor)/i); // 숫자는 프롬프트에 넣지 않는다
+    expect(system).toMatch(/secret \(hidden\): 비밀 계약.*Never say it outright/);
+    expect(system).toContain('반말');
+    expect(system).toContain('Never use emoji');
+    expect(system).toContain('국내 최대 기업집단');
+    expect(system).toMatch(/interactive web novel/); // 기본은 웹소설형
+    const chatStyle = characterPersona('my-abc', 'ko', { ...custom, style: { narration: 'chat' } })!;
+    const texting = orchestrator.inspect(user, { mode: 'romantic', character: chatStyle, appLocale: 'ko' }).system;
+    expect(texting).not.toMatch(/interactive web novel/);
+    expect(texting).toMatch(/texting someone close/);
+  });
+
   it('answers gender and "who are you" in character, not as an AI disclaimer', () => {
     const a = analyzeTurn([{ role: 'user', content: 'Who are you?' }]);
     expect(a.primary).toBe('self_question');

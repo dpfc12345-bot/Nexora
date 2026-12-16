@@ -137,6 +137,21 @@ export interface CharacterPersona {
   sampleLines?: string[];
   /** 절대 하지 않는 것 */
   neverDo?: string[];
+  /** Creator Studio 시트에서 만든 줄 (chat/creator.ts). 사용자 작성 캐릭터에만 있다. */
+  creator?: {
+    /** 좋아하는 것·습관·비밀 … 설명 줄 */
+    profile: string[];
+    /** 성향 슬라이더·말투 설정 → 지시 줄 */
+    directives: string[];
+    /** 선택한 서사 */
+    scenario: string[];
+    /** 이번 턴에 걸린 키워드북 항목 */
+    lore: string[];
+    /** 상태창·조건부 이벤트 (Professional) */
+    state?: string[];
+    /** chat = 문자형, story = 웹소설형(기본) */
+    narration?: 'chat' | 'story';
+  };
   world?: {
     name: string;
     genre: string;

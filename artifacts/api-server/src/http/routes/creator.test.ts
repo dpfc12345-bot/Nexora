@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { MockAdapter } from '../../ai/adapters/mock';
+import { createConversationOrchestrator } from '../../conversation/orchestrator';
+import { createInMemoryCreatorStore } from '../../creator/store';
+import type { GuestStore, TrialRecord } from '../../guest/store';
+import { createApp } from '../app';
+
+function setup() {
+  const trials = new Map<string, TrialRecord>();
+  let seq = 0;
+  const store: GuestStore = {
+    async create(hash, expiresAt) { const row = { id: `g${++seq}`, used: 0, expiresAt }; trials.set(hash, row); return row; },
+    async find(hash) { return trials.get(hash) ?? null; },
+    async reserve() { return { kind: 'exhausted' }; },
+    async complete() {},
+    async release() {},
+    async recover() {},
+  };
+  const creator = createInMemoryCreatorStore();
+  const chat = createConversationOrchestrator(new MockAdapter(), { contentLevel: 'standard' });
+  const app = createApp({
+    env: { NODE_ENV: 'test', QA_CHAT_ENABLED: false, QA_CHAT_RATE_LIMIT_PER_MIN: 60 },
+    llm: new MockAdapter(),
+    guestPreview: { store, chat, session: { secret: 'test-only-guest-secret-not-a-real-key', secure: false } },
+    creator,
+  });
+  return { app, creator };
+}
+
+const sheet = {
+  name: '강도현', gender: 'MALE', age: 29, occupation: 'CEO', personality: '냉철하지만 나에게만 다정함', bio: '태성그룹 후계자',
+  backstory: '10년 전 첫사랑과 헤어졌다', secret: '비밀 계약이 있다', relationship: '비서와 CEO',
+  traits: { warmth: 70, humor: 40 }, style: { narration: 'story', speech: 'casual' },
+  scenarios: [{ id: 'office', title: '비서와 CEO', setting: '태성그룹 회장실, 밤', userRole: '새로 온 비서' }],
+  keywordBook: [{ keys: ['태성그룹'], content: '국내 최대 기업집단. 강도현이 차기 회장으로 지목되어 있다.' }],
+  variables: [{ key: 'affection', label: '호감도', initial: 10, min: 0, max: 100, rules: [{ keywords: ['고마워'], delta: 5 }] }],
+  events: [{ id: 'date', when: { kind: 'variable', key: 'affection', op: 'gte', value: 50 }, then: '데이트 신청을 한다', once: true }],
+};
+
+async function guest(app: Parameters<typeof request.agent>[0]) {
+  const agent = request.agent(app);
+  await agent.get('/v1/guest/session');
+  return agent;
+}
+
+describe('creator studio storage', () => {
+  it('needs a member or guest session', async () => {
+    const { app } = setup();
+    expect((await request(app).get('/v1/creator/characters')).status).toBe(401);
+  });
+
+  it('saves the full creator sheet, keeps versions and restores an old one', async () => {
+    const { app } = setup();
+    const agent = await guest(app);
+    const first = await agent.put('/v1/creator/characters/my-abc123').send({ data: sheet });
+    expect(first.status).toBe(200);
+    expect(first.body.character).toMatchObject({ id: 'my-abc123', version: 1, status: 'PRIVATE', visibility: 'PRIVATE' });
+    expect(first.body.character.data.keywordBook[0].keys).toEqual(['태성그룹']);
+    const second = await agent.put('/v1/creator/characters/my-abc123').send({ data: { ...sheet, personality: '조금 더 다정함' }, note: 'AI 수정' });
+    expect(second.body.character.version).toBe(2);
+    const list = await agent.get('/v1/creator/characters');
+    expect(list.body.characters).toHaveLength(1);
+    expect(list.body.characters[0].data.personality).toBe('조금 더 다정함');
+    const versions = await agent.get('/v1/creator/characters/my-abc123/versions');
+    expect(versions.body.versions.map((v: { version: number }) => v.version)).toEqual([2, 1]);
+    const restored = await agent.post('/v1/creator/characters/my-abc123/restore').send({ version: 1 });
+    expect(restored.body.character).toMatchObject({ version: 3, data: { personality: sheet.personality } });
+  });
+
+  it('rejects bad input: minors, broken ids, out-of-range variables', async () => {
+    const { app } = setup();
+    const agent = await guest(app);
+    expect((await agent.put('/v1/creator/characters/my-abc123').send({ data: { ...sheet, age: 17 } })).status).toBe(400);
+    expect((await agent.put('/v1/creator/characters/nora').send({ data: sheet })).status).toBe(400);
+    const badVar = { ...sheet, variables: [{ key: 'x', label: 'X', initial: 200, min: 0, max: 100 }] };
+    expect((await agent.put('/v1/creator/characters/my-abc123').send({ data: badVar })).status).toBe(400);
+  });
+
+  it('never lets another owner overwrite, read or delete someone else’s character', async () => {
+    const { app } = setup();
+    const a = await guest(app);
+    const b = await guest(app);
+    await a.put('/v1/creator/characters/my-shared1').send({ data: sheet });
+    expect((await b.put('/v1/creator/characters/my-shared1').send({ data: sheet })).status).toBe(409);
+    expect((await b.get('/v1/creator/characters')).body.characters).toHaveLength(0);
+    expect((await b.get('/v1/creator/characters/my-shared1/versions')).status).toBe(404);
+    expect((await b.delete('/v1/creator/characters/my-shared1')).body.removed).toBe(false);
+    expect((await a.delete('/v1/creator/characters/my-shared1')).body.removed).toBe(true);
+  });
+
+  it('sends a published character back to review when it is edited', async () => {
+    const { app, creator } = setup();
+    const agent = await guest(app);
+    await agent.put('/v1/creator/characters/my-pub001').send({ data: sheet });
+    await creator.review('my-pub001', { status: 'PUBLISHED', reviewNote: null, reviewedBy: 'admin' });
+    const edited = await agent.put('/v1/creator/characters/my-pub001').send({ data: { ...sheet, bio: '바뀐 소개' } });
+    expect(edited.body.character.status).toBe('PENDING');
+  });
+});

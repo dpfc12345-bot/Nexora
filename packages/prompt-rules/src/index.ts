@@ -21,6 +21,7 @@ export * from './chat/planner';
 export * from './chat/critic';
 export * from './chat/companion-safety';
 export * from './chat/composer';
+export * from './chat/creator';
 export * from './chat/modes/romantic';
 export * from './chat/modes/caring';
 export * from './chat/modes/playful';

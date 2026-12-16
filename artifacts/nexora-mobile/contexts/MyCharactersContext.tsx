@@ -1,37 +1,89 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { z } from 'zod';
-import { CUSTOM_CHARACTER_PREFIX, customCharacterSchema, type CustomCharacter } from '@nexora/shared';
-import type { ChatCharacterSnapshot } from './ChatContext';
+import {
+  CUSTOM_CHARACTER_PREFIX,
+  customCharacterSchema,
+  type CreatorCharacter,
+  type CreatorCharacterVersion,
+  type CreatorPublishing,
+  type CustomCharacter,
+} from '@nexora/shared';
+import { apiRequest } from '@/lib/query-client';
+import { useAuth } from './AuthContext';
+import { useChat, type ChatCharacterSnapshot } from './ChatContext';
 
 /**
- * 스튜디오 '내가 만들기' 캐릭터. 지금은 이 기기에만 저장되고 나만 볼 수 있다 (공개·서버 저장은 다음 단계).
+ * Creator Studio '내가 만들기' 캐릭터.
+ * 서버(회원 계정 또는 게스트 체험 세션)에 저장하고, 기기에도 사본을 둔다 (바로 열리고 오프라인에서도 보이게).
+ * 서버에 없는 기기 사본은 올린다 — 예전 버전(기기에만 저장)에서 만든 캐릭터, 로그인 전에 만든 캐릭터가 여기에 해당한다.
  */
 const KEY = 'justu.myCharacters.v1';
-const storedSchema = z.array(customCharacterSchema.extend({ id: z.string().startsWith(CUSTOM_CHARACTER_PREFIX), createdAt: z.number() }));
-export type MyCharacter = CustomCharacter & { id: string; createdAt: number };
+const metaSchema = z.object({
+  updatedAt: z.number().optional(),
+  /** 서버 상태 (PRIVATE·PENDING·PUBLISHED·REJECTED) */
+  status: z.string().optional(),
+  version: z.number().optional(),
+  reviewNote: z.string().nullable().optional(),
+  /** 서버에 아직 못 올린 변경 */
+  dirty: z.boolean().optional(),
+});
+const storedSchema = z.array(customCharacterSchema.extend({ id: z.string().startsWith(CUSTOM_CHARACTER_PREFIX), createdAt: z.number() }).merge(metaSchema));
+export type MyCharacter = CustomCharacter & { id: string; createdAt: number } & z.infer<typeof metaSchema>;
 
 type Value = {
   list: MyCharacter[];
   ready: boolean;
+  /** 서버와 맞추는 중 */
+  syncing: boolean;
   get: (id: string | undefined) => MyCharacter | undefined;
-  save: (input: CustomCharacter, id?: string) => Promise<MyCharacter>;
+  save: (input: CustomCharacter, id?: string, opts?: { note?: string; publishing?: CreatorPublishing }) => Promise<MyCharacter>;
   remove: (id: string) => Promise<void>;
+  versions: (id: string) => Promise<CreatorCharacterVersion[]>;
+  restore: (id: string, version: number) => Promise<MyCharacter | undefined>;
+  /** 서버 응답(심사 상태 등)을 기기 사본에 반영 */
+  applyServer: (c: CreatorCharacter) => void;
 };
 const Ctx = createContext<Value | null>(null);
 
 export const isMyCharacterId = (id: string | undefined) => !!id && id.startsWith(CUSTOM_CHARACTER_PREFIX);
+export const newMyCharacterId = () => `${CUSTOM_CHARACTER_PREFIX}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+const META_KEYS = ['id', 'createdAt', 'updatedAt', 'status', 'version', 'reviewNote', 'dirty'] as const;
+/** 캐릭터 시트만 (서버 메타 제외) */
+export function sheetOf(c: MyCharacter): CustomCharacter {
+  const copy: Record<string, unknown> = { ...c };
+  for (const k of META_KEYS) delete copy[k];
+  return customCharacterSchema.parse(copy);
+}
 
 /** 채팅 스레드용 스냅샷 (서버에는 custom 설정이 함께 전송된다) */
 export function mySnapshot(c: MyCharacter): ChatCharacterSnapshot {
-  const { id, createdAt: _createdAt, ...custom } = c;
+  const custom = sheetOf(c);
   // 기본 이미지가 없으면 '' → 화면에서 AI 이미지(custom.imageUrl) 또는 이름 첫 글자로 표시
-  return { id, name: c.name, portrait: (c.portrait ?? '') as ChatCharacterSnapshot['portrait'], occupation: c.occupation, age: c.age, gender: c.gender, openingLine: c.openingLine, custom };
+  return { id: c.id, name: c.name, portrait: (c.portrait ?? '') as ChatCharacterSnapshot['portrait'], occupation: c.occupation, age: c.age, gender: c.gender, openingLine: c.openingLine, custom };
 }
+
+const fromServer = (c: CreatorCharacter, createdAt?: number): MyCharacter => ({
+  ...c.data,
+  id: c.id,
+  createdAt: createdAt ?? Date.parse(c.createdAt),
+  updatedAt: Date.parse(c.updatedAt),
+  status: c.status,
+  version: c.version,
+  reviewNote: c.reviewNote,
+});
 
 export function MyCharactersProvider({ children }: { children: ReactNode }) {
   const [list, setList] = useState<MyCharacter[]>([]);
   const [ready, setReady] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const listRef = useRef(list);
+  listRef.current = list;
+  const { user } = useAuth();
+  const { isGuest, guestTrial } = useChat();
+  // 서버 주인: 회원이면 회원 ID, 게스트면 체험 세션이 생긴 뒤에만
+  const owner = user ? `user:${user.id}` : isGuest && guestTrial ? 'guest' : null;
 
   useEffect(() => {
     AsyncStorage.getItem(KEY)
@@ -41,26 +93,99 @@ export function MyCharactersProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const persist = useCallback(async (next: MyCharacter[]) => {
+    listRef.current = next;
     setList(next);
     await AsyncStorage.setItem(KEY, JSON.stringify(next));
   }, []);
 
-  const save = useCallback(async (input: CustomCharacter, id?: string) => {
+  const upload = useCallback(async (c: MyCharacter, opts?: { note?: string; publishing?: CreatorPublishing }) => {
+    const res = await apiRequest<{ character: CreatorCharacter | null }>(`/v1/creator/characters/${c.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ data: sheetOf(c), ...(opts?.note ? { note: opts.note.slice(0, 80) } : {}), ...(opts?.publishing ? { publishing: opts.publishing } : {}) }),
+    });
+    return res.character;
+  }, []);
+
+  // 서버와 맞추기: 서버 목록을 받아 더 새 것을 쓰고, 서버에 없거나 못 올린 기기 사본은 올린다.
+  useEffect(() => {
+    if (!ready || !owner) return;
+    let cancelled = false;
+    setSyncing(true);
+    void (async () => {
+      try {
+        const { characters } = await apiRequest<{ characters: CreatorCharacter[] }>('/v1/creator/characters');
+        if (cancelled) return;
+        const local = listRef.current;
+        const byId = new Map(local.map((c) => [c.id, c]));
+        const merged: MyCharacter[] = characters.map((s) => {
+          const mine = byId.get(s.id);
+          return mine?.dirty && (mine.updatedAt ?? 0) > Date.parse(s.updatedAt) ? mine : fromServer(s, mine?.createdAt);
+        });
+        const onServer = new Set(characters.map((s) => s.id));
+        const toUpload = local.filter((c) => !onServer.has(c.id) || merged.find((m) => m.id === c.id)?.dirty);
+        for (const c of local) if (!onServer.has(c.id)) merged.push(c);
+        merged.sort((a, b) => b.createdAt - a.createdAt);
+        await persist(merged);
+        for (const c of toUpload) {
+          const saved = await upload(c).catch(() => null);
+          if (cancelled) return;
+          if (saved) await persist(listRef.current.map((x) => (x.id === saved.id ? fromServer(saved, x.createdAt) : x)));
+        }
+      } catch {
+        // 서버에 닿지 않으면 기기 사본으로 계속 쓴다 (다음에 다시 맞춘다)
+      } finally {
+        if (!cancelled) setSyncing(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [ready, owner, persist, upload]);
+
+  const save = useCallback<Value['save']>(async (input, id, opts) => {
     const clean = customCharacterSchema.parse(input);
-    const existing = id ? list.find((c) => c.id === id) : undefined;
+    const existing = id ? listRef.current.find((c) => c.id === id) : undefined;
     const item: MyCharacter = {
       ...clean,
-      id: existing?.id ?? `${CUSTOM_CHARACTER_PREFIX}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
+      id: existing?.id ?? newMyCharacterId(),
       createdAt: existing?.createdAt ?? Date.now(),
+      updatedAt: Date.now(),
+      ...(existing?.status ? { status: existing.status } : {}),
+      ...(existing?.version ? { version: existing.version } : {}),
+      dirty: true,
     };
-    await persist(existing ? list.map((c) => (c.id === item.id ? item : c)) : [item, ...list]);
-    return item;
-  }, [list, persist]);
+    await persist(existing ? listRef.current.map((c) => (c.id === item.id ? item : c)) : [item, ...listRef.current]);
+    if (!owner) return item;
+    const saved = await upload(item, opts).catch(() => null);
+    if (!saved) return item;
+    const synced = fromServer(saved, item.createdAt);
+    await persist(listRef.current.map((c) => (c.id === synced.id ? synced : c)));
+    return synced;
+  }, [owner, persist, upload]);
 
-  const remove = useCallback(async (id: string) => { await persist(list.filter((c) => c.id !== id)); }, [list, persist]);
+  const remove = useCallback(async (id: string) => {
+    await persist(listRef.current.filter((c) => c.id !== id));
+    if (owner) await apiRequest(`/v1/creator/characters/${id}`, { method: 'DELETE' }).catch(() => undefined);
+  }, [owner, persist]);
+
+  const versions = useCallback(async (id: string) => {
+    const res = await apiRequest<{ versions: CreatorCharacterVersion[] }>(`/v1/creator/characters/${id}/versions`);
+    return res.versions;
+  }, []);
+
+  const applyServer = useCallback((c: CreatorCharacter) => {
+    const mine = listRef.current.find((x) => x.id === c.id);
+    void persist(mine ? listRef.current.map((x) => (x.id === c.id ? fromServer(c, x.createdAt) : x)) : [fromServer(c), ...listRef.current]);
+  }, [persist]);
+
+  const restore = useCallback(async (id: string, version: number) => {
+    const res = await apiRequest<{ character: CreatorCharacter | null }>(`/v1/creator/characters/${id}/restore`, { method: 'POST', body: JSON.stringify({ version }) });
+    if (!res.character) return undefined;
+    applyServer(res.character);
+    return fromServer(res.character);
+  }, [applyServer]);
+
   const get = useCallback((id: string | undefined) => list.find((c) => c.id === id), [list]);
 
-  const value = useMemo(() => ({ list, ready, get, save, remove }), [list, ready, get, save, remove]);
+  const value = useMemo(() => ({ list, ready, syncing, get, save, remove, versions, restore, applyServer }), [list, ready, syncing, get, save, remove, versions, restore, applyServer]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

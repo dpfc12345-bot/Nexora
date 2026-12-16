@@ -183,10 +183,10 @@ export const STORY_LENGTH = {
   usual: '- Length: 2–3 narration lines (actions, surroundings, your inner thoughts) and 1–3 spoken lines, alternating, each on its own line.',
 } as const;
 
-export function planToDirectives(plan: ResponsePlan, a: TurnAnalysis, character = false): string {
+export function planToDirectives(plan: ResponsePlan, a: TurnAnalysis, character = false, story = character): string {
   const lines = plan.acts.map((act) => `- ${character && act === 'honest_ai_answer' ? CHARACTER_SECRET_TEXT : ACT_TEXT[act]}`);
   lines.push(
-    character
+    story
       ? plan.shape === 'tiny' ? STORY_LENGTH.short : STORY_LENGTH.usual
       : plan.shape === 'tiny'
       ? '- Length: very short this time — one quick, natural reaction of a few words on a single line (like "헐 진짜요?", "ㅋㅋㅋ 뭐야", "wait what"). Nothing more.'

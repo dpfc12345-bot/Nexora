@@ -1,6 +1,18 @@
 import { CUSTOM_CHARACTER_PREFIX, localizeCharacter, worldCopy, type CustomCharacter } from '@nexora/shared';
 import { findCharacter, findWorld as findCharacterWorld } from '../../content/state';
+import { pickLore, profileLines, scenarioLines, styleDirectives, traitDirectives } from '@nexora/prompt-rules';
 import type { CharacterPersona } from '../types';
+
+/** 이번 턴 정보: 키워드북은 최근 대화에 키워드가 나올 때만, 서사는 채팅방에서 고른 것 */
+export interface PersonaContext {
+  /** 사용자 마지막 말 + 직전 답장 */
+  recentText?: string;
+  scenarioId?: string;
+}
+
+/** 대화 목록 → 키워드북 검사용 최근 글 */
+export const recentTextOf = (messages: { role: string; content: string }[]) =>
+  messages.slice(-2).map((m) => m.content).join('\n');
 
 /**
  * 캐릭터 카탈로그(discovery/catalog) → 대화 엔진용 페르소나.
@@ -11,9 +23,10 @@ export function characterPersona(
   characterId: string | undefined,
   locale?: string,
   custom?: CustomCharacter,
+  context?: PersonaContext,
 ): CharacterPersona | undefined {
   if (!characterId) return undefined;
-  if (characterId.startsWith(CUSTOM_CHARACTER_PREFIX)) return custom ? customPersona(characterId, custom, locale) : undefined;
+  if (characterId.startsWith(CUSTOM_CHARACTER_PREFIX)) return custom ? customPersona(characterId, custom, locale, context) : undefined;
   const raw = findCharacter(characterId);
   if (!raw) return undefined;
   // 한국어 대화는 한국어 설명을 넘겨 이름·지명 표기를 화면과 맞춘다 (예: 잭스 카터, 네온 하버).
@@ -57,9 +70,12 @@ export function characterPersona(
  * 사용자가 스튜디오에서 만든 캐릭터 → 페르소나. 입력은 스키마에서 한 줄·길이 제한을 거친 값이며,
  * 캐릭터 '설명'으로만 쓰인다. 정직성·안전 규칙은 composer 가 항상 서버 쪽 문구로 덧붙인다.
  */
-function customPersona(id: string, c: CustomCharacter, locale?: string): CharacterPersona {
+function customPersona(id: string, c: CustomCharacter, locale?: string, context?: PersonaContext): CharacterPersona {
   const w = c.worldId ? findCharacterWorld(c.worldId) : undefined;
   const world = w ? worldCopy(w, locale === 'ko' || locale === 'ja' || locale === 'zh' || locale === 'ar' ? locale : 'en') : undefined;
+  // 서사: 채팅방에서 고른 것, 없으면 첫 번째. 서사의 첫 장면이 있으면 그것이 첫 대사를 대신한다.
+  const scenario = c.scenarios?.find((s) => s.id === context?.scenarioId) ?? c.scenarios?.[0];
+  const openingLine = scenario?.opening || c.openingLine;
   return {
     id,
     userMade: true,
@@ -73,7 +89,17 @@ function customPersona(id: string, c: CustomCharacter, locale?: string): Charact
     relationshipStyle: '',
     conversationStyle: '',
     interests: [],
-    ...(c.openingLine ? { openingLine: c.openingLine } : {}),
+    ...(openingLine ? { openingLine } : {}),
+    ...(c.backstory ? { backstory: c.backstory } : {}),
+    ...(c.sampleLines?.length ? { sampleLines: c.sampleLines } : {}),
+    ...(c.neverDo?.length ? { neverDo: c.neverDo } : {}),
+    creator: {
+      profile: profileLines(c, c.name),
+      directives: [...traitDirectives(c.traits), ...styleDirectives(c.style, c.name)],
+      scenario: scenarioLines(scenario),
+      lore: pickLore(c.keywordBook, context?.recentText ?? ''),
+      ...(c.style?.narration ? { narration: c.style.narration } : {}),
+    },
     ...(world ? { world: { name: world.name, genre: world.genre, setting: world.setting, premise: world.premise, rules: world.rules } } : {}),
   };
 }
