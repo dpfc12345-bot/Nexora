@@ -116,13 +116,51 @@ export function analyzeTurn(messages: ChatMessage[], appLocale: Lang = 'en'): Tu
 
 /** 답장의 첫 마디 (따옴표·말줄임 제외, 최대 8글자) */
 /** 유저의 1인칭 표현 (되받을 때 '너/네'로 바꿔야 하는 말) */
-const FIRST_PERSON = /(내\s*(?:앞|옆|뒤)에서|내\s*(?:앞|옆|뒤)에|나한테|나에게|내\s*(?:거|것|방|집))\s*([가-힣]{2,})?/g;
+/**
+ * 유저의 1인칭 표현 (되받을 때 '너/네', you, あなた, 你, -ك 로 바꿔야 하는 말). 앱이 지원하는 ko/en/ja/zh/ar.
+ * near: 같이 되풀이됐는지 볼 옆 단어. 'after' = 바로 뒤 글자, 'word' = 뒤 단어(없으면 앞 단어),
+ *       'none' = 표현만 (아랍어는 동사 활용이 커서 옆 단어로 비교가 안 된다. 그래서 흔한 لي·معي 는 빼고 위치·소유 표현만).
+ */
+const FIRST_PERSON: { re: RegExp; near: 'after' | 'word' | 'none'; stem: number }[] = [
+  // ko: 내 앞에서 / 나한테 / 내 거 …
+  { re: /내\s*(?:앞|옆|뒤)에서|내\s*(?:앞|옆|뒤)에|나한테|나에게|내\s*(?:거|것|방|집)/g, near: 'after', stem: 2 },
+  // ja: 私の前で / 俺に / 僕の部屋 …
+  { re: /(?:私|俺|僕|あたし)(?:の(?:前|隣|後ろ)で|の(?:前|隣)に|に|の(?:部屋|家|もの))/g, near: 'after', stem: 2 },
+  // zh: 在我面前 / 给我 / 我的房间 …
+  { re: /在我(?:面前|旁边|身边|后面)|给我|对我|我的(?:房间|家|东西)/g, near: 'after', stem: 2 },
+  // en: in front of me / next to me / to me / my room …
+  { re: /\b(?:in front of me|next to me|beside me|behind me|to me|for me|with me|my (?:room|place|house|desk|bed|stuff|things?))\b/gi, near: 'word', stem: 4 },
+  // ar: أمامي / بجانبي / غرفتي …
+  { re: /(?:أمامي|قدامي|بجانبي|جنبي|خلفي|ورائي|غرفتي|بيتي)(?=\s|$|[؟?!.،])/g, near: 'none', stem: 0 },
+];
 
-/** "내 앞에서 보여줘" → [{ phrase: '내 앞에서', next: '보여' }] (뒤 단어는 앞 두 글자만, 어미가 바뀌어도 잡히게) */
+const WORD = /[\p{L}\p{M}]{2,}/gu;
+
+/**
+ * "내 앞에서 보여줘" → [{ phrase: '내 앞에서', next: '보여' }], "show it in front of me" → [{ phrase: 'in front of me', next: 'show' }].
+ * 옆 단어는 앞 몇 글자만 (어미·활용이 바뀌어도 잡히게).
+ */
 export function firstPersonEchoes(text: string): { phrase: string; next: string }[] {
-  return [...text.matchAll(FIRST_PERSON)]
-    .filter((m) => m[2])
-    .map((m) => ({ phrase: m[1]!.replace(/\s+/g, ' '), next: m[2]!.slice(0, 2) }));
+  const out: { phrase: string; next: string }[] = [];
+  for (const { re, near, stem } of FIRST_PERSON) {
+    for (const m of text.matchAll(re)) {
+      const phrase = m[0].trim().replace(/\s+/g, ' ');
+      const end = m.index! + m[0].length;
+      if (near === 'none') {
+        out.push({ phrase, next: '' });
+        continue;
+      }
+      let word: string | undefined;
+      if (near === 'after') {
+        word = text.slice(end).match(/^\s*([\p{L}\p{M}]{2,})/u)?.[1];
+      } else {
+        const sentenceAfter = text.slice(end).split(/[.!?؟。！？\n]/u)[0] ?? '';
+        word = sentenceAfter.match(WORD)?.[0] ?? text.slice(0, m.index).match(WORD)?.at(-1);
+      }
+      if (word) out.push({ phrase, next: word.slice(0, stem).toLowerCase() });
+    }
+  }
+  return out;
 }
 
 export function openerOf(text: string): string {

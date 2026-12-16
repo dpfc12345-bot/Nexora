@@ -62,7 +62,7 @@ export interface TurnAnalysis {
   /** 최근 AI 응답 3개의 문장들 (같은 문장 반복 감지) */
   recentSentences: string[];
   /**
-   * 유저가 자기를 가리킨 말과 바로 뒤 단어 (예: "내 앞에서" + "보여").
+   * 유저가 자기를 가리킨 말과 옆 단어 (예: "내 앞에서" + "보여"). next 가 '' 이면 표현만 본다 (아랍어).
    * 답장 대사가 이걸 그대로 되풀이하면 시점을 안 바꾼 것 (critic 의 perspective).
    */
   firstPersonEchoes: { phrase: string; next: string }[];

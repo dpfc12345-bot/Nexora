@@ -104,7 +104,8 @@ export function stripChinese(text: string, lang: string): string {
 
 /** 대사만 (따옴표 안). 따옴표가 없으면 답장 전체 (문자 스타일 대화) */
 const spokenText = (reply: string) => {
-  const quoted = [...reply.matchAll(/"([^"\n]+)"|“([^”\n]+)”/g)].map((m) => m[1] ?? m[2] ?? '');
+  const quoted = [...reply.matchAll(/"([^"\n]+)"|“([^”\n]+)”|「([^」\n]+)」|『([^』\n]+)』|«([^»\n]+)»/g)]
+    .map((m) => m.slice(1).find((g) => g !== undefined) ?? '');
   return quoted.length ? quoted.join(' ') : reply;
 };
 
@@ -114,10 +115,12 @@ const spokenText = (reply: string) => {
  */
 export function echoesFirstPerson(reply: string, a: TurnAnalysis): boolean {
   if (!a.firstPersonEchoes?.length) return false;
-  const said = spokenText(reply).replace(/\s+/g, ' ');
+  const said = spokenText(reply).replace(/\s+/g, ' ').toLowerCase();
   return a.firstPersonEchoes.some(({ phrase, next }) => {
-    for (let i = said.indexOf(phrase); i >= 0; i = said.indexOf(phrase, i + 1)) {
-      if (said.slice(i + phrase.length, i + phrase.length + 20).includes(next)) return true;
+    const p = phrase.toLowerCase();
+    for (let i = said.indexOf(p); i >= 0; i = said.indexOf(p, i + 1)) {
+      // 옆 단어가 앞뒤 25글자 안에 같이 있으면 그대로 되풀이한 것
+      if (!next || said.slice(Math.max(0, i - 25), i + p.length + 25).includes(next)) return true;
     }
     return false;
   });
@@ -183,7 +186,7 @@ const FIX_TEXT: Record<Violation, string> = {
   chinese: 'Do not use any Chinese — not a single Chinese character or word. Write entirely in the reply language.',
   repetitive: 'Do not repeat sentences from your recent replies; say something new in a different way.',
   perspective:
-    'You echoed the user\'s words without flipping the point of view. When you repeat what they said about themselves, their 나·내·나한테·내 앞에서 become 너·네·너한테·네 앞에서 (or 당신) in your mouth — e.g. their "내 앞에서 보여줘" is your "네 앞에서 보여 달라고?". Use 나/내 only about yourself.',
+    'You echoed the user\'s words without flipping the point of view. When you repeat what they said about themselves, their first person becomes second person in your mouth: 내 앞에서→네 앞에서 (or 당신 앞에서), "in front of me"→"in front of you", 私の前で→あなたの前で, 在我面前→在你面前, أمامي→أمامك. Use I/me/my only about yourself.',
 };
 
 /** 재생성 시 덧붙일 교정 지시 */

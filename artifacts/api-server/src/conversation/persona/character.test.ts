@@ -64,6 +64,19 @@ describe('character persona', () => {
     expect(reviewReply(ownUse, analysis, plan).violations).not.toContain('perspective');
   });
 
+  it.each([
+    ['en', 'Show me how you use it in front of me', '[Yu-rim] : "You want me to show it in front of me? Are you insane?"', '[Yu-rim] : "You want me to show it in front of you? Are you insane?"'],
+    ['ja', 'それの使い方、私の前で見せてよ', '[ユリム] : 「私の前で見せろって？ふざけないで」', '[ユリム] : 「あなたの前で見せろって？ふざけないで」'],
+    ['zh', '你在我面前用给我看看', '[有林] : “在我面前用给你看？你疯了吗？”', '[有林] : “在你面前用给你看？你疯了吗？”'],
+    ['ar', 'وريني كيف تستخدمينه أمامي', '[يوريم] : "تبيني أوريك أمامي؟ انت مجنون؟"', '[يوريم] : "تبيني أوريك أمامك؟ انت مجنون؟"'],
+  ] as const)('the critic catches an unflipped echo in %s', (appLocale, said, bad, good) => {
+    const persona = characterPersona('yurim')!;
+    const { analysis, plan } = orchestrator.inspect([{ role: 'user', content: said }], { mode: 'caring', character: persona, appLocale });
+    expect(analysis.firstPersonEchoes.length).toBeGreaterThan(0);
+    expect(reviewReply(bad, analysis, plan).violations).toContain('perspective');
+    expect(reviewReply(good, analysis, plan).violations).not.toContain('perspective');
+  });
+
   it('a story reply with several narration and speech lines is not flagged as too long', () => {
     const persona = characterPersona('arin')!;
     const reply = [
