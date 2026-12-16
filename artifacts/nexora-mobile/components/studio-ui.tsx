@@ -1,5 +1,5 @@
 import React, { useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocale } from '@/contexts/LocaleContext';
 import { useColors } from '@/hooks/useColors';
@@ -210,3 +210,22 @@ const s = StyleSheet.create({
   option: { borderWidth: 1, borderRadius: 16, padding: 14, alignItems: 'center', gap: 12 },
   optionIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
 });
+
+/**
+ * 여러 줄 입력칸에서 엔터 = 보내기 (채팅 화면과 같다). 휴대폰 키보드는 '보내기' 키, 웹은 Shift+엔터로 줄바꿈.
+ * 한글 등 IME 조합 중의 엔터는 글자 확정용이므로 무시한다.
+ */
+export function enterToSend(send: () => void) {
+  return {
+    returnKeyType: 'send' as const,
+    submitBehavior: 'submit' as const,
+    onSubmitEditing: () => send(),
+    onKeyPress: (e: { nativeEvent: unknown; preventDefault?: () => void }) => {
+      if (Platform.OS !== 'web') return;
+      const ev = e.nativeEvent as { key: string; shiftKey?: boolean; isComposing?: boolean; keyCode?: number };
+      if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing || ev.keyCode === 229) return;
+      e.preventDefault?.();
+      send();
+    },
+  };
+}

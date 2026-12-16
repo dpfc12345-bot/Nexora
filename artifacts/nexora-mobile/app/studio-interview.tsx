@@ -11,7 +11,7 @@ import { useLocale } from '@/contexts/LocaleContext';
 import { useColors } from '@/hooks/useColors';
 import { W } from '@/components/NexoraUI';
 import { STUDIO_COPY } from '@/components/studio-copy';
-import { Button, useDir } from '@/components/studio-ui';
+import { Button, enterToSend, useDir } from '@/components/studio-ui';
 import { StudioBlocked, aiGenerate, aiInterview, allowedMode, setStudioDraft } from '@/lib/studio';
 
 type Msg = { role: 'user' | 'assistant'; content: string };
@@ -121,7 +121,7 @@ function Interview() {
         ) : null}
         <View style={[row, { gap: 8, alignItems: 'flex-end' }]}>
           <TextInput testID="studio-interview-input" value={text} onChangeText={setText} placeholder={c.interviewPh} placeholderTextColor={colors.mutedForeground}
-            editable={!busy && !full} multiline maxLength={600} onSubmitEditing={() => void send()} selectionColor={colors.primary}
+            editable={!busy && !full} multiline maxLength={600} {...enterToSend(() => void send())} selectionColor={colors.primary}
             style={[styles.input, { color: colors.foreground, backgroundColor: colors.glass, borderColor: colors.glassLine, textAlign: ta }]} />
           <Pressable testID="studio-interview-send" accessibilityRole="button" accessibilityLabel={c.send} disabled={!text.trim() || !!busy || full} onPress={() => void send()}
             style={[styles.send, { backgroundColor: colors.primary, opacity: !text.trim() || busy || full ? 0.4 : 1 }]}>
