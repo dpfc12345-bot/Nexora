@@ -164,7 +164,7 @@ function StudioStart() {
                       <View style={{ flex: 1 }}>
                         <Text style={{ color: colors.foreground, fontSize: 16, fontWeight: W.bold, textAlign: ta }}>{t.label}</Text>
                         <Text style={{ color: colors.secondaryForeground, fontSize: 12.5, marginTop: 2, textAlign: ta }}>{t.sub}</Text>
-                        <RatioBar mode={t.key} label={f.ratio[t.key]} />
+                        <RatioBar mode={t.key} />
                       </View>
                       <View style={[row, { gap: 3 }]}>
                         {[0, 1, 2].map((d) => <View key={d} style={[styles.dot, { backgroundColor: d <= i ? colors.accent : colors.glassLine }]} />)}
@@ -199,7 +199,7 @@ function StudioStart() {
             <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{f.step(2)}</Text>
             <View style={{ flex: 1 }}>
               <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: W.bold, textAlign: ta }}>{c.modes[mode]}</Text>
-              <RatioBar mode={mode} label={f.ratio[mode]} />
+              <RatioBar mode={mode} />
             </View>
             <Pressable testID="studio-mode-back" accessibilityRole="button" onPress={goBack} hitSlop={6}>
               <Text style={{ color: colors.accent, fontSize: 12.5, fontWeight: W.semibold }}>{f.back}</Text>
@@ -319,22 +319,37 @@ const styles = StyleSheet.create({
   modeBar: { marginTop: 16, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, alignItems: 'center', gap: 10 },
   split: { flex: 1, borderRadius: 12, padding: 10 },
   num: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  ratioTrack: { height: 5, borderRadius: 3, flexDirection: 'row', overflow: 'hidden', marginTop: 5, maxWidth: 180 },
+  ratioTrack: { height: 7, borderRadius: 3, flexDirection: 'row', overflow: 'hidden', marginTop: 5, maxWidth: 180 },
   idea: { minHeight: 84, fontSize: 16, lineHeight: 23, textAlignVertical: 'top' },
   importBox: { borderWidth: 1, borderRadius: 12, minHeight: 120, padding: 10, fontSize: 12.5, textAlignVertical: 'top', fontFamily: Platform.OS === 'web' ? 'monospace' : undefined },
 });
 
-/** AI 와 내가 만드는 비율 (간편 90:10 · 상세 50:50 · 전문가 20:80) */
-function RatioBar({ mode, label }: { mode: CreatorMode; label: string }) {
+/** AI 와 내가 만드는 비율 (간편 90:10 · 상세 50:50 · 전문가 20:80). AI 는 하늘색, 나는 주황색으로 확실히 구분 */
+const AI_COLOR = '#5cc8ff';
+const ME_COLOR = '#ffb547';
+function RatioBar({ mode }: { mode: CreatorMode }) {
   const colors = useColors();
+  const { row } = useDir();
+  const { locale } = useLocale();
+  const f = STUDIO_COPY_X[locale].flow;
   const ai = mode === 'beginner' ? 9 : mode === 'advanced' ? 5 : 2;
+  const dot = (color: string, label: string, pct: number) => (
+    <View style={[row, { alignItems: 'center', gap: 4 }]}>
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
+      <Text style={{ color: colors.secondaryForeground, fontSize: 11, fontWeight: W.semibold }}>{label} {pct}%</Text>
+    </View>
+  );
   return (
     <View testID={`studio-ratio-${mode}`}>
       <View style={[styles.ratioTrack, { backgroundColor: colors.glassLine }]}>
-        <View style={{ flex: ai, backgroundColor: colors.accent }} />
-        <View style={{ flex: 10 - ai, backgroundColor: colors.primary }} />
+        <View style={{ flex: ai, backgroundColor: AI_COLOR }} />
+        <View style={{ width: 2, backgroundColor: colors.background }} />
+        <View style={{ flex: 10 - ai, backgroundColor: ME_COLOR }} />
       </View>
-      <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 3 }}>{label}</Text>
+      <View style={[row, { gap: 10, marginTop: 4 }]}>
+        {dot(AI_COLOR, f.aiShare, ai * 10)}
+        {dot(ME_COLOR, f.meShare, 100 - ai * 10)}
+      </View>
     </View>
   );
 }
