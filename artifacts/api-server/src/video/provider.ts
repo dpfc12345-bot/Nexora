@@ -5,6 +5,7 @@ import { VivixVideoProvider } from './vivix';
  * 외부 영상 생성 업체 어댑터 (Seedance, Wan 등).
  * 새 업체를 붙일 때: 이 인터페이스를 구현하고 env.schema 의 VIDEO_PROVIDER 에 이름을 추가한 뒤
  * createVideoProvider 에서 연결한다. 실제 유료 호출은 업체·예상 비용 승인 후에만 켠다.
+ * 참조 이미지를 올리는 업체는 submit 에서 withReferenceImage(@nexora/prompt-rules)로 프롬프트를 맞춘다 (Vivix 와 같게).
  * 영상 생성은 오래 걸리므로 submit 은 작업 ID 만 받고, 상태는 status 로 따로 조회한다.
  */
 export interface VideoSubmitInput {

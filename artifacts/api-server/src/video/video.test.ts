@@ -157,6 +157,21 @@ describe('video prompts', () => {
   });
 });
 
+describe('every model gets the same rules', () => {
+  it('Seedance, Wan and Vivix prompts carry the same cast, look, tasteful, prop-size and no-text rules', async () => {
+    const rules = await import('@nexora/prompt-rules');
+    const s = withReferenceLook(scene, true, 'pink chin-length bob');
+    for (const m of ['seedance', 'wan', 'vivix'] as const) {
+      const p = formatVideoPrompt(m, s).prompt;
+      expect(p, m).toContain(rules.TASTEFUL_MOTION);
+      expect(p, m).toContain(rules.PROP_SCALE);
+      expect(p, m).toContain('No on-screen text, subtitles, watermarks or logos.');
+      expect(p, m).toMatch(/Exactly 2 different people/);
+      expect(p, m).toContain('pink chin-length bob');
+    }
+  });
+});
+
 describe('prompt length', () => {
   it('a 15-second prompt with all the fixed rules fits the job limit', async () => {
     const { VIDEO_LIMITS, videoJobRequestSchema } = await import('@nexora/shared');

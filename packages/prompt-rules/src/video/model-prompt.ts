@@ -25,12 +25,22 @@ export const NO_REFERENCE_LOOK = 'consistent look throughout';
 export const REFERENCE_IMAGE_PREFIX =
   'Image 1 shows ONLY the main character: use that face, hair and outfit for the main character and for no one else. Any other person has a clearly different face, hair and clothes.';
 
-/** 모델별 마지막 줄 */
+/** 모든 모델 공통 마지막 줄 (인물 유지 + 화면 글자 금지) */
+const COMMON_CLOSING = 'Same faces and outfits throughout, smooth natural motion. No on-screen text, subtitles, watermarks or logos.';
+/** 모델별 마지막 줄: 공통 문장 + 모델에 맞는 짧은 덧붙임 */
 export const VIDEO_CLOSING = {
-  seedance: 'Same faces and outfits in every shot, smooth natural motion, no on-screen text.',
-  wan: 'High detail, stable identity across shots, fluid natural motion, 24fps.',
-  vivix: 'Same faces and outfits throughout, smooth natural motion. No on-screen text, subtitles, watermarks or logos.',
+  seedance: COMMON_CLOSING,
+  wan: `${COMMON_CLOSING} High detail, 24fps.`,
+  vivix: COMMON_CLOSING,
 } as const;
+
+/**
+ * 업체에 참조 이미지를 실제로 올렸는지에 따라 프롬프트를 맞춘다 (모든 업체 어댑터가 같이 쓴다).
+ * 올렸으면 맨 앞에 "Image 1 은 캐릭터에게만" 문장, 못 올렸으면 없는 이미지를 가리키지 않게 "Image 1" 언급을 바꾼다.
+ */
+export function withReferenceImage(prompt: string, uploaded: boolean): string {
+  return uploaded ? `${REFERENCE_IMAGE_PREFIX}\n${prompt}` : prompt.split(REFERENCE_LOOK).join(NO_REFERENCE_LOOK);
+}
 
 /** Wan 부정 프롬프트 */
 export const WAN_NEGATIVE_PROMPT =
