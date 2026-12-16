@@ -26,6 +26,7 @@ import type { VideoService } from '../video/service';
 import { videoRouter } from './routes/video';
 import { creatorRouter } from './routes/creator';
 import type { CreatorStore } from '../creator/store';
+import { createCreatorWriter } from '../creator/writer';
 
 export interface AppDeps {
   env: Pick<ApiEnv, 'NODE_ENV' | 'QA_CHAT_ENABLED' | 'QA_CHAT_RATE_LIMIT_PER_MIN'> &
@@ -74,7 +75,7 @@ export function createApp({ env, llm, auth, google, guestPreview, people, media,
     app.use('/v1/video', videoRouter({ video, ...(auth ? { auth } : {}), ...(guestPreview ? { guest: guestPreview } : {}) }));
   }
   if (creator && (auth || guestPreview)) {
-    app.use('/v1/creator', creatorRouter({ store: creator, ...(auth ? { auth } : {}), ...(guestPreview ? { guest: guestPreview } : {}) }));
+    app.use('/v1/creator', creatorRouter({ store: creator, writer: createCreatorWriter({ llm }), ...(auth ? { auth } : {}), ...(guestPreview ? { guest: guestPreview } : {}) }));
   }
   // 앱 콘텐츠(세계관·홈 배너·공지·설정): 공개
   app.use('/v1/content', contentRouter());

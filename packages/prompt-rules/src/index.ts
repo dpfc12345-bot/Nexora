@@ -8,6 +8,7 @@ export * from './video/types';
 export * from './video/model-prompt';
 export * from './video/scene-writer';
 export * from './video/ideas-writer';
+export * from './creator/writer';
 
 // 채팅 규칙
 export * from './chat/types';

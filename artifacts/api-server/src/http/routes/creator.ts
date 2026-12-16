@@ -1,20 +1,29 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import {
   CREATOR_MAX_CHARACTERS,
   creatorCharacterIdSchema,
+  creatorEditRequestSchema,
+  creatorGenerateRequestSchema,
+  creatorInterviewRequestSchema,
   restoreCreatorVersionSchema,
   saveCreatorCharacterSchema,
   type CreatorCharacter,
 } from '@nexora/shared';
 import { parseData, toCreatorCharacter, toCreatorVersion, type CreatorStore } from '../../creator/store';
+import type { CreatorWriter } from '../../creator/writer';
 import { rateLimitPerMinute, sendError } from '../middleware';
 import { ownerResolver, rejectCrossSite, type OwnerDeps } from '../owner';
 
 export interface CreatorRouteDeps extends OwnerDeps {
   store: CreatorStore;
+  /** AI 제작 도우미 (사내 LLM). 없으면 /generate·/edit·/interview 는 503 */
+  writer?: CreatorWriter;
   /** 한 사람이 만들 수 있는 캐릭터 수 (기본 50) */
   maxPerOwner?: number;
 }
+
+/** 시트 하나를 쓰는 데 걸리는 최대 시간 (사내 LLM) */
+const AI_TIMEOUT_MS = 90_000;
 
 const list = <T>(items: (T | null)[]) => items.filter((x): x is T => x !== null);
 
@@ -22,7 +31,7 @@ const list = <T>(items: (T | null)[]) => items.filter((x): x is T => x !== null)
  * Creator Studio — 내가 만든 캐릭터 서버 저장 (회원 또는 게스트 체험 세션).
  * 계약: packages/shared/src/creator.ts
  */
-export function creatorRouter({ store, maxPerOwner = CREATOR_MAX_CHARACTERS, ...ownerDeps }: CreatorRouteDeps): Router {
+export function creatorRouter({ store, writer, maxPerOwner = CREATOR_MAX_CHARACTERS, ...ownerDeps }: CreatorRouteDeps): Router {
   const router = Router();
   const { requireOwner } = ownerResolver(ownerDeps);
   router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
@@ -81,6 +90,53 @@ export function creatorRouter({ store, maxPerOwner = CREATOR_MAX_CHARACTERS, ...
     const saved = await store.save(owner, id, data, undefined, `↺ v${parsed.data.version}`, maxPerOwner);
     if (!saved.ok) return sendError(res, 409, 'CHARACTER_ID_TAKEN', 'This character id belongs to someone else.');
     return res.json({ character: toCreatorCharacter(saved.row) });
+  });
+
+  // ── AI 제작 도우미 ──
+  const withTimeout = async <T>(req: Request, res: Response, run: (signal: AbortSignal) => Promise<T>) => {
+    const abort = new AbortController();
+    const timeout = setTimeout(() => abort.abort(), AI_TIMEOUT_MS);
+    res.on('close', () => { if (!res.writableEnded) abort.abort(); });
+    try {
+      return await run(abort.signal);
+    } catch (err) {
+      console.error(`[creator] ${req.path} failed: ${err instanceof Error ? err.message : 'unknown'}`);
+      if (!res.destroyed) sendError(res, 502, 'CREATOR_AI_FAILED', 'The writer could not finish right now. Please try again.');
+      return undefined;
+    } finally { clearTimeout(timeout); }
+  };
+  const ready = (req: Request, res: Response) => {
+    if (!req.is('application/json')) { sendError(res, 415, 'JSON_REQUIRED', 'Send this request as JSON.'); return false; }
+    if (rejectCrossSite(req, res)) return false;
+    if (!writer) { sendError(res, 503, 'CREATOR_AI_OFF', 'The AI writer is not available.'); return false; }
+    return true;
+  };
+
+  router.post('/generate', rateLimitPerMinute(6), async (req, res) => {
+    if (!ready(req, res)) return;
+    const parsed = creatorGenerateRequestSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_IDEA', 'Describe the character in a sentence (up to 400 characters).');
+    if (!(await requireOwner(req, res))) return;
+    const out = await withTimeout(req, res, (signal) => writer!.generate(parsed.data, signal));
+    if (out && !res.destroyed) return res.json(out);
+  });
+
+  router.post('/edit', rateLimitPerMinute(10), async (req, res) => {
+    if (!ready(req, res)) return;
+    const parsed = creatorEditRequestSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_EDIT', 'Send the character and what to change.');
+    if (!(await requireOwner(req, res))) return;
+    const out = await withTimeout(req, res, (signal) => writer!.edit(parsed.data.data, parsed.data.request, parsed.data.locale, signal));
+    if (out && !res.destroyed) return res.json(out);
+  });
+
+  router.post('/interview', rateLimitPerMinute(20), async (req, res) => {
+    if (!ready(req, res)) return;
+    const parsed = creatorInterviewRequestSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_INTERVIEW', 'Send the conversation so far.');
+    if (!(await requireOwner(req, res))) return;
+    const out = await withTimeout(req, res, (signal) => writer!.interview(parsed.data.messages, parsed.data.locale, signal));
+    if (out && !res.destroyed) return res.json(out);
   });
 
   return router;

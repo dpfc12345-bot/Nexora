@@ -1,0 +1,207 @@
+import {
+  creatorLoreSchema,
+  creatorScenarioSchema,
+  customCharacterSchema,
+  CREATOR_TRAITS,
+  type CreatorBlockedReason,
+  type CreatorEditResponse,
+  type CreatorGenerateRequest,
+  type CreatorGenerateResponse,
+  type CreatorInterviewResponse,
+  type CustomCharacter,
+} from '@nexora/shared';
+import {
+  MINOR_VIDEO,
+  POSSIBLE_MINOR,
+  interviewerMessages,
+  mentionsRealPerson,
+  sheetEditorMessages,
+  sheetWriterMessages,
+} from '@nexora/prompt-rules';
+import type { LlmAdapter } from '../ai/types';
+import { checkRealPerson } from '../video/realperson';
+
+/**
+ * Creator Studio AI 제작 도우미 (사내 LLM). 규칙 문구는 @nexora/prompt-rules (creator/writer.ts).
+ * LLM 결과는 그대로 믿지 않는다: 항목마다 길이를 자르고 스키마로 다시 검사한 뒤,
+ * 미성년·실존 인물 검사를 한 번 더 한다.
+ */
+
+const TEXT_LIMITS: Record<string, number> = {
+  name: 30, occupation: 40, personality: 300, bio: 500, openingLine: 400, nickname: 30, nationality: 30, outfit: 200,
+  likes: 200, dislikes: 200, habits: 200, values: 200, secret: 300, backstory: 600, relationship: 200, speechStyle: 200,
+  tagline: 80, lookPrompt: 500,
+};
+const LIST_LIMITS: Record<string, [number, number]> = { sampleLines: [5, 150], neverDo: [5, 120], tags: [8, 20] };
+/** LLM 이 고칠 수 있는 항목 (변수·이벤트·이미지·세계관은 손대지 않는다) */
+export const AI_EDITABLE = [...Object.keys(TEXT_LIMITS), ...Object.keys(LIST_LIMITS), 'gender', 'age', 'traits', 'style', 'scenarios', 'keywordBook'] as const;
+
+const str = (v: unknown, n: number) => (typeof v === 'string' && v.trim() ? v.replace(/\s+/g, ' ').trim().slice(0, n) : undefined);
+const strList = (v: unknown, count: number, n: number) =>
+  Array.isArray(v) ? v.map((x) => str(x, n)).filter((x): x is string => !!x).slice(0, count) : undefined;
+const slugify = (v: unknown, i: number) => {
+  const s = typeof v === 'string' ? v.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) : '';
+  return /^[a-z0-9]/.test(s) ? s : `story-${i + 1}`;
+};
+
+/** LLM JSON → 캐릭터 시트 후보 (잘린 값, 버린 항목 포함). base 는 이미 있는 값 (수정 때). */
+export function sanitizeSheet(raw: Record<string, unknown>, base?: Partial<CustomCharacter>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...(base ?? {}) };
+  for (const [k, n] of Object.entries(TEXT_LIMITS)) {
+    if (k in raw) { const v = str(raw[k], n); if (v) out[k] = v; else if (raw[k] === '' || raw[k] === null) delete out[k]; }
+  }
+  for (const [k, [count, n]] of Object.entries(LIST_LIMITS)) {
+    if (k in raw) { const v = strList(raw[k], count, n); if (v?.length) out[k] = v; else delete out[k]; }
+  }
+  if (raw.gender === 'FEMALE' || raw.gender === 'MALE') out.gender = raw.gender;
+  if ('age' in raw) { const age = Math.round(Number(raw.age)); if (Number.isFinite(age)) out.age = age; }
+  if (raw.traits && typeof raw.traits === 'object') {
+    const t = raw.traits as Record<string, unknown>;
+    const traits: Record<string, number> = {};
+    for (const k of CREATOR_TRAITS) { const v = Math.round(Number(t[k])); if (Number.isFinite(v)) traits[k] = Math.min(100, Math.max(0, v)); }
+    if (Object.keys(traits).length) out.traits = traits;
+  }
+  if (raw.style && typeof raw.style === 'object') {
+    const s = raw.style as Record<string, unknown>;
+    const style: Record<string, unknown> = { ...((base?.style as object) ?? {}) };
+    if (s.speech === 'formal' || s.speech === 'casual' || s.speech === 'auto') style.speech = s.speech;
+    if (s.narration === 'story' || s.narration === 'chat') style.narration = s.narration;
+    if (s.length === 'short' || s.length === 'medium' || s.length === 'long') style.length = s.length;
+    if (s.pov === 'first' || s.pov === 'third') style.pov = s.pov;
+    if (typeof s.emoji === 'boolean') style.emoji = s.emoji;
+    out.style = style;
+  }
+  if (Array.isArray(raw.scenarios)) {
+    const seen = new Set<string>();
+    out.scenarios = raw.scenarios.slice(0, 5).flatMap((x, i) => {
+      const d = (x ?? {}) as Record<string, unknown>;
+      let id = slugify(d.id ?? d.title, i);
+      while (seen.has(id)) id = `${id.slice(0, 20)}-${i}`;
+      const parsed = creatorScenarioSchema.safeParse({
+        id, title: str(d.title, 40) ?? `Story ${i + 1}`, setting: str(d.setting, 400) ?? '',
+        ...(str(d.genre, 40) ? { genre: str(d.genre, 40) } : {}),
+        ...(str(d.userRole, 120) ? { userRole: str(d.userRole, 120) } : {}),
+        ...(str(d.opening, 400) ? { opening: str(d.opening, 400) } : {}),
+        ...(str(d.ending, 160) ? { ending: str(d.ending, 160) } : {}),
+      });
+      if (!parsed.success) return [];
+      seen.add(id);
+      return [parsed.data];
+    });
+  }
+  if (Array.isArray(raw.keywordBook)) {
+    out.keywordBook = raw.keywordBook.slice(0, 20).flatMap((x) => {
+      const d = (x ?? {}) as Record<string, unknown>;
+      const parsed = creatorLoreSchema.safeParse({ keys: strList(d.keys, 5, 30) ?? [], content: str(d.content, 400) ?? '', ...(d.priority ? { priority: Math.min(5, Math.max(1, Math.round(Number(d.priority)) || 3)) } : {}) });
+      return parsed.success ? [parsed.data] : [];
+    });
+  }
+  return out;
+}
+
+export function readJsonObject(raw: string): Record<string, unknown> | null {
+  const json = raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1);
+  if (!json) return null;
+  try {
+    const v = JSON.parse(json) as unknown;
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+const blockedOf = (o: Record<string, unknown> | null): CreatorBlockedReason | undefined =>
+  o && 'blocked' in o ? (o.blocked === 'minor' ? 'minor' : o.blocked === 'real_person' ? 'real_person' : 'failed') : undefined;
+
+/** 사용자가 쓴 글 검사 (정규식) */
+export function inputBlockReason(text: string): CreatorBlockedReason | undefined {
+  if (POSSIBLE_MINOR.test(text)) return 'minor';
+  if (mentionsRealPerson(text)) return 'real_person';
+  return undefined;
+}
+
+/** 만들어진 시트 검사: 나이, 미성년으로 보이는 외모·직업, 실존 인물 이름 */
+export function sheetBlockReason(c: CustomCharacter): CreatorBlockedReason | undefined {
+  if (c.age < 19) return 'minor';
+  const surface = [c.occupation, c.tagline, c.lookPrompt, c.outfit, ...(c.tags ?? [])].filter(Boolean).join(' ');
+  if (MINOR_VIDEO.test(surface)) return 'minor';
+  if (mentionsRealPerson(`${c.name} ${c.lookPrompt ?? ''}`)) return 'real_person';
+  return undefined;
+}
+
+export interface CreatorWriterDeps { llm: LlmAdapter }
+
+export function createCreatorWriter({ llm }: CreatorWriterDeps) {
+  /** 사용자 입력 실존 인물 최종 판정 (사내 LLM). 애매하면 만들지 않는다. */
+  const realPersonGate = async (text: string, signal?: AbortSignal): Promise<CreatorBlockedReason | undefined> => {
+    try {
+      return (await checkRealPerson(llm, text, [], signal)) === 'real_person' ? 'real_person' : undefined;
+    } catch {
+      return 'failed';
+    }
+  };
+
+  return {
+    async generate(input: CreatorGenerateRequest, signal?: AbortSignal): Promise<CreatorGenerateResponse> {
+      const said = [input.idea, ...(input.interview ?? []).filter((m) => m.role === 'user').map((m) => m.content)].join('\n');
+      const pre = inputBlockReason(said) ?? (await realPersonGate(said, signal));
+      if (pre) return { blocked: pre };
+      const idea = input.interview?.length
+        ? `${input.idea}\n\nInterview with the creator:\n${input.interview.map((m) => `${m.role === 'user' ? 'Creator' : 'Writer'}: ${m.content}`).join('\n')}`
+        : input.idea;
+      const result = await llm.chat({
+        messages: sheetWriterMessages({ idea, ...(input.locale ? { locale: input.locale } : {}), ...(input.gender ? { gender: input.gender } : {}), ...(input.genre ? { genre: input.genre } : {}), ...(input.relationship ? { relationship: input.relationship } : {}) }),
+        temperature: 0.8,
+        maxOutputTokens: 3000,
+      }, signal);
+      const json = readJsonObject(result.content);
+      const blocked = blockedOf(json);
+      if (blocked) return { blocked };
+      if (!json) return { blocked: 'failed' };
+      const candidate = sanitizeSheet(json, { gender: input.gender ?? 'FEMALE', age: 25, mode: 'beginner', style: { narration: 'story' } });
+      if (typeof candidate.age === 'number' && candidate.age < 19) return { blocked: 'minor' };
+      const parsed = customCharacterSchema.safeParse(candidate);
+      if (!parsed.success) return { blocked: 'failed' };
+      const after = sheetBlockReason(parsed.data);
+      return after ? { blocked: after } : { data: parsed.data };
+    },
+
+    async edit(sheet: CustomCharacter, request: string, locale: string | undefined, signal?: AbortSignal): Promise<CreatorEditResponse> {
+      const pre = inputBlockReason(request) ?? (await realPersonGate(request, signal));
+      if (pre) return { blocked: pre };
+      const editable = Object.fromEntries(Object.entries(sheet).filter(([k]) => (AI_EDITABLE as readonly string[]).includes(k)));
+      const result = await llm.chat({ messages: sheetEditorMessages(editable, request, locale), temperature: 0.5, maxOutputTokens: 2500 }, signal);
+      const json = readJsonObject(result.content);
+      const blocked = blockedOf(json);
+      if (blocked) return { blocked };
+      const changes = json?.changes && typeof json.changes === 'object' ? (json.changes as Record<string, unknown>) : null;
+      if (!changes) return { blocked: 'failed' };
+      const allowed = Object.fromEntries(Object.entries(changes).filter(([k]) => (AI_EDITABLE as readonly string[]).includes(k)));
+      const candidate = sanitizeSheet(allowed, sheet);
+      if (typeof candidate.age === 'number' && candidate.age < 19) return { blocked: 'minor' };
+      const parsed = customCharacterSchema.safeParse(candidate);
+      if (!parsed.success) return { blocked: 'failed' };
+      const after = sheetBlockReason(parsed.data);
+      if (after) return { blocked: after };
+      const before = sheet as Record<string, unknown>;
+      const next = parsed.data as Record<string, unknown>;
+      const changed = [...new Set([...Object.keys(before), ...Object.keys(next)])].filter((k) => JSON.stringify(before[k]) !== JSON.stringify(next[k]));
+      return { data: parsed.data, changed, summary: str(json?.summary, 200) ?? '', lookChanged: changed.includes('lookPrompt') };
+    },
+
+    async interview(messages: { role: 'user' | 'assistant'; content: string }[], locale: string | undefined, signal?: AbortSignal): Promise<CreatorInterviewResponse> {
+      const said = messages.filter((m) => m.role === 'user').map((m) => m.content).join('\n');
+      const pre = said ? inputBlockReason(said) : undefined;
+      if (pre) return { blocked: pre };
+      const result = await llm.chat({ messages: interviewerMessages(messages, locale), temperature: 0.7, maxOutputTokens: 500 }, signal);
+      const json = readJsonObject(result.content);
+      const blocked = blockedOf(json);
+      if (blocked) return { blocked };
+      const reply = str(json?.reply, 800) ?? str(result.content, 800);
+      if (!reply) return { blocked: 'failed' };
+      return { reply, ready: json?.ready === true };
+    },
+  };
+}
+
+export type CreatorWriter = ReturnType<typeof createCreatorWriter>;

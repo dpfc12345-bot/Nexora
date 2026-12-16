@@ -68,3 +68,42 @@ export interface CreatorCharacterVersion {
 }
 
 export const restoreCreatorVersionSchema = z.object({ version: z.number().int().min(1) }).strict();
+
+// ── AI 제작 도우미 (사내 LLM) ──
+//   POST /v1/creator/generate   한 문장(또는 인터뷰 대화) → 캐릭터 시트 전체
+//   POST /v1/creator/edit       자연어 수정 → 바뀐 항목만 반영한 시트
+//   POST /v1/creator/interview  AI 작가와 대화하며 만들기 (질문 하나씩)
+const creatorLocale = z.enum(['ko', 'en', 'ja', 'zh', 'ar']).optional();
+export const CREATOR_IDEA_MAX = 400;
+export const CREATOR_INTERVIEW_MAX_MESSAGES = 14;
+
+export const creatorGenerateRequestSchema = z.object({
+  idea: z.string().trim().min(2).max(CREATOR_IDEA_MAX),
+  locale: creatorLocale,
+  gender: z.enum(['FEMALE', 'MALE']).optional(),
+  genre: z.string().trim().max(40).optional(),
+  relationship: z.string().trim().max(60).optional(),
+  /** 인터뷰로 만들 때: 지금까지의 대화 */
+  interview: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().trim().min(1).max(600) }).strict()).max(CREATOR_INTERVIEW_MAX_MESSAGES).optional(),
+}).strict();
+export type CreatorGenerateRequest = z.infer<typeof creatorGenerateRequestSchema>;
+
+export const creatorEditRequestSchema = z.object({
+  data: customCharacterSchema,
+  request: z.string().trim().min(2).max(200),
+  locale: creatorLocale,
+}).strict();
+export type CreatorEditRequest = z.infer<typeof creatorEditRequestSchema>;
+
+export const creatorInterviewRequestSchema = z.object({
+  messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().trim().min(1).max(600) }).strict()).max(CREATOR_INTERVIEW_MAX_MESSAGES),
+  locale: creatorLocale,
+}).strict();
+export type CreatorInterviewRequest = z.infer<typeof creatorInterviewRequestSchema>;
+
+export type CreatorBlockedReason = 'minor' | 'real_person' | 'failed';
+export type CreatorGenerateResponse = { data: CustomCharacter } | { blocked: CreatorBlockedReason };
+export type CreatorEditResponse =
+  | { data: CustomCharacter; changed: string[]; summary: string; /** 외모가 바뀌어 대표 이미지를 다시 만들어야 함 */ lookChanged: boolean }
+  | { blocked: CreatorBlockedReason };
+export type CreatorInterviewResponse = { reply: string; ready: boolean } | { blocked: CreatorBlockedReason };
