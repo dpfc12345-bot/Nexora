@@ -124,7 +124,7 @@ export function createVideoService({ llm, provider, store, dailyLimit, unlimited
       requestId: input.requestId,
       characterId: input.characterId,
       model: input.model,
-      provider: provider.name,
+      provider: provider.nameFor?.(input.model) ?? provider.name,
       providerModel: info.providerModel,
       prompt: input.prompt,
       durationSec: input.durationSec,
@@ -148,7 +148,7 @@ export function createVideoService({ llm, provider, store, dailyLimit, unlimited
       });
       job = await store.update(job.id, { status: 'RUNNING', providerJobId });
     } catch (err) {
-      console.error(`[video] ${provider.name} submit failed: ${err instanceof Error ? err.message : 'unknown'}`);
+      console.error(`[video] ${job.provider} submit failed: ${err instanceof Error ? err.message : 'unknown'}`);
       job = await store.update(job.id, { status: 'FAILED', error: 'The video could not be started.' });
     }
     return { kind: 'ok', job };
@@ -162,11 +162,11 @@ export function createVideoService({ llm, provider, store, dailyLimit, unlimited
       return store.update(job.id, { status: 'FAILED', error: 'The video took too long.' });
     }
     try {
-      const s = await provider.status({ id: job.id, providerJobId: job.providerJobId, createdAt: job.createdAt, aspectRatio: job.aspectRatio }, signal);
+      const s = await provider.status({ id: job.id, providerJobId: job.providerJobId, createdAt: job.createdAt, aspectRatio: job.aspectRatio, provider: job.provider }, signal);
       if (s.state === 'succeeded') return store.update(job.id, { status: 'SUCCEEDED', resultUrl: s.url });
       if (s.state === 'failed') return store.update(job.id, { status: 'FAILED', error: s.error.slice(0, 300) });
     } catch (err) {
-      console.error(`[video] ${provider.name} status failed: ${err instanceof Error ? err.message : 'unknown'}`);
+      console.error(`[video] ${job.provider} status failed: ${err instanceof Error ? err.message : 'unknown'}`);
     }
     return job;
   }

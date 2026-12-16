@@ -9,7 +9,7 @@ import { customCharacterSchema } from './qa-chat';
  */
 
 /** 영상 모델 계열. 실제 버전(예: 업체 API 의 모델 ID)은 서버 설정에서 정한다. */
-export const VIDEO_MODEL_IDS = ['seedance', 'wan', 'vivix'] as const;
+export const VIDEO_MODEL_IDS = ['seedance', 'wan', 'vivix', 'minimax'] as const;
 export type VideoModelId = (typeof VIDEO_MODEL_IDS)[number];
 
 export const VIDEO_ASPECT_RATIOS = ['9:16', '16:9', '1:1', '4:3', '3:4'] as const;
@@ -18,7 +18,8 @@ export type VideoAspectRatio = (typeof VIDEO_ASPECT_RATIOS)[number];
 /** 5~15초 (Vivix W1.2 가 지원하는 범위). 모델마다 실제로 되는 길이는 models 응답의 durations */
 export const VIDEO_DURATIONS = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] as const;
 
-export const VIDEO_RESOLUTIONS = ['720p', '1080p', '1440p'] as const;
+/** 480p·768p 는 MiniMax 화질. 1440p 는 MiniMax 의 '2K' 와 같다 */
+export const VIDEO_RESOLUTIONS = ['720p', '1080p', '1440p', '480p', '768p'] as const;
 export type VideoResolution = (typeof VIDEO_RESOLUTIONS)[number];
 const durationSchema = z.number().int().refine((n) => (VIDEO_DURATIONS as readonly number[]).includes(n));
 

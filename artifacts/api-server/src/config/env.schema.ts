@@ -89,7 +89,7 @@ export const apiEnvShape = {
 
   // ── 채팅 → 영상 만들기 ──
   /** 영상 생성 업체 어댑터. none = 미연결(생성 불가), mock = 개발용 테스트 영상(비용 0) */
-  VIDEO_PROVIDER: z.enum(['none', 'mock', 'vivix']).default('mock'),
+  VIDEO_PROVIDER: z.enum(['none', 'mock', 'vivix', 'minimax']).default('mock'),
   /** 회원·게스트 1명당 24시간 최대 생성 수 */
   VIDEO_DAILY_LIMIT: z.coerce.number().int().min(0).default(10),
   /** 테스트 기간: 하루 생성 수 제한을 끈다 (영상마다 업체 비용이 나가므로 기본은 꺼짐) */
@@ -100,6 +100,16 @@ export const apiEnvShape = {
   VIVIX_MODEL: z.enum(['vivix-w1.2', 'vivix-w1.2-fast', 'vivix-w1.2-ultrafast', 'vivix-w1.2-auto']).default('vivix-w1.2'),
   /** Vivix 해상도 (높을수록 비쌈) */
   VIVIX_RESOLUTION: z.enum(['720p', '1080p', '1440p']).default('720p'),
+  /** MiniMax 영상 생성 API 키 (platform.minimax.io 에서 발급). 값은 .env 에만. 키가 있으면 Vivix 와 함께 모델 목록에 나온다 */
+  MINIMAX_API_KEY: z.string().min(1).optional(),
+  /** MiniMax 모델 (H3 계열). Lite 가 가장 저렴 */
+  MINIMAX_MODEL: z.enum(['MiniMax-H3', 'MiniMax-H3-Highspeed', 'MiniMax-H3-Lite', 'MiniMax-H3-Max', 'MiniMax-H3-Max-Turbo', 'MiniMax-H3-MG', 'MiniMax-H3-NC']).default('MiniMax-H3-Lite'),
+  /** MiniMax 기본 화질: 480p / 768p / 1440p(=2K, MiniMax-H3·MG 만) */
+  MINIMAX_RESOLUTION: z.enum(['480p', '768p', '1440p']).default('768p'),
+  /** MiniMax 영상에 소리 넣기 (기본 끔) */
+  MINIMAX_AUDIO: booleanString().default(false),
+  /** 중국 본토 계정이면 https://api.minimax.cn (계정·키가 따로다). 비우면 https://api.minimax.io */
+  MINIMAX_BASE_URL: z.url().optional(),
 
   // ── 구글 로그인 (Google Cloud Console → OAuth 클라이언트 ID, 웹 애플리케이션) ──
   /** 세 값이 모두 있어야 켜진다. 비어 있으면 앱의 구글 버튼은 '준비 중'으로 보인다. */
@@ -146,6 +156,9 @@ export const apiEnvSchema = z.object(apiEnvShape).superRefine((env, ctx) => {
   checkLlmUrl(env, ctx);
   if (env.VIDEO_PROVIDER === 'vivix' && !env.VIVIX_API_KEY) {
     ctx.addIssue({ code: 'custom', path: ['VIVIX_API_KEY'], message: 'VIDEO_PROVIDER=vivix 이면 VIVIX_API_KEY 가 필요합니다.' });
+  }
+  if (env.VIDEO_PROVIDER === 'minimax' && !env.MINIMAX_API_KEY) {
+    ctx.addIssue({ code: 'custom', path: ['MINIMAX_API_KEY'], message: 'VIDEO_PROVIDER=minimax 이면 MINIMAX_API_KEY 가 필요합니다.' });
   }
   if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
     ctx.addIssue({

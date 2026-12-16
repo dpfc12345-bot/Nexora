@@ -66,7 +66,7 @@ function wanPrompt(scene: VideoScene): string {
 }
 
 /** Vivix W1.2: [0-3s] 표기는 문서에 없어서 대략적인 초는 괄호로만. 부정 프롬프트 칸이 없어 금지 사항은 끝에 쓴다. */
-function vivixPrompt(scene: VideoScene): string {
+function vivixPrompt(scene: VideoScene, closing: string = VIDEO_CLOSING.vivix): string {
   const order = (i: number, n: number) => (i === 0 ? 'First' : i === n - 1 ? 'Finally' : 'Then');
   const shots = scene.shots.map((s, i) =>
     `${order(i, scene.shots.length)} (about ${s.start}-${s.end}s)${s.camera ? `, ${lower(s.camera.replace(/[.:]+$/, ''))}` : ''}: ${sentence(s.action)}${spokenLine(scene, s)}`);
@@ -82,7 +82,7 @@ function vivixPrompt(scene: VideoScene): string {
     dialogueNote(scene),
     tastefulNote(scene),
     PROP_SCALE,
-    VIDEO_CLOSING.vivix,
+    closing,
   ].filter(Boolean).join('\n');
 }
 
@@ -94,6 +94,9 @@ export function formatVideoPrompt(model: VideoModelId, scene: VideoScene): { pro
       return { prompt: wanPrompt(scene), negativePrompt: wanNegativePrompt(scene) };
     case 'vivix':
       return { prompt: vivixPrompt(scene) };
+    case 'minimax':
+      // MiniMax 도 Vivix 처럼 자연스러운 문장 프롬프트를 잘 따른다
+      return { prompt: vivixPrompt(scene, VIDEO_CLOSING.minimax) };
   }
 }
 

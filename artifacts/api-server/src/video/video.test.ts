@@ -10,7 +10,8 @@ import type { CharacterPersona } from '../conversation/types';
 import { applyCast, buildSceneMessages, chatLanguage, exampleCuts, normalizeShots, parseScene, REFERENCE_LOOK, withReferenceLook } from './scene';
 import { VivixVideoProvider } from './vivix';
 import { formatVideoPrompt, mentionsRealPerson, promptBlockReason } from './prompts';
-import { MockVideoProvider } from './provider';
+import { createVideoProvider, MockVideoProvider, MultiVideoProvider } from './provider';
+import { MinimaxVideoProvider, type MinimaxError } from './minimax';
 import { buildIdeasMessages, parseIdeas } from './ideas';
 import { createInMemoryVideoJobStore } from './store';
 import { createVideoService } from './service';
@@ -158,10 +159,10 @@ describe('video prompts', () => {
 });
 
 describe('every model gets the same rules', () => {
-  it('Seedance, Wan and Vivix prompts carry the same cast, look, tasteful, prop-size and no-text rules', async () => {
+  it('Seedance, Wan, Vivix and MiniMax prompts carry the same cast, look, tasteful, prop-size and no-text rules', async () => {
     const rules = await import('@nexora/prompt-rules');
     const s = withReferenceLook(scene, true, 'pink chin-length bob');
-    for (const m of ['seedance', 'wan', 'vivix'] as const) {
+    for (const m of ['seedance', 'wan', 'vivix', 'minimax'] as const) {
       const p = formatVideoPrompt(m, s).prompt;
       expect(p, m).toContain(rules.TASTEFUL_MOTION);
       expect(p, m).toContain(rules.PROP_SCALE);
@@ -459,5 +460,102 @@ describe('Vivix provider', () => {
     const [info] = new VivixVideoProvider({ apiKey: 'k', model: 'vivix-w1.2', resolution: '1080p' }).models();
     expect(info!.durations).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
     expect(info!.resolutions).toEqual(['1080p', '720p', '1440p']);
+  });
+});
+
+describe('MiniMax provider', () => {
+  type Call = { url: string; init: RequestInit };
+  const fakeFetch = (calls: Call[], replies: Record<string, { status?: number; body: unknown }>) => (async (url: string | URL, init: RequestInit = {}) => {
+    calls.push({ url: String(url), init });
+    const key = Object.keys(replies).find((k) => String(url).includes(k));
+    const r = key ? replies[key]! : { status: 404, body: { type: 'error', error: { type: 'not_found', message: 'nope' } } };
+    return new Response(JSON.stringify(r.body), { status: r.status ?? 200, headers: { 'Content-Type': 'application/json' } });
+  }) as typeof fetch;
+  const base = { id: 'j1', model: 'minimax' as const, providerModel: 'MiniMax-H3-Lite', prompt: 'Yuna smiles.', durationSec: 8, aspectRatio: '9:16' as const, resolution: '768p' as const };
+
+  it('sends the prompt and the character picture as a reference image, silent by default', async () => {
+    const calls: Call[] = [];
+    const mm = new MinimaxVideoProvider({ apiKey: 'test-key', model: 'MiniMax-H3-Lite', resolution: '768p', fetchImpl: fakeFetch(calls, {
+      '/v2/video_generation': { body: { task_id: '424010985738629' } },
+    }) });
+    expect(await mm.submit({ ...base, imagePath: portraitPath('yuna')! })).toEqual({ providerJobId: '424010985738629' });
+    expect(calls.map((c) => c.url)).toEqual(['https://api.minimax.io/v2/video_generation']);
+    expect((calls[0]!.init.headers as Record<string, string>).Authorization).toBe('Bearer test-key');
+    const body = JSON.parse(String(calls[0]!.init.body));
+    expect(body).toMatchObject({ model: 'MiniMax-H3-Lite', resolution: '768P', duration: 8, ratio: '9:16', generate_audio: false });
+    expect(body.content[0].type).toBe('text');
+    expect(body.content[0].text).toMatch(/^Image 1 shows ONLY the main character/);
+    expect(body.content[1]).toMatchObject({ type: 'image_url', role: 'reference_image' });
+    expect(body.content[1].image_url.url).toMatch(/^data:image\/(png|jpeg|webp);base64,/);
+  });
+  it('maps 1440p to 2K and leaves out the image when there is none', async () => {
+    const calls: Call[] = [];
+    const mm = new MinimaxVideoProvider({ apiKey: 'k', model: 'MiniMax-H3', resolution: '768p', baseUrl: 'https://api.minimax.cn/', fetchImpl: fakeFetch(calls, { '/v2/video_generation': { body: { task_id: 't1' } } }) });
+    await mm.submit({ ...base, providerModel: 'MiniMax-H3', resolution: '1440p', prompt: 'Yuna, exactly as in Image 1 (same face, same hair colour, hair length and hairstyle, same body and outfit), smiles.' });
+    expect(calls[0]!.url).toBe('https://api.minimax.cn/v2/video_generation');
+    const body = JSON.parse(String(calls[0]!.init.body));
+    expect(body.resolution).toBe('2K');
+    expect(body.content).toHaveLength(1);
+    expect(body.content[0].text).not.toContain('Image 1');
+  });
+  it('maps task status (wrapped or flat) and hides vendor error text', async () => {
+    const make = (body: unknown) => new MinimaxVideoProvider({ apiKey: 'k', model: 'MiniMax-H3-Lite', resolution: '768p', fetchImpl: fakeFetch([], { '/v2/query/video_generation/': { body } }) });
+    expect(await make({ task: { status: 'running' } }).status({ providerJobId: 't1' })).toEqual({ state: 'running' });
+    expect(await make({ task: { status: 'queued' } }).status({ providerJobId: 't1' })).toEqual({ state: 'running' });
+    expect(await make({ task: { status: 'succeeded', content: { url: 'https://cdn.minimax.example/a.mp4' } } }).status({ providerJobId: 't1' })).toEqual({ state: 'succeeded', url: 'https://cdn.minimax.example/a.mp4' });
+    expect(await make({ status: 'succeeded', content: { url: 'https://cdn.minimax.example/b.mp4' } }).status({ providerJobId: 't1' })).toEqual({ state: 'succeeded', url: 'https://cdn.minimax.example/b.mp4' });
+    const failed = await make({ task: { status: 'failed', error: { code: '1026', message: 'video description contains sensitive content' } } }).status({ providerJobId: 't1' });
+    expect(failed.state).toBe('failed');
+    expect(JSON.stringify(failed)).not.toContain('sensitive content');
+  });
+  it('throws on an error response (e.g. moderation 422) without the vendor message', async () => {
+    const mm = new MinimaxVideoProvider({ apiKey: 'k', model: 'MiniMax-H3-Lite', resolution: '768p', fetchImpl: fakeFetch([], {
+      '/v2/video_generation': { status: 422, body: { type: 'error', error: { type: 'unprocessable_entity_error', message: 'input contains sensitive content (1026)', http_code: '422' } } },
+    }) });
+    const err = await mm.submit(base).then(() => null, (e: unknown) => e as MinimaxError);
+    expect(err?.rejectedContent).toBe(true);
+    expect(err?.code).toBe('1026');
+    expect(err?.message).not.toContain('sensitive');
+  });
+  it('lists only the resolutions the model supports, default first', () => {
+    expect(new MinimaxVideoProvider({ apiKey: 'k', model: 'MiniMax-H3-Lite', resolution: '480p' }).models()[0]!.resolutions).toEqual(['480p', '768p']);
+    expect(new MinimaxVideoProvider({ apiKey: 'k', model: 'MiniMax-H3', resolution: '1440p' }).models()[0]!.resolutions).toEqual(['1440p', '768p', '480p']);
+    // 모델이 못 하는 화질을 기본으로 적으면 되는 화질로 바꾼다
+    expect(new MinimaxVideoProvider({ apiKey: 'k', model: 'MiniMax-H3-Lite', resolution: '1440p' }).models()[0]!.resolutions[0]).toBe('768p');
+  });
+});
+
+describe('several video providers together', () => {
+  it('turns on every provider that has a key, with VIDEO_PROVIDER first', () => {
+    const both = createVideoProvider({ VIDEO_PROVIDER: 'vivix', VIVIX_API_KEY: 'a', MINIMAX_API_KEY: 'b' });
+    expect(both.name).toBe('vivix');
+    expect(both.models().map((m) => m.id)).toEqual(['vivix', 'minimax']);
+    expect(both.nameFor?.('minimax')).toBe('minimax');
+    const mmFirst = createVideoProvider({ VIDEO_PROVIDER: 'minimax', VIVIX_API_KEY: 'a', MINIMAX_API_KEY: 'b' });
+    expect(mmFirst.models().map((m) => m.id)).toEqual(['minimax', 'vivix']);
+    expect(createVideoProvider({ VIDEO_PROVIDER: 'minimax', MINIMAX_API_KEY: 'b' }).name).toBe('minimax');
+  });
+  it('does not silently switch to another vendor when the chosen one has no key', () => {
+    expect(createVideoProvider({ VIDEO_PROVIDER: 'minimax', VIVIX_API_KEY: 'a' }).name).toBe('none');
+    expect(createVideoProvider({ VIDEO_PROVIDER: 'vivix', MINIMAX_API_KEY: 'b' }).name).toBe('none');
+  });
+  it('mock shows both models at no cost', () => {
+    expect(createVideoProvider({ VIDEO_PROVIDER: 'mock', MINIMAX_API_KEY: 'b' }).models().map((m) => [m.id, m.providerModel])).toEqual([['vivix', 'mock'], ['minimax', 'mock']]);
+  });
+  it('records which vendor made a job and asks that vendor for its status', async () => {
+    const seen: string[] = [];
+    const fake = (name: string, id: 'vivix' | 'minimax') => ({
+      name,
+      models: () => [{ ...new MockVideoProvider(0).models().find((m) => m.id === id)!, providerModel: `${name}-model` }],
+      submit: async () => { seen.push(`submit:${name}`); return { providerJobId: `${name}-job` }; },
+      status: async () => { seen.push(`status:${name}`); return { state: 'succeeded' as const, url: `https://${name}.example/v.mp4` }; },
+    });
+    const svc = createVideoService({ llm: fakeLlm('', 'FICTIONAL'), provider: new MultiVideoProvider([fake('vivix', 'vivix'), fake('minimax', 'minimax')]), store: createInMemoryVideoJobStore(), dailyLimit: 5 });
+    const owner = { kind: 'guest' as const, id: 't' };
+    const r = await svc.createJob(owner, { requestId: 'req_mmmmmmmmmmmm', characterId: 'yuna', model: 'minimax', prompt: 'Yuna smiles at the camera.', durationSec: 6, aspectRatio: '9:16', resolution: '768p' });
+    expect(r.kind === 'ok' && [r.job.provider, r.job.providerModel, r.job.providerJobId]).toEqual(['minimax', 'minimax-model', 'minimax-job']);
+    if (r.kind !== 'ok') return;
+    expect((await svc.getJob(owner, r.job.id))?.resultUrl).toBe('https://minimax.example/v.mp4');
+    expect(seen).toEqual(['submit:minimax', 'status:minimax']);
   });
 });

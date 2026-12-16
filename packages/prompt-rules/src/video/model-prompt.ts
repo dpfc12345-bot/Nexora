@@ -32,6 +32,7 @@ export const VIDEO_CLOSING = {
   seedance: COMMON_CLOSING,
   wan: `${COMMON_CLOSING} High detail, 24fps.`,
   vivix: COMMON_CLOSING,
+  minimax: COMMON_CLOSING,
 } as const;
 
 /**

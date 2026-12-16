@@ -1,8 +1,9 @@
-import { VIDEO_ASPECT_RATIOS, VIDEO_DURATIONS, VIDEO_RESOLUTIONS, type VideoAspectRatio, type VideoModelId, type VideoModelInfo, type VideoResolution } from '@nexora/shared';
+import { VIDEO_ASPECT_RATIOS, VIDEO_DURATIONS, type VideoAspectRatio, type VideoModelId, type VideoModelInfo, type VideoResolution } from '@nexora/shared';
 import { VivixVideoProvider } from './vivix';
+import { MinimaxVideoProvider, minimaxModelInfo } from './minimax';
 
 /**
- * 외부 영상 생성 업체 어댑터 (Seedance, Wan 등).
+ * 외부 영상 생성 업체 어댑터 (Vivix, MiniMax 등).
  * 새 업체를 붙일 때: 이 인터페이스를 구현하고 env.schema 의 VIDEO_PROVIDER 에 이름을 추가한 뒤
  * createVideoProvider 에서 연결한다. 실제 유료 호출은 업체·예상 비용 승인 후에만 켠다.
  * 참조 이미지를 올리는 업체는 submit 에서 withReferenceImage(@nexora/prompt-rules)로 프롬프트를 맞춘다 (Vivix 와 같게).
@@ -29,11 +30,22 @@ export type VideoProviderStatus =
   | { state: 'succeeded'; url: string }
   | { state: 'failed'; error: string };
 
+export interface VideoJobRef {
+  id: string;
+  providerJobId: string;
+  createdAt: Date;
+  aspectRatio: string;
+  /** 작업을 만든 업체 이름 (여러 업체를 같이 쓸 때 상태를 물을 곳) */
+  provider?: string;
+}
+
 export interface VideoProvider {
   readonly name: string;
   models(): VideoModelInfo[];
   submit(input: VideoSubmitInput, signal?: AbortSignal): Promise<{ providerJobId: string }>;
-  status(job: { id: string; providerJobId: string; createdAt: Date; aspectRatio: string }, signal?: AbortSignal): Promise<VideoProviderStatus>;
+  status(job: VideoJobRef, signal?: AbortSignal): Promise<VideoProviderStatus>;
+  /** 이 모델을 실제로 만드는 업체 이름 (작업에 기록). 업체가 하나면 name 과 같다 */
+  nameFor?(model: VideoModelId): string;
 }
 
 /**
@@ -47,6 +59,9 @@ export const VIVIX_USD_PER_SECOND: Record<string, Partial<Record<VideoResolution
   'vivix-w1.2-ultrafast': { '720p': 0.028, '1080p': 0.04, '1440p': 0.06 },
 };
 
+/** Vivix 가 되는 화질 (480p·768p 는 MiniMax 전용) */
+const VIVIX_RESOLUTIONS: VideoResolution[] = ['720p', '1080p', '1440p'];
+
 export function vivixModelInfo(providerModel: string, defaultResolution: VideoResolution = '720p'): VideoModelInfo {
   const usd = VIVIX_USD_PER_SECOND[providerModel];
   return {
@@ -55,12 +70,12 @@ export function vivixModelInfo(providerModel: string, defaultResolution: VideoRe
     aspectRatios: [...VIDEO_ASPECT_RATIOS],
     imageReference: true,
     // 기본 화질을 맨 앞에
-    resolutions: [defaultResolution, ...VIDEO_RESOLUTIONS.filter((r) => r !== defaultResolution)],
+    resolutions: [defaultResolution, ...VIVIX_RESOLUTIONS.filter((r) => r !== defaultResolution)],
     ...(usd ? { usdPerSecond: usd } : {}),
   };
 }
 
-const BASE_MODELS: Omit<VideoModelInfo, 'providerModel'>[] = [vivixModelInfo('vivix-w1.2')];
+const BASE_MODELS: Omit<VideoModelInfo, 'providerModel'>[] = [vivixModelInfo('vivix-w1.2'), minimaxModelInfo('MiniMax-H3-Lite')];
 
 /** 비용 0. 몇 초 뒤 '완료'되고, 이 API 가 그린 움직이는 테스트 그림(SVG)을 결과로 준다. */
 export class MockVideoProvider implements VideoProvider {
@@ -88,20 +103,65 @@ export class UnconfiguredVideoProvider implements VideoProvider {
   async status(): Promise<VideoProviderStatus> { return { state: 'failed', error: 'No video provider is configured' }; }
 }
 
+/**
+ * 여러 업체를 같이 쓴다 (예: Vivix + MiniMax). 모델 목록은 합치고, 생성·상태 조회는 모델을 만든 업체로 보낸다.
+ * 이름은 첫 업체(VIDEO_PROVIDER) 이름이다.
+ */
+export class MultiVideoProvider implements VideoProvider {
+  readonly name: string;
+  constructor(private readonly providers: VideoProvider[]) {
+    if (!providers.length) throw new Error('MultiVideoProvider needs at least one provider');
+    this.name = providers[0]!.name;
+  }
+  private byModel(model: VideoModelId): VideoProvider {
+    return this.providers.find((p) => p.models().some((m) => m.id === model)) ?? this.providers[0]!;
+  }
+  models(): VideoModelInfo[] {
+    return this.providers.flatMap((p) => p.models());
+  }
+  nameFor(model: VideoModelId): string {
+    return this.byModel(model).name;
+  }
+  submit(input: VideoSubmitInput, signal?: AbortSignal) {
+    return this.byModel(input.model).submit(input, signal);
+  }
+  status(job: VideoJobRef, signal?: AbortSignal) {
+    const p = this.providers.find((x) => x.name === job.provider) ?? this.providers[0]!;
+    return p.status(job, signal);
+  }
+}
+
+export type VideoProviderName = 'none' | 'mock' | 'vivix' | 'minimax';
+
 export function createVideoProvider(env: {
-  VIDEO_PROVIDER?: 'none' | 'mock' | 'vivix';
+  VIDEO_PROVIDER?: VideoProviderName;
   VIVIX_API_KEY?: string;
   VIVIX_MODEL?: string;
   VIVIX_RESOLUTION?: '720p' | '1080p' | '1440p';
+  MINIMAX_API_KEY?: string;
+  MINIMAX_MODEL?: string;
+  MINIMAX_RESOLUTION?: '480p' | '768p' | '1440p';
+  MINIMAX_AUDIO?: boolean;
+  MINIMAX_BASE_URL?: string;
 }): VideoProvider {
-  switch (env.VIDEO_PROVIDER ?? 'mock') {
-    case 'mock': return new MockVideoProvider();
-    case 'vivix':
-      if (!env.VIVIX_API_KEY) return new UnconfiguredVideoProvider();
-      return new VivixVideoProvider({ apiKey: env.VIVIX_API_KEY, model: env.VIVIX_MODEL ?? 'vivix-w1.2', resolution: env.VIVIX_RESOLUTION ?? '720p' });
-    case 'none':
-    default: return new UnconfiguredVideoProvider();
-  }
+  const primary = env.VIDEO_PROVIDER ?? 'mock';
+  if (primary === 'mock') return new MockVideoProvider();
+  if (primary === 'none') return new UnconfiguredVideoProvider();
+  // 실제 업체: VIDEO_PROVIDER 를 맨 앞(기본 모델)에 두고, 키가 있는 다른 업체도 같이 켠다
+  const vivix = env.VIVIX_API_KEY
+    ? new VivixVideoProvider({ apiKey: env.VIVIX_API_KEY, model: env.VIVIX_MODEL ?? 'vivix-w1.2', resolution: env.VIVIX_RESOLUTION ?? '720p' })
+    : undefined;
+  const minimax = env.MINIMAX_API_KEY
+    ? new MinimaxVideoProvider({
+      apiKey: env.MINIMAX_API_KEY, model: env.MINIMAX_MODEL ?? 'MiniMax-H3-Lite', resolution: env.MINIMAX_RESOLUTION ?? '768p',
+      audio: env.MINIMAX_AUDIO ?? false, ...(env.MINIMAX_BASE_URL ? { baseUrl: env.MINIMAX_BASE_URL } : {}),
+    })
+    : undefined;
+  const candidates: (VideoProvider | undefined)[] = primary === 'minimax' ? [minimax, vivix] : [vivix, minimax];
+  const ordered = candidates.filter((p): p is VideoProvider => !!p);
+  // 고른 업체의 키가 없으면 다른 업체로 몰래 바꾸지 않는다
+  if (!ordered.length || ordered[0]!.name !== primary) return new UnconfiguredVideoProvider();
+  return ordered.length === 1 ? ordered[0]! : new MultiVideoProvider(ordered);
 }
 
 const xml = (s: string) => s.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' })[c]!);
