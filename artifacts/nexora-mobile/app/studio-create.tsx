@@ -43,16 +43,15 @@ function StudioStart() {
   const f = STUDIO_COPY_X[locale].flow;
   const { creator: creatorOps } = useContent();
 
-  // 고를 수 있는 것: AI 작가와 대화하며 만들기(맨 위) + 간편·상세·전문가
-  const [picked, setPicked] = useState<CreatorMode | 'interview'>('beginner');
-  const mode = allowedMode(creatorOps.modes, picked === 'interview' ? 'beginner' : picked);
+  // 모드: 간편·상세·전문가. (AI 작가와 대화하며 만들기는 모드가 아니라 위쪽의 따로 된 카드)
+  const [picked, setPicked] = useState<CreatorMode>('beginner');
+  const mode = allowedMode(creatorOps.modes, picked);
   const modeTabs = (['beginner', 'advanced', 'professional'] as const).filter((k) => creatorOps.modes[k]);
-  type PickCard = { key: CreatorMode | 'interview'; label: string; sub: string; forWho: string; has: string; icon: keyof typeof Ionicons.glyphMap; level: number; ai: number };
+  type PickCard = { key: CreatorMode; label: string; sub: string; forWho: string; has: string; icon: keyof typeof Ionicons.glyphMap; level: number; ai: number };
   const cards: PickCard[] = [
-    ...(creatorOps.aiWriter ? [{ key: 'interview' as const, label: f.interview.label, sub: f.interview.sub, forWho: f.interview.for, has: f.interview.has, icon: 'chatbubbles' as const, level: 1, ai: 7 }] : []),
     ...modeTabs.map((k): PickCard => ({ key: k, label: c.modes[k], sub: c.modeSub[k], forWho: c.modeFor[k], has: c.modeHas[k], icon: k === 'beginner' ? 'sparkles' : k === 'advanced' ? 'options' : 'git-network', level: k === 'beginner' ? 1 : k === 'advanced' ? 2 : 3, ai: k === 'beginner' ? 9 : k === 'advanced' ? 5 : 2 })),
   ];
-  const pickedKey = picked === 'interview' && creatorOps.aiWriter ? 'interview' : mode;
+  const pickedKey = mode;
   const pickedCard = cards.find((x) => x.key === pickedKey);
   const [step, setStep] = useState<'pick' | 'make'>(cards.length > 1 ? 'pick' : 'make');
   const [mine, setMine] = useState({ name: '', age: '25', occupation: '', personality: '', relationship: '', speechStyle: '', backstory: '' });
@@ -156,6 +155,8 @@ function StudioStart() {
         <Text accessibilityRole="header" style={{ color: colors.foreground, fontSize: 22, fontWeight: W.bold, lineHeight: 30, textAlign: ta }}>{step === 'pick' ? c.startTitle : mode === 'advanced' ? f.advTitle : mode === 'professional' ? f.proTitle : c.startTitle}</Text>
         <Text style={{ color: colors.mutedForeground, fontSize: 13, lineHeight: 19, marginTop: 6, textAlign: ta }}>{step === 'pick' ? c.startSub : mode === 'advanced' ? f.advSub : mode === 'professional' ? f.proSub : c.startSub}</Text>
 
+        {step === 'pick' && creatorOps.aiWriter ? <InterviewCard onPress={() => router.push(`/studio-interview?mode=${mode}`)} /> : null}
+
         {step === 'pick' && cards.length > 1 ? (
           <View testID="studio-create-mode" style={{ marginTop: 18 }}>
             <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold, marginBottom: 8, textAlign: ta }}>{c.modePick}</Text>
@@ -201,7 +202,7 @@ function StudioStart() {
             </View>
             <Text style={{ color: colors.mutedForeground, fontSize: 11.5, lineHeight: 17, marginTop: 4, textAlign: 'center' }}>{c.modePickSub}</Text>
             <Button testID="studio-mode-next" label={`${f.next} · ${pickedCard?.label ?? c.modes[mode]}`} icon={isRTL ? 'arrow-back' : 'arrow-forward'}
-              onPress={() => { setError(null); if (pickedKey === 'interview') router.push(`/studio-interview?mode=${mode}`); else setStep('make'); }} style={{ marginTop: 14 }} />
+              onPress={() => { setError(null); setStep('make'); }} style={{ marginTop: 14 }} />
           </View>
         ) : null}
 
@@ -299,6 +300,7 @@ function StudioStart() {
         <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold, marginTop: 26, marginBottom: 10, textAlign: ta }}>{c.otherWays}</Text>
         <View style={{ gap: 10 }}>
           {mode !== 'professional' ? <OptionCard testID="studio-way-manual" icon="create-outline" title={c.manual} sub={c.manualSub} onPress={() => { setStudioDraft({ mode }); router.push(`/studio-edit?draft=1&mode=${mode}`); }} /> : null}
+          {creatorOps.aiWriter && cards.length <= 1 ? <OptionCard testID="studio-way-interview" icon="chatbubbles-outline" title={f.interview.label} sub={f.interview.sub} onPress={() => router.push(`/studio-interview?mode=${mode}`)} /> : null}
           <OptionCard testID="studio-way-import" icon="download-outline" title={c.importTitle} sub={c.importSub} onPress={() => setImportOpen((v) => !v)} />
         </View>
         {importOpen ? (
@@ -322,6 +324,12 @@ const styles = StyleSheet.create({
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   wrap: { paddingHorizontal: 16, paddingTop: 8, width: '100%', maxWidth: 560, alignSelf: 'center' },
   card: { borderWidth: 1, borderRadius: 20, padding: 14, marginTop: 16 },
+  interview: { marginTop: 18, borderRadius: 20, padding: 16, overflow: 'hidden', minHeight: 150 },
+  interviewCta: { alignSelf: 'flex-start', alignItems: 'center', gap: 4, backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, marginTop: 12 },
+  miniChat: { position: 'absolute', top: 18, width: 120, height: 120, opacity: 0.9 },
+  miniBubble: { position: 'absolute', borderRadius: 12, paddingHorizontal: 9, paddingVertical: 8 },
+  typing: { position: 'absolute', left: 0, flexDirection: 'row', gap: 4, backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7 },
+  typingDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.8)' },
   modeCard: { borderWidth: 1.5, borderRadius: 18, padding: 14, overflow: 'hidden' },
   modeIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 7, height: 7, borderRadius: 4 },
@@ -335,13 +343,12 @@ const styles = StyleSheet.create({
 });
 
 /** 모드 카드 배경: 은은한 색 번짐 + 큰 그림 몇 개를 희미하게 (글 읽기를 방해하지 않게 오른쪽 아래에) */
-const CARD_ART: Record<CreatorMode | 'interview', { tint: string; icons: { name: keyof typeof Ionicons.glyphMap; size: number; right: number; bottom: number; rotate: string }[] }> = {
-  interview: { tint: '#c084fc', icons: [{ name: 'chatbubbles', size: 120, right: -18, bottom: -26, rotate: '-12deg' }, { name: 'chatbubble-ellipses', size: 54, right: 104, bottom: 18, rotate: '10deg' }, { name: 'create', size: 34, right: 70, bottom: 86, rotate: '-8deg' }] },
+const CARD_ART: Record<CreatorMode, { tint: string; icons: { name: keyof typeof Ionicons.glyphMap; size: number; right: number; bottom: number; rotate: string }[] }> = {
   beginner: { tint: '#5cc8ff', icons: [{ name: 'sparkles', size: 124, right: -16, bottom: -24, rotate: '8deg' }, { name: 'star', size: 40, right: 108, bottom: 30, rotate: '-14deg' }, { name: 'star', size: 24, right: 84, bottom: 96, rotate: '18deg' }] },
   advanced: { tint: '#ffb547', icons: [{ name: 'color-palette', size: 118, right: -20, bottom: -26, rotate: '-10deg' }, { name: 'brush', size: 50, right: 104, bottom: 20, rotate: '24deg' }, { name: 'pencil', size: 30, right: 76, bottom: 92, rotate: '-20deg' }] },
   professional: { tint: '#f2547f', icons: [{ name: 'git-network', size: 122, right: -18, bottom: -24, rotate: '6deg' }, { name: 'game-controller', size: 52, right: 106, bottom: 22, rotate: '-12deg' }, { name: 'layers', size: 30, right: 78, bottom: 94, rotate: '14deg' }] },
 };
-function CardArt({ kind, on }: { kind: CreatorMode | 'interview'; on: boolean }) {
+function CardArt({ kind, on }: { kind: CreatorMode; on: boolean }) {
   const art = CARD_ART[kind];
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -351,6 +358,51 @@ function CardArt({ kind, on }: { kind: CreatorMode | 'interview'; on: boolean })
           style={{ position: 'absolute', right: ic.right, bottom: ic.bottom, opacity: (on ? 0.2 : 0.12) - i * 0.02, transform: [{ rotate: ic.rotate }] }} />
       ))}
     </View>
+  );
+}
+
+/**
+ * AI 작가와 대화하며 만들기: 모드와 다른 방식이라 따로 된 카드 (보라→분홍 그라데이션 + 오른쪽에 말풍선이 오가는 그림).
+ * 누르면 바로 대화가 시작된다.
+ */
+function InterviewCard({ onPress }: { onPress: () => void }) {
+  const colors = useColors();
+  const { ta, row, isRTL } = useDir();
+  const { locale } = useLocale();
+  const t = STUDIO_COPY_X[locale].flow.interview;
+  const bubble = (side: 'l' | 'r', w: number, lines: number[], top: number) => (
+    <View style={[styles.miniBubble, side === 'l'
+      ? { left: 0, backgroundColor: 'rgba(255,255,255,0.16)', borderBottomLeftRadius: 4 }
+      : { right: 0, backgroundColor: 'rgba(255,255,255,0.34)', borderBottomRightRadius: 4 }, { top, width: w }]}>
+      {lines.map((l, i) => <View key={i} style={{ height: 4, borderRadius: 2, width: `${l}%`, backgroundColor: 'rgba(255,255,255,0.75)', marginTop: i ? 4 : 0 }} />)}
+    </View>
+  );
+  return (
+    <Pressable testID="studio-way-interview" accessibilityRole="button" accessibilityLabel={`${t.label}. ${t.sub}`} onPress={onPress}
+      style={({ pressed }) => [styles.interview, { transform: [{ scale: pressed ? 0.99 : 1 }] }]}>
+      <LinearGradient colors={['#7c3aed', '#c026d3', '#f2547f']} locations={[0, 0.6, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <View pointerEvents="none" style={[styles.miniChat, isRTL ? { left: 14 } : { right: 14 }]}>
+        {bubble('l', 92, [90, 60], 0)}
+        {bubble('r', 70, [80], 34)}
+        {bubble('l', 84, [85, 45], 58)}
+        <View style={[styles.typing, { top: 96 }]}>
+          {[0, 1, 2].map((d) => <View key={d} style={styles.typingDot} />)}
+        </View>
+      </View>
+      <View style={{ maxWidth: '62%' }}>
+        <View style={[row, { alignItems: 'center', gap: 6 }]}>
+          <Ionicons name="chatbubbles" size={16} color="#fff" />
+          <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 11.5, fontWeight: W.bold, letterSpacing: 0.4 }}>AI WRITER</Text>
+        </View>
+        <Text style={{ color: '#fff', fontSize: 18, fontWeight: W.bold, marginTop: 6, textAlign: ta }}>{t.label}</Text>
+        <Text style={{ color: 'rgba(255,255,255,0.86)', fontSize: 12.5, lineHeight: 18, marginTop: 4, textAlign: ta }}>{t.sub}</Text>
+        <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 11.5, marginTop: 6, textAlign: ta }}>{t.for}</Text>
+        <View style={[row, styles.interviewCta]}>
+          <Text style={{ color: '#7c3aed', fontSize: 13, fontWeight: W.bold }}>{t.start}</Text>
+          <Ionicons name={isRTL ? 'arrow-back' : 'arrow-forward'} size={14} color="#7c3aed" />
+        </View>
+      </View>
+    </Pressable>
   );
 }
 
