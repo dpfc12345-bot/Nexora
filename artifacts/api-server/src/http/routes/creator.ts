@@ -3,6 +3,7 @@ import {
   CREATOR_MAX_CHARACTERS,
   creatorCharacterIdSchema,
   creatorEditRequestSchema,
+  creatorPlotRequestSchema,
   creatorGenerateRequestSchema,
   creatorInterviewRequestSchema,
   creatorImageReadRequestSchema,
@@ -266,6 +267,15 @@ export function creatorRouter({ store, writer, chat, maxPerOwner: fixedMax, uplo
     if (!parsed.success) return sendError(res, 400, 'INVALID_EDIT', 'Send the character and what to change.');
     if (!(await aiOwner(req, res))) return;
     const out = await withTimeout(req, res, (signal) => writer!.edit(parsed.data.data, parsed.data.request, parsed.data.locale, signal));
+    if (out && !res.destroyed) return res.json(out);
+  });
+
+  router.post('/plot', rateLimitPerMinute(10), async (req, res) => {
+    if (!ready(req, res)) return;
+    const parsed = creatorPlotRequestSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_PLOT', 'Send the character, the plot idea and 2–5 episodes.');
+    if (!(await aiOwner(req, res))) return;
+    const out = await withTimeout(req, res, (signal) => writer!.plot(parsed.data.data, parsed.data.request, parsed.data.episodes, parsed.data.locale, signal));
     if (out && !res.destroyed) return res.json(out);
   });
 

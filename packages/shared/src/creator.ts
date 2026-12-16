@@ -99,6 +99,16 @@ export const creatorEditRequestSchema = z.object({
 }).strict();
 export type CreatorEditRequest = z.infer<typeof creatorEditRequestSchema>;
 
+/** AI로 에피소드 플롯 짜기: 캐릭터는 그대로, 1화~N화 흐름·끝나는 조건·갈래·상태 값만 새로 쓴다 */
+export const creatorPlotRequestSchema = z.object({
+  data: customCharacterSchema,
+  request: z.string().trim().min(2).max(300),
+  episodes: z.number().int().min(2).max(5),
+  locale: creatorLocale,
+}).strict();
+export type CreatorPlotRequest = z.infer<typeof creatorPlotRequestSchema>;
+export type CreatorPlotResponse = { data: CustomCharacter; summary: string } | { blocked: CreatorBlockedReason };
+
 export const creatorInterviewRequestSchema = z.object({
   messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().trim().min(1).max(600) }).strict()).max(CREATOR_INTERVIEW_MAX_MESSAGES),
   locale: creatorLocale,
@@ -168,7 +178,7 @@ export interface CreatorPublicCard {
   opening?: string;
   /** 이야기에 첫 장면이 없을 때 쓰는 기본 오프닝 대사 */
   openingLine?: string;
-  stories?: { id: string; title: string; opening?: string; coverUrl?: string; branches?: CreatorBranch[] }[];
+  stories?: { id: string; title: string; opening?: string; coverUrl?: string; branches?: CreatorBranch[]; final?: boolean }[];
   /** 에피소드 방식: 이야기가 1화부터 순서대로 열린다 */
   episodic?: boolean;
   rating: CreatorRating;

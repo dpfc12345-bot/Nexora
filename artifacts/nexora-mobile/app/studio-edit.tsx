@@ -33,7 +33,7 @@ import { Chip, W } from '@/components/NexoraUI';
 import { AiLookMaker } from '@/components/AiLookMaker';
 import { STUDIO_COPY, type StudioCopy } from '@/components/studio-copy';
 import { Button, Choice, Field, Label, Levels, ListField, Section, useDir } from '@/components/studio-ui';
-import { StudioBlocked, aiEdit, allowedMode, exportCard, takeStudioDraft, type SheetDraft } from '@/lib/studio';
+import { StudioBlocked, aiEdit, aiPlot, allowedMode, exportCard, takeStudioDraft, type SheetDraft } from '@/lib/studio';
 import { PublishPanel } from '@/components/studio-publish';
 import { PreviewChat } from '@/components/studio-preview';
 import { STUDIO_COPY_X, type StudioCopyX } from '@/components/studio-copy-x';
@@ -183,7 +183,7 @@ function Editor() {
           <BeginnerPane aiWriter={creatorOps.aiWriter} c={c} sheet={sheet} setSheet={(s, note) => { setSheet(s); setDirty(true); noteRef.current = note; }} set={set} ageText={ageText} setAgeText={(v) => { setAgeText(v); setDirty(true); }}
             worlds={worlds.map((w) => ({ id: w.id, name: worldCopy(w, locale).name }))} locale={locale} ta={ta} row={row} />
         ) : null}
-        {mode === 'advanced' || mode === 'professional' ? <AdvancedPane pro={mode === 'professional'} c={c} x={x} sheet={sheet} set={set} ageText={ageText} setAgeText={(v) => { setAgeText(v); setDirty(true); }} worlds={worlds.map((w) => ({ id: w.id, name: worldCopy(w, locale).name }))} /> : null}
+        {mode === 'advanced' || mode === 'professional' ? <AdvancedPane aiWriter={creatorOps.aiWriter} pro={mode === 'professional'} c={c} x={x} sheet={sheet} set={set} ageText={ageText} setAgeText={(v) => { setAgeText(v); setDirty(true); }} worlds={worlds.map((w) => ({ id: w.id, name: worldCopy(w, locale).name }))} /> : null}
         {mode === 'professional' ? <ProPane x={x} c={c} sheet={sheet} set={set} savedId={savedId} validate={validate} onRestored={(d) => { setSheet(d); setAgeText(String(d.age)); setDirty(false); }} /> : null}
 
         {error ? <Text accessibilityRole="alert" style={{ color: colors.destructive, fontSize: 13, marginTop: 14, textAlign: ta }}>{error}</Text> : null}
@@ -365,7 +365,53 @@ function BeginnerPane(props: PaneProps & { aiWriter: boolean; setSheet: (s: Shee
   );
 }
 
-function AdvancedPane(props: PaneProps & { pro?: boolean; x: StudioCopyX; ageText: string; setAgeText: (v: string) => void; worlds: { id: string; name: string }[] }) {
+/** AI로 에피소드 플롯 짜기: 흐름 한 줄 + 화 수 → 1화~N화 이야기·끝나는 조건·갈래·상태 값 (캐릭터 설정은 그대로) */
+function PlotCard({ x, c, sheet, ageText, apply }: { x: StudioCopyX; c: StudioCopy; sheet: SheetDraft; ageText: string; apply: (d: CustomCharacter) => void }) {
+  const colors = useColors();
+  const { ta, row } = useDir();
+  const { locale } = useLocale();
+  const t = x.plot;
+  const [request, setRequest] = useState('');
+  const [episodes, setEpisodes] = useState(3);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const run = async () => {
+    const parsed = customCharacterSchema.safeParse(cleanSheet({ ...sheet, age: Number(ageText) }));
+    if (!parsed.success) { setError(c.need); return; }
+    if (busy || request.trim().length < 2) return;
+    setBusy(true); setError(null); setDone(null);
+    try {
+      const out = await aiPlot(parsed.data, request.trim(), episodes, locale);
+      apply(out.data);
+      setDone(out.summary ? `${out.summary} · ${t.done}` : t.done);
+    } catch (e) {
+      setError(c.errors[e instanceof StudioBlocked ? e.reason : 'failed']);
+    } finally { setBusy(false); }
+  };
+  return (
+    <View testID="studio-plot-card" style={[styles.plotCard, { borderColor: colors.primaryLine, backgroundColor: colors.card }]}>
+      <LinearGradient pointerEvents="none" colors={['rgba(192,132,252,0.2)', 'rgba(192,132,252,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <Ionicons pointerEvents="none" name="git-network-outline" size={96} color="#c084fc" style={styles.plotArt} />
+      <View style={[row, { alignItems: 'center', gap: 8 }]}>
+        <LinearGradient colors={['#7c3aed', '#c084fc']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.aiCardIcon}>
+          <Ionicons name="git-branch" size={16} color="#fff" />
+        </LinearGradient>
+        <Text style={{ flex: 1, color: colors.foreground, fontSize: 14.5, fontWeight: W.bold, textAlign: ta }}>{t.title}</Text>
+      </View>
+      <Text style={{ color: colors.mutedForeground, fontSize: 12, lineHeight: 17, marginTop: 6, textAlign: ta }}>{t.sub}</Text>
+      <Field value={request} onChange={setRequest} max={300} multiline placeholder={t.ph} testID="studio-plot-request" />
+      <Choice label={t.episodes} value={String(episodes)} onChange={(v) => setEpisodes(Number(v))} testID="studio-plot-episodes"
+        options={[2, 3, 4, 5].map((n) => ({ value: String(n), label: x.ep.episode(n) }))} />
+      {(sheet.scenarios?.length ?? 0) > 0 ? <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 6, textAlign: ta }}>{t.replace}</Text> : null}
+      <Button testID="studio-plot-run" icon="git-branch" label={busy ? t.running : t.run} busy={busy} disabled={request.trim().length < 2} onPress={() => void run()} style={{ marginTop: 10 }} />
+      {done ? <Text testID="studio-plot-done" style={{ color: colors.accent, fontSize: 12.5, marginTop: 8, textAlign: ta }}>✓ {done}</Text> : null}
+      {error ? <Text accessibilityRole="alert" style={{ color: colors.destructive, fontSize: 12.5, marginTop: 8, textAlign: ta }}>{error}</Text> : null}
+    </View>
+  );
+}
+
+function AdvancedPane(props: PaneProps & { aiWriter?: boolean; pro?: boolean; x: StudioCopyX; ageText: string; setAgeText: (v: string) => void; worlds: { id: string; name: string }[] }) {
   const { c, x, sheet, set } = props;
   const colors = useColors();
   const { ta } = useDir();
@@ -444,6 +490,7 @@ function AdvancedPane(props: PaneProps & { pro?: boolean; x: StudioCopyX; ageTex
         <Text style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 4, textAlign: ta }}>{x.choices.hint}</Text>
       </Section>
       <Section title={c.sections.stories} sub={c.story.hint} defaultOpen={props.pro} testID="studio-sec-stories" icon="book" tint="#c084fc">
+        {props.aiWriter ? <PlotCard x={x} c={c} sheet={sheet} ageText={props.ageText} apply={(d) => { set('variables', d.variables); set('scenarios', d.scenarios); set('episodic', true); }} /> : null}
         <Choice label={x.ep.mode} value={sheet.episodic ?? false} onChange={(v) => set('episodic', v || undefined)} testID="studio-episodic"
           options={[{ value: false, label: c.style.off }, { value: true, label: c.style.on }]} />
         <Text style={{ color: colors.mutedForeground, fontSize: 11.5, lineHeight: 16, marginTop: 4, textAlign: ta }}>{x.ep.modeHint}</Text>
@@ -462,7 +509,12 @@ function AdvancedPane(props: PaneProps & { pro?: boolean; x: StudioCopyX; ageTex
             <Field label={c.story.opening} hint={c.openingHint} value={s.opening ?? ''} onChange={(v) => setScenario(i, { opening: v })} max={400} multiline />
             <Field label={c.story.ending} value={s.ending ?? ''} onChange={(v) => setScenario(i, { ending: v })} max={160} />
             {sheet.episodic ? <EndWhenEditor x={x} vars={vars} value={s.endWhen} onChange={(v) => setScenario(i, { endWhen: v })} testID={`studio-story-end-${i}`} /> : null}
-            {sheet.episodic && scenarios.length > 1 ? <BranchEditor x={x} vars={vars} stories={scenarios} self={s.id} value={s.branches ?? []} onChange={(v) => setScenario(i, { branches: v.length ? v : undefined })} testID={`studio-story-branch-${i}`} /> : null}
+            {sheet.episodic && scenarios.length > 1 && i < scenarios.length - 1 ? <>
+              <Choice label={x.ep.final} value={s.final ?? false} onChange={(v) => setScenario(i, { final: v || undefined, ...(v ? { branches: undefined } : {}) })} testID={`studio-story-final-${i}`}
+                options={[{ value: false, label: c.style.off }, { value: true, label: c.style.on }]} />
+              <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 3, textAlign: ta }}>{x.ep.finalHint}</Text>
+            </> : null}
+            {sheet.episodic && scenarios.length > 1 && !s.final ? <BranchEditor x={x} vars={vars} stories={scenarios} self={s.id} value={s.branches ?? []} onChange={(v) => setScenario(i, { branches: v.length ? v : undefined })} testID={`studio-story-branch-${i}`} /> : null}
             <Label>{x.cover.title}</Label>
             <AiLookMaker gender={sheet.gender ?? 'FEMALE'} imageOnly testPrefix={`studio-cover-${i}`} placeholder={x.cover.ph} prompt={s.coverPrompt ?? ''} onPromptChange={(v) => setScenario(i, { coverPrompt: v })} imageUrl={s.coverUrl} onImage={(u) => setScenario(i, { coverUrl: u })} />
           </View>
@@ -534,12 +586,12 @@ function StoryFlow({ x, stories, vars }: { x: StudioCopyX; stories: CreatorScena
               <View style={[styles.node, { backgroundColor: colors.primary }]}><Text style={{ color: colors.primaryForeground, fontSize: 11, fontWeight: W.bold }}>{i + 1}</Text></View>
               <Text numberOfLines={1} style={{ flex: 1, color: colors.foreground, fontSize: 13, fontWeight: W.semibold, textAlign: ta }}>{s.title || x.ep.episode(i + 1)}</Text>
             </View>
-            {branches.length ? branches.map((b, j) => (
+            {s.final ? <Text style={{ color: colors.mutedForeground, fontSize: 12, marginStart: 28, textAlign: ta }}>↳ 🏁 {x.ep.ending}</Text> : branches.length ? branches.map((b, j) => (
               <Text key={j} style={{ color: colors.secondaryForeground, fontSize: 12, marginStart: 28, textAlign: ta }}>↳ {cond(b)} → {label(b.to)}</Text>
             )) : (
               <Text style={{ color: colors.mutedForeground, fontSize: 12, marginStart: 28, textAlign: ta }}>↳ {linear ? `${x.ep.linear} → ${label(linear)}` : `🏁 ${x.ep.ending}`}</Text>
             )}
-            {branches.length && !branches.some((b) => !b.when) ? <Text style={{ color: colors.mutedForeground, fontSize: 12, marginStart: 28, textAlign: ta }}>↳ {x.ep.always} → 🏁 {x.ep.ending}</Text> : null}
+            {!s.final && branches.length && !branches.some((b) => !b.when) ? <Text style={{ color: colors.mutedForeground, fontSize: 12, marginStart: 28, textAlign: ta }}>↳ {x.ep.always} → 🏁 {x.ep.ending}</Text> : null}
           </View>
         );
       })}
@@ -718,6 +770,8 @@ function History({ id, c, onRestored }: { id: string; c: StudioCopy; onRestored:
 }
 
 const styles = StyleSheet.create({
+  plotCard: { borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 12, overflow: 'hidden' },
+  plotArt: { position: 'absolute', right: -14, top: -12, opacity: 0.1 },
   header: { paddingHorizontal: 8, height: 48, alignItems: 'center', width: '100%', maxWidth: 560, alignSelf: 'center' },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   wrap: { paddingHorizontal: 16, paddingTop: 6, width: '100%', maxWidth: 560, alignSelf: 'center' },

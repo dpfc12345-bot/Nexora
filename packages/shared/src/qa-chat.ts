@@ -99,6 +99,8 @@ export const creatorScenarioSchema = z.object({
   endWhen: creatorEpisodeEndSchema.optional(),
   /** 다음 화 갈래 (에피소드 방식) */
   branches: z.array(creatorBranchSchema).max(3).optional(),
+  /** 엔딩 화: 이 화가 끝나면 이야기가 끝난다 (다음 화가 열리지 않음, 갈래보다 우선) */
+  final: z.boolean().optional(),
   /** 이야기 커버 이미지 (AI 생성) */
   coverUrl: imageUrlSchema.optional(),
   coverPrompt: oneLine(500).optional(),
@@ -325,12 +327,12 @@ export interface ApiErrorBody {
  * 갈래가 없으면 목록의 다음 화, 있으면 조건이 맞는 첫 갈래, 맞는 갈래가 없으면 undefined (엔딩).
  */
 export function nextStoryId(
-  stories: { id: string; branches?: CreatorBranch[] }[],
+  stories: { id: string; branches?: CreatorBranch[]; final?: boolean }[],
   currentId: string,
   vars: Record<string, number> = {},
 ): string | undefined {
   const i = stories.findIndex((s) => s.id === currentId);
-  if (i < 0) return undefined;
+  if (i < 0 || stories[i]!.final) return undefined;
   const branches = stories[i]!.branches ?? [];
   if (!branches.length) return stories[i + 1]?.id;
   const holds = (w: NonNullable<CreatorBranch['when']>) => { const v = vars[w.key] ?? 0; return w.op === 'gte' ? v >= w.value : v <= w.value; };
@@ -339,7 +341,7 @@ export function nextStoryId(
 }
 
 /** 지금 열려 있는 화: 첫 화 + 끝난 화 + 끝난 화에서 이어지는 다음 화 */
-export function unlockedStoryIds(stories: { id: string; branches?: CreatorBranch[] }[], done: string[], vars: Record<string, number> = {}): Set<string> {
+export function unlockedStoryIds(stories: { id: string; branches?: CreatorBranch[]; final?: boolean }[], done: string[], vars: Record<string, number> = {}): Set<string> {
   const open = new Set<string>(stories[0] ? [stories[0].id] : []);
   for (const id of done) {
     open.add(id);

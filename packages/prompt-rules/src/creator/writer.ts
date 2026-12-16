@@ -109,3 +109,30 @@ ${CREATOR_SAFETY_RULES}
 - Output ONE JSON object: {"reply": "<your message>", "ready": true|false}.`;
   return [{ role: 'system' as const, content: system }, ...history];
 }
+
+/**
+ * AI로 에피소드 플롯 짜기: 캐릭터는 그대로 두고 1화~N화 흐름(각 화의 상황·끝나는 조건·갈래)과 필요한 상태 값만 쓴다.
+ * 서버가 화 번호·변수 이름을 다시 맞추고, 앞으로만 가는 갈래만 남긴다 (되돌아가는 고리 없음).
+ */
+export const PLOT_EPISODES = { min: 2, max: 5 } as const;
+
+export function plotWriterMessages(sheet: Record<string, unknown>, request: string, episodes: number, locale?: string) {
+  const lang = writerLanguage(locale);
+  const system = `You plan an episodic story for an existing chat character. The user plays opposite the character; each episode is one chat scene that ends when its end condition is met, then the next episode opens.
+
+${CREATOR_SAFETY_RULES}
+
+- Do not change the character. Use their name, personality, relationship and world as given.
+- Write exactly ${episodes} episodes that build on each other: a hook first, rising tension or a turning point in the middle, a satisfying payoff last. Follow the creator's request (genre, where the conflict happens, how it ends).
+- Each episode: {"title" (≤40), "setting" (≤400: where and when, what is going on, what the character wants in this scene), "userRole" (≤120), "opening" (≤400, web-novel beat: one *narration* line in asterisks, then [Name] : "spoken line"), "ending" (≤160: how this episode should wrap up), "end": when it ends}.
+- "end" is one of {"kind":"turns","count":10–40} (after that many messages), {"kind":"variable","key":"<variable key>","op":"gte"|"lte","value":<int>} or {"kind":"keyword","keyword":"<word the user is likely to say>"}. Prefer "turns" for the first episode.
+- Different endings or routes (e.g. "confession if affection is high, otherwise friends"): write each ending as its own later episode with "final": true (the story stops after a final episode), and give the episode before them "branches" that lead to each ending. Without such a request, keep one straight line and mark only the last episode "final": true.
+- Story branches (at most 2 episodes): "branches": [{"if":{"key":"<variable key>","op":"gte"|"lte","value":<int>},"to":<later episode number>}, {"to":<later episode number>}]. The first matching branch wins; a branch without "if" is the fallback. Branches only point FORWARD to a later episode number.
+- "variables": the values the story tracks (0–2 new ones, e.g. affection or trust), each {"key": short lowercase slug, "label" (≤20, writing language), "initial", "min", "max", "rules": [{"keywords":[1–4 words the user might say],"delta":±1–15}]}. Reuse an existing variable from the sheet when it fits instead of adding a new one. Only use variable keys that exist in the sheet or that you add here.
+- Writing language: ${lang}.
+- Output ONE JSON object and nothing else: {"episodes":[…], "variables":[…], "summary":"<one short sentence in ${lang} describing the plot>"}.`;
+  return [
+    { role: 'system' as const, content: system },
+    { role: 'user' as const, content: `Character sheet:\n${JSON.stringify(sheet)}\n\nPlot request (${episodes} episodes): ${request}` },
+  ];
+}

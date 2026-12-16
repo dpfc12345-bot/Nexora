@@ -1,5 +1,6 @@
 import type {
   CreatorEditResponse,
+  CreatorPlotResponse,
   CreatorGenerateRequest,
   CreatorGenerateResponse,
   CreatorImageReadResponse,
@@ -85,6 +86,10 @@ export async function aiGenerate(req: CreatorGenerateRequest, signal?: AbortSign
 }
 export async function aiEdit(data: CustomCharacter, request: string, locale: string, signal?: AbortSignal) {
   return unwrap(await call<CreatorEditResponse>('/v1/creator/edit', { data, request, locale }, signal));
+}
+/** AI로 에피소드 플롯 짜기 (사내 LLM, AI 작가 하루 사용량에 포함) */
+export async function aiPlot(data: CustomCharacter, request: string, episodes: number, locale: string, signal?: AbortSignal) {
+  return unwrap(await call<CreatorPlotResponse>('/v1/creator/plot', { data, request, episodes, locale }, signal));
 }
 export async function aiInterview(messages: { role: 'user' | 'assistant'; content: string }[], locale: string, signal?: AbortSignal) {
   return unwrap(await call<CreatorInterviewResponse>('/v1/creator/interview', { messages, locale }, signal));

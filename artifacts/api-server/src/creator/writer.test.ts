@@ -25,6 +25,8 @@ const sheetJson = JSON.stringify({
   tags: ['로맨스', '오피스'], traits: { warmth: 140, humor: '30', detail: 'x' }, style: { speech: 'casual', narration: 'story', bogus: 1 },
 });
 
+const plotBase = { name: '강도현', gender: 'MALE', age: 29, occupation: '전무', personality: '냉철하지만 다정하다', bio: '태성그룹의 후계자.', relationship: '사용자는 새로 온 비서' };
+
 describe('creator AI writer', () => {
   it('turns one sentence into a full, clipped, schema-valid sheet', async () => {
     const { llm, calls } = fakeLlm(['FICTIONAL', sheetJson]);
@@ -115,6 +117,64 @@ describe('creator AI writer', () => {
     expect(out).toEqual({ reply: '좋아요! 어떤 분위기가 좋아요? (달달 / 긴장감 / 코믹)', ready: false });
     expect(calls[0]!.messages[0]!.content).toMatch(/ONE short, easy question/);
     expect(await createCreatorWriter({ llm: fakeLlm([]).llm }).interview([{ role: 'user', content: '중학생 캐릭터' }], 'ko')).toEqual({ blocked: 'minor' });
+  });
+
+  it('plans an episodic plot: ep ids, forward-only branches, known variables, character untouched', async () => {
+    const base = customCharacterSchema.parse({ ...plotBase, scenarios: [{ id: 'old', title: '옛 이야기', setting: '어딘가' }], variables: [{ key: 'trust', label: '신뢰', initial: 0, min: 0, max: 100 }], imageUrl: '/v1/files/usr-a.jpg' });
+    const plot = JSON.stringify({
+      summary: '3화짜리 오피스 로맨스',
+      variables: [{ key: 'Affection', label: '호감도', initial: 10, min: 0, max: 100, rules: [{ keywords: ['고마워'], delta: 5 }, { keywords: [], delta: 3 }] }],
+      episodes: [
+        { title: '첫 출근', setting: '회장실, 아침', opening: '*고개를 든다* [강도현] : "늦었네."', end: { kind: 'turns', count: 2 }, branches: [{ to: 1 }] },
+        { title: '갈등', setting: '야근하는 밤', end: { kind: 'variable', key: 'Affection', op: 'gte', value: 50 }, branches: [{ if: { key: 'affection', op: 'gte', value: 50 }, to: 3 }, { if: { key: 'nope', op: 'gte', value: 1 }, to: 3 }] },
+        { title: '고백', setting: '옥상', ending: '고백으로 끝', end: { kind: 'variable', key: 'missing', op: 'gte', value: 9 } },
+        { title: '넘치는 화', setting: '버려짐' },
+      ],
+    });
+    const { llm, calls } = fakeLlm(['FICTIONAL', plot]);
+    const out = await createCreatorWriter({ llm }).plot(base, '3화짜리, 2화에 갈등, 마지막은 고백', 3, 'ko');
+    expect('data' in out).toBe(true);
+    if (!('data' in out)) return;
+    expect(out.data.episodic).toBe(true);
+    expect(out.data.scenarios?.map((x) => x.id)).toEqual(['ep1', 'ep2', 'ep3']);
+    expect(out.data.scenarios?.[0]).toMatchObject({ endWhen: { kind: 'turns', count: 4 } }); // 최소 4
+    expect(out.data.scenarios?.[0]?.branches).toBeUndefined(); // 뒤로 가는 갈래는 버림
+    expect(out.data.scenarios?.[1]).toMatchObject({ endWhen: { kind: 'variable', key: 'affection' }, branches: [{ when: { key: 'affection', op: 'gte', value: 50 }, to: 'ep3' }, { to: 'ep3' }] }); // 없는 변수 갈래는 버리고 '그 외'를 붙임
+    expect(out.data.scenarios?.[2]?.endWhen).toEqual({ kind: 'turns', count: 20 }); // 없는 변수 → 메시지 수
+    expect(out.data.variables?.map((v) => v.key)).toEqual(['trust', 'affection']);
+    expect(out.data.variables?.[1]?.rules).toEqual([{ keywords: ['고마워'], delta: 5 }]);
+    expect(out.data).toMatchObject({ name: '강도현', imageUrl: '/v1/files/usr-a.jpg' });
+    expect(out.summary).toBe('3화짜리 오피스 로맨스');
+    expect(calls[1]!.messages[0]!.content).toMatch(/exactly 3 episodes/);
+  });
+
+  it('splits two endings: the episode before branches, ending episodes stop the story', async () => {
+    const plot = JSON.stringify({
+      variables: [{ key: 'affection', label: '호감도', initial: 0, min: 0, max: 100 }],
+      episodes: [
+        { title: '만남', setting: '사무실' },
+        { title: '갈림길', setting: '옥상', branches: [{ if: { key: 'affection', op: 'gte', value: 60 }, to: 3 }, { to: 4 }] },
+        { title: '고백 엔딩', setting: '한강', final: true, branches: [{ to: 4 }] },
+        { title: '친구 엔딩', setting: '회사 앞', final: true },
+      ],
+    });
+    const { llm } = fakeLlm(['FICTIONAL', plot]);
+    const out = await createCreatorWriter({ llm }).plot(customCharacterSchema.parse(plotBase), '고백 엔딩과 친구 엔딩', 4, 'ko');
+    if (!('data' in out)) throw new Error('no data');
+    const stories = out.data.scenarios!;
+    expect(stories[2]).toMatchObject({ final: true });
+    expect(stories[2]!.branches).toBeUndefined();
+    expect(stories[3]!.final).toBeUndefined(); // 마지막 화는 원래 끝
+    const { nextStoryId } = await import('@nexora/shared');
+    expect(nextStoryId(stories, 'ep2', { affection: 70 })).toBe('ep3');
+    expect(nextStoryId(stories, 'ep2', { affection: 10 })).toBe('ep4');
+    expect(nextStoryId(stories, 'ep3', { affection: 70 })).toBeUndefined(); // 고백 엔딩 뒤에 친구 엔딩이 열리지 않음
+  });
+
+  it('refuses a plot that brings in a minor', async () => {
+    const base = customCharacterSchema.parse(plotBase);
+    const { llm } = fakeLlm(['FICTIONAL', JSON.stringify({ episodes: [{ title: '1', setting: '교실에서 만난 여고생' }, { title: '2', setting: '방과 후' }] })]);
+    expect(await createCreatorWriter({ llm }).plot(base, '학교 이야기', 2, 'ko')).toEqual({ blocked: 'minor' });
   });
 
   it('sanitizes odd LLM output without throwing', () => {

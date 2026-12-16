@@ -1,6 +1,7 @@
 import {
   creatorLoreSchema,
   creatorScenarioSchema,
+  creatorVariableSchema,
   customCharacterSchema,
   CREATOR_TRAITS,
   type CreatorBlockedReason,
@@ -9,6 +10,9 @@ import {
   type CreatorGenerateResponse,
   type CreatorImageReadResponse,
   type CreatorInterviewResponse,
+  type CreatorPlotResponse,
+  type CreatorScenario,
+  type CreatorVariable,
   type CustomCharacter,
 } from '@nexora/shared';
 import {
@@ -18,6 +22,7 @@ import {
   imageReaderMessages,
   interviewerMessages,
   mentionsRealPerson,
+  plotWriterMessages,
   sheetEditorMessages,
   sheetWriterMessages,
 } from '@nexora/prompt-rules';
@@ -90,7 +95,7 @@ export function sanitizeSheet(raw: Record<string, unknown>, base?: Partial<Custo
         ...(str(d.opening, 400) ? { opening: str(d.opening, 400) } : {}),
         ...(str(d.ending, 160) ? { ending: str(d.ending, 160) } : {}),
         // AI 가 글만 고친다: 이미 있던 이야기의 커버·끝나는 조건은 그대로
-        ...pick(base?.scenarios?.find((b) => b.id === id), ['endWhen', 'branches', 'coverUrl', 'coverPrompt']),
+        ...pick(base?.scenarios?.find((b) => b.id === id), ['endWhen', 'branches', 'final', 'coverUrl', 'coverPrompt']),
       });
       if (!parsed.success) return [];
       seen.add(id);
@@ -105,6 +110,68 @@ export function sanitizeSheet(raw: Record<string, unknown>, base?: Partial<Custo
     });
   }
   return out;
+}
+
+/**
+ * AI 가 쓴 플롯 → 시트의 이야기·상태 값. 화 id 는 ep1~epN 으로 다시 붙이고, 없는 변수를 쓰는 조건은 버린다.
+ * 갈래는 뒤 화로만 (되돌아가는 고리 없음). 끝나는 조건이 없거나 깨지면 메시지 20개.
+ */
+const varKey = (v: unknown) => {
+  const s = typeof v === 'string' ? v.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24) : '';
+  return /^[a-z0-9]/.test(s) ? s : undefined;
+};
+
+export function sanitizePlot(raw: Record<string, unknown>, sheet: CustomCharacter, episodes: number): { scenarios: CreatorScenario[]; variables: CreatorVariable[] } | null {
+  const list = Array.isArray(raw.episodes) ? raw.episodes.slice(0, episodes) : [];
+  if (list.length < 2) return null;
+  const variables: CreatorVariable[] = [...(sheet.variables ?? [])];
+  for (const x of Array.isArray(raw.variables) ? raw.variables.slice(0, 2) : []) {
+    const d = (x ?? {}) as Record<string, unknown>;
+    const key = varKey(d.key) ?? `value${variables.length + 1}`;
+    if (variables.length >= 8 || variables.some((v) => v.key === key)) continue;
+    const min = Number.isFinite(Number(d.min)) ? Math.round(Number(d.min)) : 0;
+    const max = Number.isFinite(Number(d.max)) ? Math.round(Number(d.max)) : 100;
+    const initial = Math.min(max, Math.max(min, Number.isFinite(Number(d.initial)) ? Math.round(Number(d.initial)) : min));
+    const rules = (Array.isArray(d.rules) ? d.rules.slice(0, 6) : []).flatMap((r) => {
+      const rr = (r ?? {}) as Record<string, unknown>;
+      const keywords = strList(rr.keywords, 6, 30);
+      const delta = Math.max(-100, Math.min(100, Math.round(Number(rr.delta))));
+      return keywords?.length && Number.isFinite(delta) && delta !== 0 ? [{ keywords, delta }] : [];
+    });
+    const parsed = creatorVariableSchema.safeParse({ key, label: str(d.label, 20) ?? key, initial, min, max, ...(rules.length ? { rules } : {}) });
+    if (parsed.success) variables.push(parsed.data);
+  }
+  const has = (k: unknown) => { const kk = varKey(k); return !!kk && variables.some((v) => v.key === kk); };
+  const op = (o: unknown) => (o === 'lte' ? 'lte' : 'gte') as 'gte' | 'lte';
+  const num = (v: unknown) => Math.max(-9999, Math.min(9999, Math.round(Number(v)) || 0));
+  const scenarios = list.map((x, i) => {
+    const d = (x ?? {}) as Record<string, unknown>;
+    const e = (d.end ?? {}) as Record<string, unknown>;
+    const endWhen = e.kind === 'variable' && has(e.key) ? { kind: 'variable' as const, key: varKey(e.key)!, op: op(e.op), value: num(e.value) }
+      : e.kind === 'keyword' && str(e.keyword, 30) ? { kind: 'keyword' as const, keyword: str(e.keyword, 30)! }
+      : { kind: 'turns' as const, count: Math.min(200, Math.max(4, Math.round(Number(e.count)) || 20)) };
+    const branches = (Array.isArray(d.branches) ? d.branches : []).flatMap((b) => {
+      const bb = (b ?? {}) as Record<string, unknown>;
+      const to = Math.round(Number(bb.to));
+      if (!Number.isFinite(to) || to <= i + 1 || to > list.length) return [];
+      const w = (bb.if ?? bb.when) as Record<string, unknown> | undefined;
+      if (w && !has(w.key)) return [];
+      return [{ ...(w ? { when: { key: varKey(w.key)!, op: op(w.op), value: num(w.value) } } : {}), to: `ep${to}` }];
+    }).slice(0, 3);
+    return creatorScenarioSchema.safeParse({
+      id: `ep${i + 1}`, title: str(d.title, 40) ?? `${i + 1}`, setting: str(d.setting, 400) ?? '',
+      ...(str(d.userRole, 120) ? { userRole: str(d.userRole, 120) } : {}),
+      ...(str(d.opening, 400) ? { opening: str(d.opening, 400) } : {}),
+      ...(str(d.ending, 160) ? { ending: str(d.ending, 160) } : {}),
+      endWhen,
+      // 엔딩 화는 갈래 없이 여기서 끝 (마지막 화는 원래 끝이라 표시하지 않는다)
+      ...(d.final === true && i + 1 < list.length ? { final: true } : {}),
+      // 갈래가 있는데 '그 외' 가 없으면 조건이 안 맞을 때 끝나 버린다: 다음 화를 기본 갈래로 붙인다
+      ...(branches.length && !(d.final === true) ? { branches: branches.some((b) => !('when' in b)) || i + 2 > list.length ? branches : [...branches.slice(0, 2), { to: `ep${i + 2}` }] } : {}),
+    });
+  });
+  if (scenarios.some((r) => !r.success)) return null;
+  return { scenarios: scenarios.map((r) => r.data!), variables };
 }
 
 export function readJsonObject(raw: string): Record<string, unknown> | null {
@@ -225,6 +292,26 @@ export function createCreatorWriter({ llm }: CreatorWriterDeps) {
       const next = parsed.data as Record<string, unknown>;
       const changed = [...new Set([...Object.keys(before), ...Object.keys(next)])].filter((k) => JSON.stringify(before[k]) !== JSON.stringify(next[k]));
       return { data: parsed.data, changed, summary: str(json?.summary, 200) ?? '', lookChanged: changed.includes('lookPrompt') };
+    },
+
+    /** AI로 에피소드 플롯 짜기: 캐릭터는 그대로, 이야기 목록을 1화~N화로 바꾸고 에피소드 방식을 켠다 */
+    async plot(sheet: CustomCharacter, request: string, episodes: number, locale: string | undefined, signal?: AbortSignal): Promise<CreatorPlotResponse> {
+      const pre = inputBlockReason(request) ?? (await realPersonGate(request, signal));
+      if (pre) return { blocked: pre };
+      const { name, gender, age, occupation, personality, bio, relationship, speechStyle, backstory, scenarios, variables, cast, worldId } = sheet;
+      const brief = { name, gender, age, occupation, personality, bio, relationship, speechStyle, backstory, scenarios: scenarios?.map((x) => ({ title: x.title, setting: x.setting })), variables: variables?.map((v) => ({ key: v.key, label: v.label, min: v.min, max: v.max })), cast: cast?.map((m) => ({ name: m.name, role: m.role })), worldId };
+      const result = await llm.chat({ messages: plotWriterMessages(brief, request, episodes, locale), temperature: 0.7, maxOutputTokens: 3500 }, signal);
+      const json = readJsonObject(result.content);
+      const blocked = blockedOf(json);
+      if (blocked) return { blocked };
+      const plot = json ? sanitizePlot(json, sheet, episodes) : null;
+      if (!plot) { warn('plot', json ? 'bad episodes' : 'not json'); return { blocked: 'failed' }; }
+      const parsed = customCharacterSchema.safeParse({ ...sheet, scenarios: plot.scenarios, variables: plot.variables, episodic: true });
+      if (!parsed.success) { warn('plot', issuesOf(parsed.error)); return { blocked: 'failed' }; }
+      const story = plot.scenarios.map((x) => [x.title, x.setting, x.userRole, x.opening, x.ending].filter(Boolean).join(' ')).join('\n');
+      if (MINOR_VIDEO.test(story)) return { blocked: 'minor' };
+      const after = sheetBlockReason(parsed.data);
+      return after ? { blocked: after } : { data: parsed.data, summary: str(json?.summary, 200) ?? '' };
     },
 
     /**
