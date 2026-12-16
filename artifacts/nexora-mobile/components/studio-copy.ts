@@ -14,7 +14,7 @@ export type StudioCopy = {
   // 가져오기
   importPh: string; importRun: string; importBad: string; importAge: string; importFile: string;
   // 편집기 공통
-  modes: Record<'beginner' | 'advanced' | 'professional', string>; modeSub: Record<'beginner' | 'advanced' | 'professional', string>;
+  modes: Record<'beginner' | 'advanced' | 'professional', string>; modeSub: Record<'beginner' | 'advanced' | 'professional', string>; modePick: string; modePickSub: string;
   save: string; saved: string; saving: string; test: string; del: string; delQ: string; cancel: string; need: string;
   syncedNote: string; localNote: string;
   // Beginner
@@ -47,8 +47,9 @@ const ko: StudioCopy = {
   interviewTitle: 'AI 작가와 만들기', interviewHello: '안녕하세요! 같이 캐릭터를 만들어 봐요. 어떤 이야기를 떠올리고 있어요? (예: 오피스 로맨스, 판타지 모험, 일상 힐링)',
   interviewPh: '답을 적어 주세요', send: '보내기', makeNow: '이대로 캐릭터 만들기', restart: '처음부터',
   importPh: '캐릭터 카드 JSON을 붙여 넣으세요', importRun: '불러오기', importBad: '읽을 수 없는 형식이에요. JSON 캐릭터 카드인지 확인해 주세요.', importAge: '가져온 캐릭터의 나이를 확인해 주세요 (19세 이상).', importFile: '파일 선택',
-  modes: { beginner: '간편', advanced: '상세', professional: '전문가' },
+  modes: { beginner: '간편 · Beginner', advanced: '상세 · Advanced', professional: '전문가 · Pro' },
   modeSub: { beginner: 'AI가 만들고 내가 골라요', advanced: '항목별로 직접 다듬어요', professional: '설정집·변수·이벤트까지 설계해요' },
+  modePick: '편집 모드 선택', modePickSub: '만든 뒤 이 모드로 편집 화면이 열려요. 편집 화면 위쪽 탭에서 언제든 바꿀 수 있어요.',
   save: '저장', saved: '저장했어요', saving: '저장 중…', test: '대화 테스트', del: '삭제', delQ: '이 캐릭터를 삭제할까요?', cancel: '취소',
   need: '이름, 나이(19세 이상), 성격은 꼭 필요해요.',
   syncedNote: '내 계정에 저장돼요. 모드를 바꿔도 내용은 그대로예요.', localNote: '지금은 이 기기에 저장되고, 연결되면 서버에 올라가요.',
@@ -95,6 +96,7 @@ const en: StudioCopy = {
   importPh: 'Paste the character card JSON', importRun: 'Import', importBad: 'This format can’t be read. Check that it is a JSON character card.', importAge: 'Check the imported character’s age (19 or older).', importFile: 'Choose file',
   modes: { beginner: 'Easy', advanced: 'Detailed', professional: 'Pro' },
   modeSub: { beginner: 'The AI makes it, you choose', advanced: 'Fine-tune every field', professional: 'Design lore, variables and events' },
+  modePick: 'Choose an editing mode', modePickSub: 'The editor opens in this mode. You can switch anytime from the tabs at the top of the editor.',
   save: 'Save', saved: 'Saved', saving: 'Saving…', test: 'Test chat', del: 'Delete', delQ: 'Delete this character?', cancel: 'Cancel',
   need: 'Name, age (19+) and personality are required.',
   syncedNote: 'Saved to your account. Switching modes keeps everything.', localNote: 'Saved on this device for now; it uploads when you’re connected.',
@@ -141,6 +143,7 @@ const ja: StudioCopy = {
   importPh: 'キャラクターカードのJSONを貼り付けてください', importRun: '読み込む', importBad: '読み込めない形式です。JSONのキャラクターカードか確認してください。', importAge: '読み込んだキャラクターの年齢を確認してください（19歳以上）。', importFile: 'ファイルを選択',
   modes: { beginner: 'かんたん', advanced: '詳細', professional: 'プロ' },
   modeSub: { beginner: 'AIが作って、私が選ぶ', advanced: '項目ごとに調整', professional: '設定集・変数・イベントまで設計' },
+  modePick: '編集モードを選ぶ', modePickSub: '作成後、このモードで編集画面が開きます。編集画面上部のタブでいつでも切り替えられます。',
   save: '保存', saved: '保存しました', saving: '保存中…', test: '会話テスト', del: '削除', delQ: 'このキャラクターを削除しますか？', cancel: 'キャンセル',
   need: '名前、年齢（19歳以上）、性格は必須です。', syncedNote: 'アカウントに保存されます。モードを変えても内容はそのままです。', localNote: '今はこの端末に保存され、接続するとアップロードされます。',
   aiEdit: 'AIに修正を頼む', aiEditPh: '例：もう少し優しく、舞台をニューヨークに', aiEditRun: '修正する', aiEditing: 'AIが修正中…', aiEditDone: '反映しました',
@@ -172,6 +175,7 @@ const zh: StudioCopy = {
   importPh: '粘贴角色卡 JSON', importRun: '导入', importBad: '无法读取该格式，请确认是 JSON 角色卡。', importAge: '请确认导入角色的年龄（19 岁以上）。', importFile: '选择文件',
   modes: { beginner: '简单', advanced: '详细', professional: '专业' },
   modeSub: { beginner: 'AI 创建，我来选择', advanced: '逐项精细调整', professional: '设计设定集、变量和事件' },
+  modePick: '选择编辑模式', modePickSub: '创建后将以此模式打开编辑页面，可随时在编辑页顶部的标签中切换。',
   save: '保存', saved: '已保存', saving: '保存中…', test: '测试对话', del: '删除', delQ: '要删除这个角色吗？', cancel: '取消',
   need: '名字、年龄（19 岁以上）和性格为必填项。', syncedNote: '保存在你的账号中。切换模式内容不变。', localNote: '目前保存在此设备上，连接后会上传。',
   aiEdit: '让 AI 修改', aiEditPh: '例：更温柔一点，把背景改到纽约', aiEditRun: '修改', aiEditing: 'AI 正在修改…', aiEditDone: '已应用',
@@ -203,6 +207,7 @@ const ar: StudioCopy = {
   importPh: 'الصق JSON بطاقة الشخصية', importRun: 'استيراد', importBad: 'لا يمكن قراءة هذا التنسيق. تأكد أنه بطاقة شخصية JSON.', importAge: 'تحقق من عمر الشخصية المستوردة (19 أو أكثر).', importFile: 'اختر ملفًا',
   modes: { beginner: 'سهل', advanced: 'مفصل', professional: 'محترف' },
   modeSub: { beginner: 'الذكاء الاصطناعي يصنع وأنت تختار', advanced: 'اضبط كل حقل', professional: 'صمّم المعارف والمتغيرات والأحداث' },
+  modePick: 'اختر وضع التحرير', modePickSub: 'سيفتح المحرر بهذا الوضع، ويمكنك التبديل في أي وقت من التبويبات أعلى المحرر.',
   save: 'حفظ', saved: 'تم الحفظ', saving: 'جارٍ الحفظ…', test: 'تجربة المحادثة', del: 'حذف', delQ: 'حذف هذه الشخصية؟', cancel: 'إلغاء',
   need: 'الاسم والعمر (19+) والشخصية مطلوبة.', syncedNote: 'محفوظة في حسابك. تغيير الوضع لا يغيّر المحتوى.', localNote: 'محفوظة على هذا الجهاز الآن، وتُرفع عند الاتصال.',
   aiEdit: 'اطلب من الذكاء الاصطناعي التعديل', aiEditPh: 'مثال: أكثر دفئًا، انقل القصة إلى نيويورك', aiEditRun: 'تطبيق', aiEditing: 'جارٍ التعديل…', aiEditDone: 'تم التطبيق',

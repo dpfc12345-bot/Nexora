@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { CREATOR_IDEA_MAX } from '@nexora/shared';
+import { CREATOR_IDEA_MAX, type CreatorMode } from '@nexora/shared';
 import { useContent } from '@/contexts/ContentContext';
 import { FeatureOffScreen } from '@/components/FeatureOff';
 import { useLocale } from '@/contexts/LocaleContext';
@@ -12,7 +12,7 @@ import { useColors } from '@/hooks/useColors';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { Chip, W } from '@/components/NexoraUI';
 import { STUDIO_COPY } from '@/components/studio-copy';
-import { Button, Choice, OptionCard, useDir } from '@/components/studio-ui';
+import { Button, Choice, ModeTabs, OptionCard, useDir } from '@/components/studio-ui';
 import { StudioBlocked, aiGenerate, allowedMode, importCard, setStudioDraft } from '@/lib/studio';
 
 /**
@@ -37,6 +37,9 @@ function StudioStart() {
   const c = STUDIO_COPY[locale];
   const { creator: creatorOps } = useContent();
 
+  const [wantMode, setMode] = useState<CreatorMode>('beginner');
+  const mode = allowedMode(creatorOps.modes, wantMode);
+  const modeTabs = (['beginner', 'advanced', 'professional'] as const).filter((k) => creatorOps.modes[k]).map((k) => ({ key: k, label: c.modes[k], sub: c.modeSub[k] }));
   const [idea, setIdea] = useState('');
   const [gender, setGender] = useState<'FEMALE' | 'MALE' | 'any'>('any');
   const [busy, setBusy] = useState(false);
@@ -59,8 +62,8 @@ function StudioStart() {
     abort.current = new AbortController();
     try {
       const data = await aiGenerate({ idea: idea.trim(), locale, ...(gender !== 'any' ? { gender } : {}) }, abort.current.signal);
-      setStudioDraft({ ...data, mode: 'beginner' });
-      router.push('/studio-edit?draft=1');
+      setStudioDraft({ ...data, mode });
+      router.push(`/studio-edit?draft=1&mode=${mode}`);
     } catch (e) {
       setError(c.errors[e instanceof StudioBlocked ? e.reason : 'failed']);
     } finally {
@@ -72,8 +75,8 @@ function StudioStart() {
     const draft = importCard(cardText);
     if (!draft) { setError(c.importBad); return; }
     setError(null);
-    setStudioDraft(draft);
-    router.push('/studio-edit?draft=1&mode=advanced');
+    setStudioDraft({ ...draft, mode });
+    router.push(`/studio-edit?draft=1&mode=${mode}`);
   };
 
   const pickFile = () => {
@@ -103,6 +106,14 @@ function StudioStart() {
         <Text accessibilityRole="header" style={{ color: colors.foreground, fontSize: 22, fontWeight: W.bold, lineHeight: 30, textAlign: ta }}>{c.startTitle}</Text>
         <Text style={{ color: colors.mutedForeground, fontSize: 13, lineHeight: 19, marginTop: 6, textAlign: ta }}>{c.startSub}</Text>
 
+        {modeTabs.length > 1 ? (
+          <View testID="studio-create-mode" style={{ marginTop: 18 }}>
+            <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold, marginBottom: 8, textAlign: ta }}>{c.modePick}</Text>
+            <ModeTabs tabs={modeTabs} value={mode} onChange={setMode} />
+            <Text style={{ color: colors.mutedForeground, fontSize: 11.5, lineHeight: 17, marginTop: 4, textAlign: 'center' }}>{c.modePickSub}</Text>
+          </View>
+        ) : null}
+
         {creatorOps.aiWriter ? <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.primaryLine }]}>
           <TextInput testID="studio-idea" value={idea} onChangeText={setIdea} placeholder={c.ideaPh} placeholderTextColor={colors.mutedForeground}
             maxLength={CREATOR_IDEA_MAX} multiline editable={!busy} selectionColor={colors.primary}
@@ -125,8 +136,8 @@ function StudioStart() {
 
         <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold, marginTop: 26, marginBottom: 10, textAlign: ta }}>{c.otherWays}</Text>
         <View style={{ gap: 10 }}>
-          {creatorOps.aiWriter ? <OptionCard testID="studio-way-interview" icon="chatbubbles-outline" title={c.interview} sub={c.interviewSub} onPress={() => router.push('/studio-interview')} /> : null}
-          <OptionCard testID="studio-way-manual" icon="create-outline" title={c.manual} sub={c.manualSub} onPress={() => { const m = allowedMode(creatorOps.modes, 'advanced'); setStudioDraft({ mode: m }); router.push(`/studio-edit?draft=1&mode=${m}`); }} />
+          {creatorOps.aiWriter ? <OptionCard testID="studio-way-interview" icon="chatbubbles-outline" title={c.interview} sub={c.interviewSub} onPress={() => router.push(`/studio-interview?mode=${mode}`)} /> : null}
+          <OptionCard testID="studio-way-manual" icon="create-outline" title={c.manual} sub={c.manualSub} onPress={() => { setStudioDraft({ mode }); router.push(`/studio-edit?draft=1&mode=${mode}`); }} />
           <OptionCard testID="studio-way-import" icon="download-outline" title={c.importTitle} sub={c.importSub} onPress={() => setImportOpen((v) => !v)} />
         </View>
         {importOpen ? (

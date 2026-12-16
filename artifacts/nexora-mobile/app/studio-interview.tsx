@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { CREATOR_INTERVIEW_MAX_MESSAGES } from '@nexora/shared';
+import { CREATOR_INTERVIEW_MAX_MESSAGES, type CreatorMode } from '@nexora/shared';
 import { useContent } from '@/contexts/ContentContext';
 import { FeatureOffScreen } from '@/components/FeatureOff';
 import { useLocale } from '@/contexts/LocaleContext';
@@ -12,7 +12,7 @@ import { useColors } from '@/hooks/useColors';
 import { W } from '@/components/NexoraUI';
 import { STUDIO_COPY } from '@/components/studio-copy';
 import { Button, useDir } from '@/components/studio-ui';
-import { StudioBlocked, aiGenerate, aiInterview, setStudioDraft } from '@/lib/studio';
+import { StudioBlocked, aiGenerate, aiInterview, allowedMode, setStudioDraft } from '@/lib/studio';
 
 type Msg = { role: 'user' | 'assistant'; content: string };
 
@@ -25,6 +25,8 @@ export default function StudioInterviewScreen() {
 
 function Interview() {
   const router = useRouter();
+  const { creator: creatorOps } = useContent();
+  const mode = allowedMode(creatorOps.modes, (useLocalSearchParams<{ mode?: string }>().mode as CreatorMode) || 'beginner');
   const colors = useColors();
   const { locale } = useLocale();
   const { ta, row, isRTL } = useDir();
@@ -73,8 +75,8 @@ function Interview() {
     try {
       const idea = messages.filter((m) => m.role === 'user').map((m) => m.content).join(' / ').slice(0, 400);
       const data = await aiGenerate({ idea, locale, interview: messages.slice(-CREATOR_INTERVIEW_MAX_MESSAGES) }, abort.current.signal);
-      setStudioDraft({ ...data, mode: 'beginner' });
-      router.replace('/studio-edit?draft=1');
+      setStudioDraft({ ...data, mode });
+      router.replace(`/studio-edit?draft=1&mode=${mode}`);
     } catch (e) {
       setError(c.errors[e instanceof StudioBlocked ? e.reason : 'failed']);
     } finally {
