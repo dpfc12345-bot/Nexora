@@ -110,6 +110,17 @@ export type CreatorGenerateResponse = { data: CustomCharacter } | { blocked: Cre
 export type CreatorEditResponse =
   | { data: CustomCharacter; changed: string[]; summary: string; /** 외모가 바뀌어 대표 이미지를 다시 만들어야 함 */ lookChanged: boolean }
   | { blocked: CreatorBlockedReason };
+/** AI 작가 대화에 올리는 참고 이미지 (앱이 줄여서 보낸다, 서버에 저장하지 않음) */
+export const CREATOR_IMAGE_MAX_CHARS = 1_500_000;
+export const creatorImageReadRequestSchema = z.object({
+  image: z.string().max(CREATOR_IMAGE_MAX_CHARS).regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/),
+  locale: creatorLocale,
+}).strict();
+export type CreatorImageReadRequest = z.infer<typeof creatorImageReadRequestSchema>;
+export type CreatorImageReadResponse =
+  | { kind: 'character' | 'scene' | 'object'; summary: string; look: string; mood: string }
+  | { blocked: CreatorBlockedReason };
+
 export type CreatorInterviewResponse = { reply: string; ready: boolean } | { blocked: CreatorBlockedReason };
 
 // ── 공개 신청·심사·공개 목록 ──

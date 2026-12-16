@@ -7,12 +7,15 @@ import {
   type CreatorEditResponse,
   type CreatorGenerateRequest,
   type CreatorGenerateResponse,
+  type CreatorImageReadResponse,
   type CreatorInterviewResponse,
   type CustomCharacter,
 } from '@nexora/shared';
 import {
   MINOR_VIDEO,
   POSSIBLE_MINOR,
+  PHOTOREAL_LOOK,
+  imageReaderMessages,
   interviewerMessages,
   mentionsRealPerson,
   sheetEditorMessages,
@@ -222,6 +225,27 @@ export function createCreatorWriter({ llm }: CreatorWriterDeps) {
       const next = parsed.data as Record<string, unknown>;
       const changed = [...new Set([...Object.keys(before), ...Object.keys(next)])].filter((k) => JSON.stringify(before[k]) !== JSON.stringify(next[k]));
       return { data: parsed.data, changed, summary: str(json?.summary, 200) ?? '', lookChanged: changed.includes('lookPrompt') };
+    },
+
+    /**
+     * 참고 이미지 → 요약·외모 글 (사내 LLM 비전). 실제 사람 사진·미성년으로 보이면 막는다. 애매하거나 형식이 깨지면 막는다.
+     * 통과한 글도 한 번 더 검사한다 (미성년 표현 정규식 + 실존 인물 이름).
+     */
+    async readImage(image: string, locale: string | undefined, signal?: AbortSignal): Promise<CreatorImageReadResponse> {
+      const result = await llm.chat({ messages: imageReaderMessages(image, locale), temperature: 0, maxOutputTokens: 400 }, signal);
+      const json = readJsonObject(result.content);
+      const blocked = blockedOf(json);
+      if (blocked) return { blocked };
+      const kind = json?.kind === 'character' || json?.kind === 'scene' || json?.kind === 'object' ? json.kind : undefined;
+      const summary = str(json?.summary, 300);
+      if (!kind || !summary) { warn('image', 'bad shape'); return { blocked: 'failed' }; }
+      const look = kind === 'character' ? str(json?.look, 500) ?? '' : '';
+      const mood = str(json?.mood, 120) ?? '';
+      const text = [summary, look, mood].filter(Boolean).join('\n');
+      // 실사풍 인물은 실제 사람 사진과 구별할 수 없으므로 막는다 (딥페이크 방지)
+      if (kind === 'character' && PHOTOREAL_LOOK.test(look)) return { blocked: 'real_person' };
+      const after = (MINOR_VIDEO.test(text) ? 'minor' : undefined) ?? inputBlockReason(text) ?? (await realPersonGate(text, signal));
+      return after ? { blocked: after } : { kind, summary, look, mood };
     },
 
     async interview(messages: { role: 'user' | 'assistant'; content: string }[], locale: string | undefined, signal?: AbortSignal): Promise<CreatorInterviewResponse> {

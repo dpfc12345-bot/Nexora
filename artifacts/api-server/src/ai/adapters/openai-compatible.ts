@@ -166,7 +166,10 @@ export class OpenAiCompatibleAdapter implements LlmAdapter {
     // 확인된 요청 형식: model, messages, max_tokens. 그 외 필드는 필요할 때만 추가한다.
     const body: Json = {
       model: this.model,
-      messages: request.messages,
+      // 이미지가 있는 메시지만 OpenAI 호환 content 배열로 바꾼다 (글만 있으면 기존 형식 그대로)
+      messages: request.messages.map((m) => (m.images?.length
+        ? { role: m.role, content: [{ type: 'text', text: m.content }, ...m.images.map((url) => ({ type: 'image_url', image_url: { url } }))] }
+        : { role: m.role, content: m.content })),
       max_tokens: request.maxOutputTokens ?? this.#opts.maxOutputTokens,
     };
     if (request.temperature !== undefined) body.temperature = request.temperature;

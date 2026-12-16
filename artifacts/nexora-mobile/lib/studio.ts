@@ -2,6 +2,7 @@ import type {
   CreatorEditResponse,
   CreatorGenerateRequest,
   CreatorGenerateResponse,
+  CreatorImageReadResponse,
   CreatorInterviewResponse,
   CreatorMode,
   CreatorPreviewResponse,
@@ -87,6 +88,11 @@ export async function aiEdit(data: CustomCharacter, request: string, locale: str
 }
 export async function aiInterview(messages: { role: 'user' | 'assistant'; content: string }[], locale: string, signal?: AbortSignal) {
   return unwrap(await call<CreatorInterviewResponse>('/v1/creator/interview', { messages, locale }, signal));
+}
+
+/** 참고 이미지 읽기 (서버에 저장하지 않음). 실제 사람 사진·미성년으로 보이면 StudioBlocked */
+export async function aiReadImage(image: string, locale: string, signal?: AbortSignal) {
+  return unwrap(await call<CreatorImageReadResponse>('/v1/creator/image-read', { image, locale }, signal));
 }
 
 /** 저장하지 않은 시트로 몇 마디 주고받기 (기록 안 남음, AI 작가 하루 사용량에 포함) */

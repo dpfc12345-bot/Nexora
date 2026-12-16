@@ -5,6 +5,7 @@ import {
   creatorEditRequestSchema,
   creatorGenerateRequestSchema,
   creatorInterviewRequestSchema,
+  creatorImageReadRequestSchema,
   creatorPreviewRequestSchema,
   creatorReportSchema,
   creatorSubmitSchema,
@@ -289,6 +290,16 @@ export function creatorRouter({ store, writer, chat, maxPerOwner: fixedMax, ...o
       creativity: data.model?.creativity ?? 'normal',
     };
     return res.json({ reply: result.content, debug, ...(turn ? { creatorState: turn.state, ended: turn.ended } : {}) });
+  });
+
+  // 참고 이미지 읽기 (AI 작가 대화). 이미지는 저장하지 않는다. 본문 크기는 app.ts 에서 이 경로만 크게 받는다.
+  router.post('/image-read', rateLimitPerMinute(6), async (req, res) => {
+    if (!ready(req, res)) return;
+    const parsed = creatorImageReadRequestSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_IMAGE', 'Send a PNG, JPEG or WebP image (up to about 1 MB).');
+    if (!(await aiOwner(req, res))) return;
+    const out = await withTimeout(req, res, (signal) => writer!.readImage(parsed.data.image, parsed.data.locale, signal));
+    if (out && !res.destroyed) return res.json(out);
   });
 
   router.post('/interview', rateLimitPerMinute(20), async (req, res) => {

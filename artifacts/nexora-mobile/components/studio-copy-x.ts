@@ -8,6 +8,7 @@ export type StudioCopyX = {
   choices: { label: string; hint: string };
   cover: { title: string; ph: string };
   order: { up: string; down: string };
+  photo: { add: string; checking: string; rule: string; tooBig: string; note: string; minor: string; realPerson: string; failed: string };
   model: { title: string; hint: string; creativity: string; low: string; normal: string; high: string; debug: string; debugHint: string; lore: string; events: string; vars: string; turns: string; ended: string; none: string };
   flow: {
     next: string; back: string; step: (n: number) => string; ratio: Record<'beginner' | 'advanced' | 'professional', string>; aiShare: string; meShare: string;
@@ -28,6 +29,7 @@ const ko: StudioCopyX = {
   choices: { label: '게임형 선택지', hint: '답장 끝에 내가 고를 수 있는 선택지 2~3개가 버튼으로 나와요.' },
   cover: { title: '표지 이미지', ph: '표지 장면을 설명해 주세요\n예: 비 오는 밤, 불 켜진 작은 카페 창가' },
   order: { up: '위로', down: '아래로' },
+  photo: { add: '사진 넣기', checking: '사진을 확인하는 중…', rule: '그림·일러스트·풍경 사진만 쓸 수 있어요. 실제 사람 사진(실사풍 포함)과 미성년자로 보이는 사진은 안 돼요. 사진은 저장되지 않아요.', tooBig: '사진이 너무 커요. 다른 사진을 골라 주세요.', note: '참고 사진', minor: '미성년자로 보이는 사진은 쓸 수 없어요.', realPerson: '실제 사람이 찍힌 사진(실사풍 포함)은 쓸 수 없어요. 그림이나 풍경 사진을 올려 주세요.', failed: '사진을 확인하지 못했어요. 다른 사진으로 다시 해 주세요.' },
   model: { title: '모델 설정', hint: '답장의 다양함을 정해요. 낮으면 설정을 더 꼼꼼히 지키고, 높으면 더 자유롭고 예측하기 어려워요.', creativity: '창의성', low: '낮음 · 안정적', normal: '보통', high: '높음 · 자유롭게', debug: '디버그 보기', debugHint: '이번 답장에 쓰인 설정을 보여 줘요 (미리보기에서만).', lore: '쓰인 설정집', events: '일어난 이벤트', vars: '상태 값', turns: '대화 수', ended: '이번 화 끝남', none: '없음' },
   flow: {
     next: '다음', back: '모드 다시 고르기', step: (n) => `${n}단계`, ratio: { beginner: 'AI 90% · 나 10%', advanced: 'AI 50% · 나 50%', professional: 'AI 20% · 나 80%' }, aiShare: 'AI', meShare: '나',
@@ -49,6 +51,7 @@ const en: StudioCopyX = {
   choices: { label: 'Game-style choices', hint: 'Each reply ends with 2–3 options shown as buttons.' },
   cover: { title: 'Cover image', ph: 'Describe the cover scene\ne.g. a rainy night, the lit window of a small café' },
   order: { up: 'Move up', down: 'Move down' },
+  photo: { add: 'Add a picture', checking: 'Checking the picture…', rule: 'Only drawings, illustrations and scenery photos. No photos of real people (including photorealistic images) and nothing that looks like a minor. Pictures are not stored.', tooBig: 'That picture is too large. Pick another one.', note: 'Reference picture', minor: 'Pictures that look like minors can’t be used.', realPerson: 'Pictures of real people (including photorealistic ones) can’t be used. Try a drawing or a scenery photo.', failed: 'The picture couldn’t be checked. Try another one.' },
   model: { title: 'Model settings', hint: 'How varied replies are. Low follows your settings more closely; high is freer and less predictable.', creativity: 'Creativity', low: 'Low · steady', normal: 'Normal', high: 'High · free', debug: 'Show debug', debugHint: 'Shows which settings the last reply used (preview only).', lore: 'Lore used', events: 'Events fired', vars: 'Values', turns: 'Turns', ended: 'Episode ended', none: 'None' },
   flow: {
     next: 'Next', back: 'Choose the mode again', step: (n) => `Step ${n}`, ratio: { beginner: 'AI 90% · You 10%', advanced: 'AI 50% · You 50%', professional: 'AI 20% · You 80%' }, aiShare: 'AI', meShare: 'You',
@@ -70,6 +73,7 @@ const ja: StudioCopyX = {
   choices: { label: 'ゲーム風の選択肢', hint: '返信の最後に選べる選択肢が2〜3個ボタンで表示されます。' },
   cover: { title: '表紙画像', ph: '表紙の場面を説明してください\n例：雨の夜、明かりのついた小さなカフェの窓辺' },
   order: { up: '上へ', down: '下へ' },
+  photo: { add: '画像を追加', checking: '画像を確認中…', rule: '絵・イラスト・風景写真のみ使えます。実在の人物の写真（実写風を含む）や未成年に見える画像は使えません。画像は保存されません。', tooBig: '画像が大きすぎます。別の画像を選んでください。', note: '参考画像', minor: '未成年に見える画像は使えません。', realPerson: '実在の人物が写った画像（実写風を含む）は使えません。絵や風景写真をアップロードしてください。', failed: '画像を確認できませんでした。別の画像でお試しください。' },
   model: { title: 'モデル設定', hint: '返信の多様さを決めます。低いと設定をより忠実に守り、高いとより自由で予測しにくくなります。', creativity: '創造性', low: '低い・安定', normal: '普通', high: '高い・自由', debug: 'デバッグ表示', debugHint: '直前の返信で使われた設定を表示します（プレビューのみ）。', lore: '使われた設定集', events: '起きたイベント', vars: 'ステータス値', turns: '会話数', ended: 'この話が終了', none: 'なし' },
   flow: {
     next: '次へ', back: 'モードを選び直す', step: (n) => `ステップ${n}`, ratio: { beginner: 'AI 90% · 自分 10%', advanced: 'AI 50% · 自分 50%', professional: 'AI 20% · 自分 80%' }, aiShare: 'AI', meShare: '自分',
@@ -91,6 +95,7 @@ const zh: StudioCopyX = {
   choices: { label: '游戏式选项', hint: '每条回复结尾会出现 2~3 个可选按钮。' },
   cover: { title: '封面图片', ph: '描述封面场景\n例如：雨夜，亮着灯的小咖啡馆窗边' },
   order: { up: '上移', down: '下移' },
+  photo: { add: '添加图片', checking: '正在检查图片…', rule: '只能使用绘画、插画和风景照片。不能使用真人照片（包括写实风格）以及看起来像未成年人的图片。图片不会被保存。', tooBig: '图片太大，请换一张。', note: '参考图片', minor: '看起来像未成年人的图片不能使用。', realPerson: '拍到真人的图片（包括写实风格）不能使用。请上传绘画或风景照片。', failed: '无法检查这张图片，请换一张再试。' },
   model: { title: '模型设置', hint: '决定回复的多样程度。低则更严格遵守设定，高则更自由、更难预测。', creativity: '创造性', low: '低 · 稳定', normal: '普通', high: '高 · 自由', debug: '显示调试', debugHint: '显示上一条回复用到了哪些设定（仅预览）。', lore: '用到的设定集', events: '触发的事件', vars: '状态值', turns: '对话数', ended: '本集已结束', none: '无' },
   flow: {
     next: '下一步', back: '重新选择模式', step: (n) => `第${n}步`, ratio: { beginner: 'AI 90% · 我 10%', advanced: 'AI 50% · 我 50%', professional: 'AI 20% · 我 80%' }, aiShare: 'AI', meShare: '我',
@@ -112,6 +117,7 @@ const ar: StudioCopyX = {
   choices: { label: 'خيارات بأسلوب الألعاب', hint: 'ينتهي كل رد بخيارين أو ثلاثة كأزرار.' },
   cover: { title: 'صورة الغلاف', ph: 'صف مشهد الغلاف\nمثال: ليلة ممطرة، نافذة مقهى صغير مضاءة' },
   order: { up: 'لأعلى', down: 'لأسفل' },
+  photo: { add: 'إضافة صورة', checking: 'جارٍ فحص الصورة…', rule: 'الرسومات والصور التوضيحية وصور المناظر فقط. لا صور لأشخاص حقيقيين (بما فيها الواقعية) ولا ما يبدو قاصرًا. لا يتم حفظ الصور.', tooBig: 'الصورة كبيرة جدًا. اختر صورة أخرى.', note: 'صورة مرجعية', minor: 'لا يمكن استخدام صور تبدو لقاصرين.', realPerson: 'لا يمكن استخدام صور أشخاص حقيقيين (بما فيها الواقعية). جرّب رسمًا أو صورة منظر.', failed: 'تعذر فحص الصورة. جرّب صورة أخرى.' },
   model: { title: 'إعدادات النموذج', hint: 'مدى تنوع الردود. المنخفض يلتزم بإعداداتك أكثر، والمرتفع أكثر حرية وأقل توقعًا.', creativity: 'الإبداع', low: 'منخفض · ثابت', normal: 'عادي', high: 'مرتفع · حر', debug: 'عرض التصحيح', debugHint: 'يعرض الإعدادات التي استخدمها آخر رد (في المعاينة فقط).', lore: 'المعارف المستخدمة', events: 'الأحداث التي وقعت', vars: 'القيم', turns: 'عدد الرسائل', ended: 'انتهت الحلقة', none: 'لا شيء' },
   flow: {
     next: 'التالي', back: 'اختر الوضع من جديد', step: (n) => `الخطوة ${n}`, ratio: { beginner: 'الذكاء 90% · أنت 10%', advanced: 'الذكاء 50% · أنت 50%', professional: 'الذكاء 20% · أنت 80%' }, aiShare: 'الذكاء', meShare: 'أنت',

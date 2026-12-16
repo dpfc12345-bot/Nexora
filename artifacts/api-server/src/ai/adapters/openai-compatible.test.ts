@@ -74,6 +74,15 @@ describe('OpenAiCompatibleAdapter', () => {
     expect(err.message).not.toContain('test-key');
   });
 
+  it('sends images as OpenAI-style content parts only on messages that have them', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => Response.json({ model: 'm', choices: [{ message: { content: 'ok' } }] }));
+    await makeAdapter(fetchMock).chat({ messages: [{ role: 'system', content: 'rules' }, { role: 'user', content: 'look', images: ['data:image/png;base64,AAAA'] }] });
+    expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string).messages).toEqual([
+      { role: 'system', content: 'rules' },
+      { role: 'user', content: [{ type: 'text', text: 'look' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } }] },
+    ]);
+  });
+
   it('reports bad_response with the response shape (keys only) when no text is found', async () => {
     const adapter = makeAdapter(async () =>
       Response.json({ result: { answer: 'secret-ish value' } }),

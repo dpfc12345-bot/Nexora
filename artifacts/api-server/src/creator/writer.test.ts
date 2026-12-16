@@ -89,6 +89,26 @@ describe('creator AI writer', () => {
     expect(out.summary).toContain('금발');
   });
 
+  it('reads a reference image: blocks real-person photos and minors, and re-checks the text it returns', async () => {
+    const img = 'data:image/png;base64,AAAA';
+    const ok = fakeLlm([JSON.stringify({ kind: 'character', summary: '은발 단발의 일러스트 캐릭터, 차가운 분위기', look: 'anime style, short silver bob, violet eyes, long black coat', mood: 'cold, rainy night' }), 'FICTIONAL']);
+    const out = await createCreatorWriter({ llm: ok.llm }).readImage(img, 'ko');
+    expect(out).toEqual({ kind: 'character', summary: '은발 단발의 일러스트 캐릭터, 차가운 분위기', look: 'anime style, short silver bob, violet eyes, long black coat', mood: 'cold, rainy night' });
+    expect(ok.calls[0]!.messages[1]!.images).toEqual([img]); // 이미지는 사내 LLM 에만 간다
+    expect(ok.calls[0]!.messages[0]!.content).toMatch(/looks REAL/);
+    expect(ok.calls[0]!.messages[0]!.content).toMatch(/look under 19/);
+    for (const verdict of ['real_person', 'minor'] as const) {
+      const b = fakeLlm([`{"blocked":"${verdict}"}`]);
+      expect(await createCreatorWriter({ llm: b.llm }).readImage(img, 'ko')).toEqual({ blocked: verdict });
+    }
+    const school = fakeLlm([JSON.stringify({ kind: 'character', summary: '교복 입은 캐릭터', look: 'a schoolgirl in uniform', mood: '' })]);
+    expect(await createCreatorWriter({ llm: school.llm }).readImage(img, 'ko')).toEqual({ blocked: 'minor' });
+    const real = fakeLlm([JSON.stringify({ kind: 'character', summary: '공포에 질린 여성', look: 'Photorealistic 3D render, adult woman, dark hair', mood: '' })]);
+    expect(await createCreatorWriter({ llm: real.llm }).readImage(img, 'ko')).toEqual({ blocked: 'real_person' });
+    const junk = fakeLlm(['I see a nice picture']);
+    expect(await createCreatorWriter({ llm: junk.llm }).readImage(img, 'ko')).toEqual({ blocked: 'failed' });
+  });
+
   it('interviews one question at a time and knows when it is ready', async () => {
     const { llm, calls } = fakeLlm(['{"reply":"좋아요! 어떤 분위기가 좋아요? (달달 / 긴장감 / 코믹)","ready":false}']);
     const out = await createCreatorWriter({ llm }).interview([{ role: 'user', content: '오피스 로맨스 남자 캐릭터 만들고 싶어' }], 'ko');

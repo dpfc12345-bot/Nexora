@@ -3,6 +3,8 @@ export type ChatRole = 'system' | 'user' | 'assistant';
 export interface ChatMessage {
   role: ChatRole;
   content: string;
+  /** 함께 보는 이미지 (data URL). 사내 LLM 은 OpenAI 호환 image_url 형식으로 받는다 (2026-12-16 확인) */
+  images?: string[];
 }
 
 export interface ChatRequest {
