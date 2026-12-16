@@ -182,7 +182,7 @@ export function PublishPanel({ character, dirty }: { character: MyCharacter | un
   };
 
   return (
-    <Section title={c.title} testID="studio-sec-publishing" defaultOpen={status !== 'PRIVATE'}>
+    <Section title={c.title} testID="studio-sec-publishing" icon="globe" tint="#5cc8ff" defaultOpen={status !== 'PRIVATE'}>
       <Text testID="studio-publish-status" style={{ color: statusColor, fontSize: 15, fontWeight: W.bold, textAlign: ta }}>{c.status[status]}</Text>
       <Text style={{ color: colors.secondaryForeground, fontSize: 13, lineHeight: 19, marginTop: 4, textAlign: ta }}>{c.help[status]}</Text>
       {status === 'REJECTED' && character?.reviewNote ? (

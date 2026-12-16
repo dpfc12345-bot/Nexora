@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { mediaUri } from '@/lib/media';
 import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,7 +32,7 @@ import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollV
 import { Chip, W } from '@/components/NexoraUI';
 import { AiLookMaker } from '@/components/AiLookMaker';
 import { STUDIO_COPY, type StudioCopy } from '@/components/studio-copy';
-import { Button, Choice, Field, Label, Levels, ListField, ModeTabs, Section, useDir } from '@/components/studio-ui';
+import { Button, Choice, Field, Label, Levels, ListField, Section, useDir } from '@/components/studio-ui';
 import { StudioBlocked, aiEdit, allowedMode, exportCard, takeStudioDraft, type SheetDraft } from '@/lib/studio';
 import { PublishPanel } from '@/components/studio-publish';
 import { PreviewChat } from '@/components/studio-preview';
@@ -174,8 +177,7 @@ function Editor() {
         </Pressable>
       </View>
       <KeyboardAwareScrollViewCompat bottomOffset={90} contentContainerStyle={[styles.wrap, { paddingBottom: insets.bottom + 120 }]}>
-        {tabs.length > 1 ? <ModeTabs tabs={tabs} value={mode} onChange={(m) => { setMode(m); setDirty(true); }} /> : null}
-        <Text style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 8, textAlign: 'center' }}>{c.syncedNote}</Text>
+        {tabs.length > 1 ? <ModeBadge c={c} x={x} tabs={tabs} value={mode} onChange={(m) => { setMode(m); setDirty(true); }} /> : null}
 
         {mode === 'beginner' ? (
           <BeginnerPane aiWriter={creatorOps.aiWriter} c={c} sheet={sheet} setSheet={(s, note) => { setSheet(s); setDirty(true); noteRef.current = note; }} set={set} ageText={ageText} setAgeText={(v) => { setAgeText(v); setDirty(true); }}
@@ -226,6 +228,83 @@ function BasicFields({ c, sheet, set, ageText, setAgeText, worlds }: PaneProps &
   );
 }
 
+const MODE_ICON: Record<CreatorMode, keyof typeof Ionicons.glyphMap> = { beginner: 'sparkles', advanced: 'options', professional: 'git-network' };
+
+/** 지금 편집 모드 (위쪽 탭 대신 작은 배지). 누르면 모드를 바꿀 수 있다 — 내용은 그대로 */
+function ModeBadge({ c, x, tabs, value, onChange }: { c: StudioCopy; x: StudioCopyX; tabs: { key: CreatorMode; label: string; sub: string }[]; value: CreatorMode; onChange: (m: CreatorMode) => void }) {
+  const colors = useColors();
+  const { row, ta } = useDir();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Pressable testID="studio-mode-badge" accessibilityRole="button" accessibilityLabel={`${c.modes[value]} · ${x.flow.modeChange}`} onPress={() => setOpen(true)}
+        style={[row, styles.badge, { borderColor: colors.glassLine, backgroundColor: colors.glass }]}>
+        <Ionicons name={MODE_ICON[value]} size={13} color={colors.accent} />
+        <Text style={{ color: colors.secondaryForeground, fontSize: 12, fontWeight: W.semibold }}>{c.modes[value]}</Text>
+        <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>· {x.flow.modeChange}</Text>
+      </Pressable>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable style={styles.modeBackdrop} onPress={() => setOpen(false)}>
+          <Pressable style={[styles.modeSheet, { backgroundColor: colors.card, borderColor: colors.glassLine }]} onPress={() => undefined}>
+            <Text style={{ color: colors.foreground, fontSize: 16, fontWeight: W.bold, textAlign: ta }}>{x.flow.modeChange}</Text>
+            <Text style={{ color: colors.mutedForeground, fontSize: 12, marginBottom: 4, textAlign: ta }}>{c.syncedNote}</Text>
+            {tabs.map((t) => {
+              const on = t.key === value;
+              return (
+                <Pressable key={t.key} testID={`studio-mode-switch-${t.key}`} accessibilityRole="radio" accessibilityState={{ checked: on }}
+                  onPress={() => { onChange(t.key); setOpen(false); }}
+                  style={[row, styles.modeRow, { borderColor: on ? colors.primary : colors.glassLine, backgroundColor: on ? colors.primarySoft : colors.glass }]}>
+                  <Ionicons name={MODE_ICON[t.key]} size={18} color={colors.accent} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: W.bold, textAlign: ta }}>{t.label}</Text>
+                    <Text style={{ color: colors.mutedForeground, fontSize: 12, textAlign: ta }}>{t.sub}</Text>
+                  </View>
+                  {on ? <Ionicons name="checkmark-circle" size={20} color={colors.primary} /> : null}
+                </Pressable>
+              );
+            })}
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </>
+  );
+}
+
+/** 캐릭터 카드: 외모 이미지가 있으면 배경으로, 없으면 그라데이션 + 이름 첫 글자 */
+function HeroCard({ sheet, ageText }: { sheet: SheetDraft; ageText: string }) {
+  const { ta, row } = useDir();
+  const opening = sheet.tagline || sheet.openingLine;
+  return (
+    <View testID="studio-hero-card" style={styles.hero}>
+      {sheet.imageUrl ? (
+        <Image source={{ uri: mediaUri(sheet.imageUrl) }} contentFit="cover" contentPosition="top" style={StyleSheet.absoluteFill} />
+      ) : (
+        <>
+          <LinearGradient colors={['#7c3aed', '#c026d3', '#f2547f']} locations={[0, 0.55, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+          <Text style={styles.heroInitial}>{(sheet.name ?? '').slice(0, 1)}</Text>
+        </>
+      )}
+      <LinearGradient colors={['rgba(10,6,14,0)', 'rgba(10,6,14,0.55)', 'rgba(10,6,14,0.92)']} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
+      <View style={{ padding: 16 }}>
+        <Text style={{ color: '#fff', fontSize: 22, fontWeight: W.bold, textAlign: ta }}>{sheet.name}{ageText ? <Text style={{ fontSize: 16, color: 'rgba(255,255,255,0.75)' }}>  {ageText}</Text> : null}</Text>
+        {sheet.occupation ? <Text style={{ color: 'rgba(255,255,255,0.78)', fontSize: 13, marginTop: 2, textAlign: ta }}>{sheet.occupation}</Text> : null}
+        {opening ? <View style={styles.heroQuote}><Text numberOfLines={3} style={{ color: '#fff', fontSize: 13.5, lineHeight: 19 }}>{opening}</Text></View> : null}
+        {sheet.tags?.length ? (
+          <View style={[row, { flexWrap: 'wrap', gap: 5, marginTop: 10 }]}>
+            {sheet.tags.map((t) => <View key={t} style={styles.heroTag}><Text style={{ color: '#fff', fontSize: 11.5, fontWeight: W.semibold }}>#{t}</Text></View>)}
+          </View>
+        ) : null}
+        {sheet.scenarios?.length ? (
+          <View style={[row, { alignItems: 'center', gap: 5, marginTop: 10 }]}>
+            <Ionicons name="book-outline" size={13} color="rgba(255,255,255,0.7)" />
+            <Text numberOfLines={1} style={{ flex: 1, color: 'rgba(255,255,255,0.7)', fontSize: 12, textAlign: ta }}>{sheet.scenarios.map((s) => s.title).filter(Boolean).join(' · ')}</Text>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
 function BeginnerPane(props: PaneProps & { aiWriter: boolean; setSheet: (s: SheetDraft, note: string) => void; ageText: string; setAgeText: (v: string) => void; worlds: { id: string; name: string }[]; locale: string; ta: 'left' | 'right'; row: object }) {
   const { c, sheet, set, setSheet, ageText, locale, ta } = props;
   const colors = useColors();
@@ -251,18 +330,17 @@ function BeginnerPane(props: PaneProps & { aiWriter: boolean; setSheet: (s: Shee
 
   return (
     <View style={{ gap: 12, marginTop: 14 }}>
-      {sheet.name ? (
-        <View style={[styles.preview, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
-          <Text style={{ color: colors.foreground, fontSize: 18, fontWeight: W.bold, textAlign: ta }}>{sheet.name}{ageText ? ` · ${ageText}` : ''}</Text>
-          {sheet.occupation ? <Text style={{ color: colors.mutedForeground, fontSize: 13, marginTop: 2, textAlign: ta }}>{sheet.occupation}</Text> : null}
-          {sheet.tagline ? <Text style={{ color: colors.accent, fontSize: 14, fontWeight: W.semibold, marginTop: 8, textAlign: ta }}>{sheet.tagline}</Text> : null}
-          {sheet.tags?.length ? <View style={[row, { flexWrap: 'wrap', gap: 6, marginTop: 8 }]}>{sheet.tags.map((t) => <Chip key={t} label={`#${t}`} />)}</View> : null}
-          {sheet.scenarios?.length ? <Text style={{ color: colors.mutedForeground, fontSize: 12, marginTop: 8, textAlign: ta }}>{sheet.scenarios.map((s) => s.title).join(' · ')}</Text> : null}
-        </View>
-      ) : null}
+      {sheet.name ? <HeroCard sheet={sheet} ageText={ageText} /> : null}
 
-      {props.aiWriter ? <View style={[styles.preview, { backgroundColor: colors.card, borderColor: colors.primaryLine }]}>
-        <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold, textAlign: ta }}>{c.aiEdit}</Text>
+      {props.aiWriter ? <View testID="studio-ai-edit-card" style={[styles.preview, styles.aiCard, { backgroundColor: colors.card, borderColor: colors.primaryLine }]}>
+        <LinearGradient pointerEvents="none" colors={['rgba(124,58,237,0.22)', 'rgba(242,84,127,0.06)', 'rgba(0,0,0,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+        <Ionicons pointerEvents="none" name="color-wand" size={110} color="#c084fc" style={styles.aiCardArt} />
+        <View style={[row, { alignItems: 'center', gap: 10 }]}>
+          <LinearGradient colors={['#7c3aed', '#f2547f']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.aiCardIcon}>
+            <Ionicons name="sparkles" size={17} color="#fff" />
+          </LinearGradient>
+          <Text style={{ flex: 1, color: colors.foreground, fontSize: 15, fontWeight: W.bold, textAlign: ta }}>{c.aiEdit}</Text>
+        </View>
         <Field value={request} onChange={setRequest} max={200} placeholder={c.aiEditPh} testID="studio-ai-edit" />
         <View style={[row, { alignItems: 'center', gap: 5, marginTop: 8 }]}>
           <Ionicons name="bulb-outline" size={14} color={colors.accent} />
@@ -277,10 +355,10 @@ function BeginnerPane(props: PaneProps & { aiWriter: boolean; setSheet: (s: Shee
         {error ? <Text accessibilityRole="alert" style={{ color: colors.destructive, fontSize: 13, marginTop: 8, textAlign: ta }}>{error}</Text> : null}
       </View> : null}
 
-      <Section title={c.look} defaultOpen={!sheet.imageUrl} testID="studio-sec-look">
+      <Section title={c.look} defaultOpen={!sheet.imageUrl} testID="studio-sec-look" icon="color-palette" tint="#ff8fb0">
         <AiLookMaker gender={sheet.gender ?? 'FEMALE'} prompt={sheet.lookPrompt ?? ''} onPromptChange={(v) => set('lookPrompt', v)} imageUrl={sheet.imageUrl} onImage={(u) => set('imageUrl', u)} />
       </Section>
-      <Section title={c.basics} defaultOpen={!sheet.name} testID="studio-sec-basics">
+      <Section title={c.basics} defaultOpen={!sheet.name} testID="studio-sec-basics" icon="person" tint="#5cc8ff">
         <BasicFields {...props} />
       </Section>
     </View>
@@ -308,32 +386,32 @@ function AdvancedPane(props: PaneProps & { pro?: boolean; x: StudioCopyX; ageTex
 
   return (
     <View style={{ gap: 12, marginTop: 14 }}>
-      <Section title={c.sections.identity} defaultOpen testID="studio-sec-identity">
+      <Section title={c.sections.identity} defaultOpen testID="studio-sec-identity" icon="id-card" tint="#5cc8ff">
         <BasicFields {...props} />
         {text('nickname', f.nickname, 30)}
         {text('nationality', f.nationality, 30)}
       </Section>
-      <Section title={c.sections.looks} testID="studio-sec-looks">
+      <Section title={c.sections.looks} testID="studio-sec-looks" icon="shirt" tint="#ff8fb0">
         <AiLookMaker gender={sheet.gender ?? 'FEMALE'} prompt={sheet.lookPrompt ?? ''} onPromptChange={(v) => set('lookPrompt', v)} imageUrl={sheet.imageUrl} onImage={(u) => set('imageUrl', u)} />
         {text('outfit', f.outfit, 200, true)}
       </Section>
-      <Section title={c.sections.character} defaultOpen={props.pro} testID="studio-sec-character">
+      <Section title={c.sections.character} defaultOpen={props.pro} testID="studio-sec-character" icon="heart" tint="#f472b6">
         {text('likes', f.likes, 200, true)}
         {text('dislikes', f.dislikes, 200, true)}
         {text('habits', f.habits, 200, true)}
         {text('values', f.values, 200, true)}
       </Section>
-      <Section title={c.sections.past} testID="studio-sec-past">
+      <Section title={c.sections.past} testID="studio-sec-past" icon="time" tint="#a78bfa">
         {text('backstory', f.backstory, 600, true)}
         {text('secret', f.secret, 300, true, f.secretHint)}
       </Section>
-      <Section title={c.sections.voice} defaultOpen={props.pro} testID="studio-sec-voice">
+      <Section title={c.sections.voice} defaultOpen={props.pro} testID="studio-sec-voice" icon="mic" tint="#34d399">
         {text('relationship', f.relationship, 200, true)}
         {text('speechStyle', f.speechStyle, 200, true)}
         <ListField label={f.sampleLines} items={sheet.sampleLines ?? []} onChange={(v) => set('sampleLines', v)} count={5} max={150} addLabel={c.addLine} testID="studio-samples" />
         <ListField label={f.neverDo} items={sheet.neverDo ?? []} onChange={(v) => set('neverDo', v)} count={5} max={120} addLabel={c.addLine} testID="studio-never" />
       </Section>
-      <Section title={x.cast.title} sub={x.cast.sub} testID="studio-sec-cast">
+      <Section title={x.cast.title} sub={x.cast.sub} testID="studio-sec-cast" icon="people" tint="#fbbf24">
         {cast.map((m, i) => (
           <View key={m.id} style={[styles.item, { borderColor: colors.glassLine }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -353,10 +431,10 @@ function AdvancedPane(props: PaneProps & { pro?: boolean; x: StudioCopyX; ageTex
         ))}
         {cast.length < 3 ? <Button kind="ghost" icon="person-add-outline" label={x.cast.add} testID="studio-cast-add" onPress={() => set('cast', [...cast, { id: uniqueId(`cast-${cast.length + 1}`, cast.map((m) => m.id)), name: '', gender: 'FEMALE', age: 0, role: '', personality: '' }])} style={{ marginTop: 10 }} /> : null}
       </Section>
-      <Section title={c.sections.tendency} sub={c.traitNote} testID="studio-sec-tendency">
+      <Section title={c.sections.tendency} sub={c.traitNote} testID="studio-sec-tendency" icon="pulse" tint="#f87171">
         {CREATOR_TRAITS.map((k) => <Levels key={k} labels={c.traits[k]} value={traits[k]} onChange={(v) => set('traits', { ...traits, [k]: v })} testID={`studio-trait-${k}`} />)}
       </Section>
-      <Section title={c.sections.output} testID="studio-sec-output">
+      <Section title={c.sections.output} testID="studio-sec-output" icon="text" tint="#60a5fa">
         <Choice label={c.style.narration} value={style.narration ?? 'story'} onChange={(v) => setStyle({ narration: v })} testID="studio-style-narration" options={[{ value: 'story', label: c.style.story }, { value: 'chat', label: c.style.chat }]} />
         <Choice label={c.style.speech} value={style.speech ?? 'auto'} onChange={(v) => setStyle({ speech: v })} testID="studio-style-speech" options={[{ value: 'auto', label: c.style.auto }, { value: 'formal', label: c.style.formal }, { value: 'casual', label: c.style.casual }]} />
         <Choice label={c.style.length} value={style.length ?? 'medium'} onChange={(v) => setStyle({ length: v })} testID="studio-style-length" options={[{ value: 'short', label: c.style.short }, { value: 'medium', label: c.style.medium }, { value: 'long', label: c.style.long }]} />
@@ -365,7 +443,7 @@ function AdvancedPane(props: PaneProps & { pro?: boolean; x: StudioCopyX; ageTex
         <Choice label={x.choices.label} value={style.choices ?? false} onChange={(v) => setStyle({ choices: v || undefined })} testID="studio-style-choices" options={[{ value: false, label: c.style.off }, { value: true, label: c.style.on }]} />
         <Text style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 4, textAlign: ta }}>{x.choices.hint}</Text>
       </Section>
-      <Section title={c.sections.stories} sub={c.story.hint} defaultOpen={props.pro} testID="studio-sec-stories">
+      <Section title={c.sections.stories} sub={c.story.hint} defaultOpen={props.pro} testID="studio-sec-stories" icon="book" tint="#c084fc">
         <Choice label={x.ep.mode} value={sheet.episodic ?? false} onChange={(v) => set('episodic', v || undefined)} testID="studio-episodic"
           options={[{ value: false, label: c.style.off }, { value: true, label: c.style.on }]} />
         <Text style={{ color: colors.mutedForeground, fontSize: 11.5, lineHeight: 16, marginTop: 4, textAlign: ta }}>{x.ep.modeHint}</Text>
@@ -391,7 +469,7 @@ function AdvancedPane(props: PaneProps & { pro?: boolean; x: StudioCopyX; ageTex
         ))}
         {scenarios.length < 5 ? <Button kind="ghost" icon="add" label={c.story.add} testID="studio-story-add" onPress={() => set('scenarios', [...scenarios, { id: uniqueId(`story-${scenarios.length + 1}`, scenarios.map((s) => s.id)), title: '', setting: '' }])} style={{ marginTop: 10 }} /> : null}
       </Section>
-      <Section title={c.sections.listing} testID="studio-sec-listing">
+      <Section title={c.sections.listing} testID="studio-sec-listing" icon="pricetags" tint="#fbbf24">
         {text('tagline', f.tagline, 80)}
         <ListField label={f.tags} items={sheet.tags ?? []} onChange={(v) => set('tags', v)} count={8} max={20} addLabel={c.addLine} testID="studio-tags" />
       </Section>
@@ -531,7 +609,7 @@ function ProPane({ x, c, sheet, set, savedId, validate, onRestored }: PaneProps 
   return (
     <View style={{ gap: 12, marginTop: 14 }}>
       <Text style={{ color: colors.mutedForeground, fontSize: 12, lineHeight: 17, textAlign: ta }}>{p.limits}</Text>
-      <Section title={p.lore} sub={p.loreHint} defaultOpen testID="studio-sec-lore">
+      <Section title={p.lore} sub={p.loreHint} defaultOpen testID="studio-sec-lore" icon="library" tint="#a78bfa">
         {lore.map((e, i) => (
           <View key={i} style={[styles.item, { borderColor: colors.glassLine }]}>
             <Field label={p.keys} placeholder={p.keysPh} value={e.keys.join(', ')} onChange={(v) => setLore(i, { keys: v.split(/[,，、]/).map((k) => k.trimStart()).slice(0, 5) })} max={160} testID={`studio-lore-keys-${i}`} />
@@ -542,7 +620,7 @@ function ProPane({ x, c, sheet, set, savedId, validate, onRestored }: PaneProps 
         {lore.length < 20 ? <Button kind="ghost" icon="add" label={p.addLore} testID="studio-lore-add" onPress={() => set('keywordBook', [...lore, { keys: [], content: '' }])} style={{ marginTop: 10 }} /> : null}
       </Section>
 
-      <Section title={p.vars} sub={p.varsHint} defaultOpen testID="studio-sec-vars">
+      <Section title={p.vars} sub={p.varsHint} defaultOpen testID="studio-sec-vars" icon="stats-chart" tint="#34d399">
         {vars.map((v, i) => (
           <View key={i} style={[styles.item, { borderColor: colors.glassLine }]}>
             <View style={[row, { gap: 8 }]}>
@@ -570,7 +648,7 @@ function ProPane({ x, c, sheet, set, savedId, validate, onRestored }: PaneProps 
         {vars.length < 8 ? <Button kind="ghost" icon="add" label={p.addVar} testID="studio-var-add" onPress={() => set('variables', [...vars, { key: uniqueId(`var-${vars.length + 1}`, vars.map((v) => v.key)), label: '', initial: 0, min: 0, max: 100 }])} style={{ marginTop: 10 }} /> : null}
       </Section>
 
-      <Section title={p.events} sub={p.eventsHint} defaultOpen testID="studio-sec-events">
+      <Section title={p.events} sub={p.eventsHint} defaultOpen testID="studio-sec-events" icon="flash" tint="#fbbf24">
         {events.map((e, i) => (
           <View key={e.id} style={[styles.item, { borderColor: colors.glassLine }]}>
             <Choice label={p.when} value={e.when.kind} onChange={(k) => setEvent(i, { when: k === 'variable' ? { kind: 'variable', key: vars[0]?.key ?? '', op: 'gte', value: 50 } : { kind: 'keyword', keyword: '' } })}
@@ -598,12 +676,12 @@ function ProPane({ x, c, sheet, set, savedId, validate, onRestored }: PaneProps 
         {events.length < 20 ? <Button kind="ghost" icon="add" label={p.addEvent} testID="studio-event-add" onPress={() => set('events', [...events, { id: uniqueId(`event-${events.length + 1}`, events.map((e) => e.id)), when: vars[0] ? { kind: 'variable', key: vars[0].key, op: 'gte', value: 50 } : { kind: 'keyword', keyword: '' }, then: '', once: true }])} style={{ marginTop: 10 }} /> : null}
       </Section>
 
-      <Section title={x.model.title} sub={x.model.hint} defaultOpen testID="studio-sec-model">
+      <Section title={x.model.title} sub={x.model.hint} defaultOpen testID="studio-sec-model" icon="hardware-chip" tint="#60a5fa">
         <Choice label={x.model.creativity} value={sheet.model?.creativity ?? 'normal'} testID="studio-creativity"
           onChange={(v) => set('model', v === 'normal' ? undefined : { creativity: v })}
           options={[{ value: 'low', label: x.model.low }, { value: 'normal', label: x.model.normal }, { value: 'high', label: x.model.high }]} />
       </Section>
-      <Section title={p.history} testID="studio-sec-history">
+      <Section title={p.history} testID="studio-sec-history" icon="git-commit" tint="#a094a2">
         {savedId ? <History id={savedId} c={c} onRestored={onRestored} /> : <Text style={{ color: colors.mutedForeground, fontSize: 13, textAlign: ta }}>{p.historyEmpty}</Text>}
       </Section>
       <Button kind="ghost" icon={copied ? 'checkmark' : 'share-outline'} label={copied ? p.exportDone : p.export} testID="studio-export" onPress={() => void doExport()} />
@@ -645,6 +723,17 @@ const styles = StyleSheet.create({
   wrap: { paddingHorizontal: 16, paddingTop: 6, width: '100%', maxWidth: 560, alignSelf: 'center' },
   bar: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopWidth: 1, paddingHorizontal: 16, paddingTop: 10, gap: 10, maxWidth: 560, width: '100%', alignSelf: 'center' },
   preview: { borderWidth: 1, borderRadius: 18, padding: 14 },
+  aiCard: { overflow: 'hidden' },
+  aiCardArt: { position: 'absolute', right: -14, top: -12, opacity: 0.1, transform: [{ rotate: '-14deg' }] },
+  aiCardIcon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  hero: { borderRadius: 22, overflow: 'hidden', minHeight: 210, justifyContent: 'flex-end' },
+  heroInitial: { position: 'absolute', right: -10, top: -34, fontSize: 190, fontWeight: '900', color: 'rgba(255,255,255,0.1)' },
+  heroQuote: { alignSelf: 'flex-start', marginTop: 10, borderRadius: 14, borderBottomLeftRadius: 4, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: 'rgba(255,255,255,0.14)', maxWidth: '92%' },
+  heroTag: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, backgroundColor: 'rgba(0,0,0,0.32)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' },
+  badge: { alignSelf: 'center', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, marginTop: 4 },
+  modeBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
+  modeSheet: { borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, padding: 18, gap: 8, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  modeRow: { alignItems: 'center', gap: 12, borderWidth: 1.5, borderRadius: 14, padding: 12 },
   item: { borderWidth: 1, borderRadius: 14, padding: 12, marginTop: 10 },
   node: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   branch: { borderWidth: 1, borderRadius: 12, padding: 10, marginTop: 8 },

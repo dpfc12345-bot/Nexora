@@ -12,13 +12,19 @@ export function useDir() {
   return { isRTL, ta: isRTL ? 'right' as const : 'left' as const, row: { flexDirection: isRTL ? 'row-reverse' as const : 'row' as const } };
 }
 
-export function Section({ title, sub, children, defaultOpen = false, testID }: { title: string; sub?: string; children: ReactNode; defaultOpen?: boolean; testID?: string }) {
+export function Section({ title, sub, children, defaultOpen = false, testID, icon, tint }: { title: string; sub?: string; children: ReactNode; defaultOpen?: boolean; testID?: string; icon?: keyof typeof Ionicons.glyphMap; tint?: string }) {
   const colors = useColors();
   const { ta, row } = useDir();
   const [open, setOpen] = useState(defaultOpen);
   return (
     <View style={[s.section, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
+      {open && tint ? <View pointerEvents="none" style={[s.sectionGlow, { backgroundColor: tint }]} /> : null}
       <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((v) => !v)} style={[row, s.sectionHead]}>
+        {icon ? (
+          <View style={[s.sectionIcon, { backgroundColor: `${tint ?? colors.primary}26` }]}>
+            <Ionicons name={icon} size={17} color={tint ?? colors.accent} />
+          </View>
+        ) : null}
         <View style={{ flex: 1 }}>
           <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold, textAlign: ta }}>{title}</Text>
           {sub ? <Text style={{ color: colors.mutedForeground, fontSize: 12, marginTop: 2, textAlign: ta }}>{sub}</Text> : null}
@@ -195,7 +201,9 @@ export function OptionCard({ icon, title, sub, onPress, testID }: { icon: keyof 
 
 const s = StyleSheet.create({
   section: { borderWidth: 1, borderRadius: 18, overflow: 'hidden' },
-  sectionHead: { paddingHorizontal: 16, paddingVertical: 14, alignItems: 'center', gap: 10 },
+  sectionHead: { paddingHorizontal: 16, paddingVertical: 14, alignItems: 'center', gap: 12 },
+  sectionIcon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  sectionGlow: { position: 'absolute', top: 0, left: 0, right: 0, height: 3, opacity: 0.8 },
   sectionBody: { paddingHorizontal: 16, paddingBottom: 16 },
   input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, minHeight: 44, fontSize: 14.5 },
   multi: { minHeight: 80, paddingTop: 10, paddingBottom: 10, textAlignVertical: 'top' },
