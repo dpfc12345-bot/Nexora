@@ -55,7 +55,7 @@ Nexora의 프롬프트 규칙 모음. 채팅(캐릭터 말투·나레이션·진
 | 같은 채팅방의 인물 유지 (같은 사람은 이름·외모 그대로. 상대역은 사용자 본인이라 이름이 달라도 항상 같은 사람, 그 밖의 인물만 바뀔 수 있음) | `castRules` (+ 서버 `applyCast`) | 영상마다 상대역 얼굴·머리 모양이 달라짐 |
 | 머리 길이·모양·색, 옷은 영상 안에서도, 영상끼리도 그대로 (단발↔긴 머리 금지) | `castRules`, `castLock`, `partnerRule` | 앞 영상은 단발인데 다음 영상은 긴 머리 |
 | 참조 이미지 + 그 이미지의 머리색·길이·대표 의상을 글로도 고정 (기본 캐릭터는 api-server `video/portrait-looks.ts`) | `referenceLook`, `REFERENCE_LOOK`, scene-writer `Looks` 줄 | 대표 이미지는 분홍 머리인데 다음 영상에서 검은 머리 |
-| 요청하지 않으면 기괴한 동작 금지 (혀 내밀기, 핥기, 침, 일그러진 입, 신체 변형, 촉수·튜브처럼 휘는 물건, 몸에 튄 이상한 액체). 사용자가 장면에 직접 넣으면 허용 | `TASTEFUL_MOTION`, `tastefulNote`, `wanNegativePrompt`, scene-writer | 키스 장면이 혀를 길게 내민 기괴한 영상으로 나옴 |
+| 요청하지 않으면 기괴한 동작 금지 (혀 내밀기, 핥기, 침, 일그러진 입, 신체 변형, 촉수·튜브처럼 휘는 물건, 몸에 튄 이상한 액체, 신체에 없는 기괴한 부위). 사용자가 장면에 직접 넣으면 허용 | `TASTEFUL_MOTION`, `tastefulNote`, `wanNegativePrompt`, scene-writer | 키스 장면이 혀를 길게 내민 기괴한 영상으로 나옴 |
 | 작은 소품은 실제 크기로 (장면에 크기를 글로 적고, 프롬프트에도 한 줄) | `PROP_SCALE`, `shotRules` | 립스틱 같은 작은 물건이 손전등만 하게 커짐 |
 | 화면 글자·자막·워터마크 금지 | `VIDEO_CLOSING`, `WAN_NEGATIVE_PROMPT` | 영상에 글자가 찍힘 |
 

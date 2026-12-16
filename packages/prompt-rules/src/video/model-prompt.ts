@@ -44,7 +44,7 @@ export const WAN_NEGATIVE_PROMPT =
 export const GROTESQUE_ACTION =
   /\b(tongues?|lick(s|ed|ing)?|drool(s|ed|ing)?|saliva|spit(s|ting)?|slobber\w*|vomit\w*|gore|gory|body[- ]horror|mutilat\w*|disfigur\w*|grotesque)\b|혀|핥|침을?\s*흘|군침|토하|구토|기괴|엽기/i;
 export const TASTEFUL_MOTION =
-  'Faces and bodies stay natural and tasteful: no tongues sticking out, no licking, no drool or saliva, no gaping or distorted mouths, no grotesque or body-horror close-ups; kisses are gentle, closed-mouth lip kisses. Objects keep a simple, solid, recognizable shape: nothing bends, melts, stretches or turns into tubes or tentacles, and no strange red or sticky liquid splatters on skin or clothes.';
+  'Faces and bodies stay natural and tasteful: no tongues sticking out, no licking, no drool or saliva, no gaping or distorted mouths, no grotesque or body-horror close-ups; kisses are gentle, closed-mouth lip kisses. Objects keep a simple, solid, recognizable shape: nothing bends, melts, stretches or turns into tubes or tentacles, and no strange red or sticky liquid splatters on skin or clothes. No grotesque or bizarre body features.';
 const WAN_TASTEFUL_NEGATIVE = 'tongue out, licking, drool, saliva, gaping mouth, distorted mouth, grotesque, body horror, tentacles, melting objects, warped objects, splattered liquid';
 
 const sceneText = (scene: SceneLike) =>
