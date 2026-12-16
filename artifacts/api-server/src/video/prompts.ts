@@ -1,6 +1,6 @@
 import type { VideoModelId, VideoScene, VideoShot } from '@nexora/shared';
 import {
-  VIDEO_CLOSING, MINOR_VIDEO, STYLE_LEAD, WAN_NEGATIVE_PROMPT, castLock, dialogueNote, mentionsRealPerson, people, spokenLine,
+  VIDEO_CLOSING, MINOR_VIDEO, STYLE_LEAD, WAN_NEGATIVE_PROMPT, castLock, dialogueNote, mentionsRealPerson, people, spokenLine, tastefulNote, wanNegativePrompt,
 } from '@nexora/prompt-rules';
 
 /**
@@ -41,6 +41,7 @@ function seedancePrompt(scene: VideoScene): string {
     ].join(' '),
     ...scene.shots.map((s) => shotLine(scene, s)),
     dialogueNote(scene),
+    tastefulNote(scene),
     VIDEO_CLOSING.seedance,
   ].filter(Boolean).join('\n');
 }
@@ -57,6 +58,7 @@ function wanPrompt(scene: VideoScene): string {
     'Timeline:',
     ...scene.shots.map((s) => shotLine(scene, s)),
     dialogueNote(scene),
+    tastefulNote(scene),
     VIDEO_CLOSING.wan,
   ].filter(Boolean).join('\n');
 }
@@ -76,6 +78,7 @@ function vivixPrompt(scene: VideoScene): string {
     ].join(' '),
     ...shots,
     dialogueNote(scene),
+    tastefulNote(scene),
     VIDEO_CLOSING.vivix,
   ].filter(Boolean).join('\n');
 }
@@ -85,7 +88,7 @@ export function formatVideoPrompt(model: VideoModelId, scene: VideoScene): { pro
     case 'seedance':
       return { prompt: seedancePrompt(scene) };
     case 'wan':
-      return { prompt: wanPrompt(scene), negativePrompt: WAN_NEGATIVE_PROMPT };
+      return { prompt: wanPrompt(scene), negativePrompt: wanNegativePrompt(scene) };
     case 'vivix':
       return { prompt: vivixPrompt(scene) };
   }

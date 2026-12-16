@@ -1,7 +1,7 @@
 import { videoSceneSchema, type VideoScene } from '@nexora/shared';
 import type { LlmAdapter } from '../ai/types';
 import type { CharacterPersona } from '../conversation/types';
-import { POSSIBLE_MINOR, REFERENCE_LOOK, exampleCuts, sceneWriterSystemPrompt, shotCountFor } from '@nexora/prompt-rules';
+import { POSSIBLE_MINOR, REFERENCE_LOOK, exampleCuts, referenceLook, sceneWriterSystemPrompt, shotCountFor } from '@nexora/prompt-rules';
 import { mentionsRealPerson, promptBlockReason } from './prompts';
 
 /**
@@ -97,9 +97,10 @@ export function applyCast(scene: VideoScene, cast: CastMember[] = []): VideoScen
 }
 
 /** 참조 이미지가 있으면 캐릭터 외모는 이미지 그대로 (글로 쓴 머리색·옷이 이미지와 엇갈리지 않게) */
-export function withReferenceLook(scene: VideoScene, referenceImage?: boolean): VideoScene {
+export function withReferenceLook(scene: VideoScene, referenceImage?: boolean, look?: string): VideoScene {
   if (!referenceImage) return scene;
-  return { ...scene, characters: scene.characters.map((c) => (c.who === 'character' ? { ...c, appearance: REFERENCE_LOOK } : c)) };
+  const appearance = referenceLook(look);
+  return { ...scene, characters: scene.characters.map((c) => (c.who === 'character' ? { ...c, appearance } : c)) };
 }
 
 export function buildSceneMessages(input: SceneInput) {
@@ -199,7 +200,7 @@ export async function extractScene(llm: LlmAdapter, input: SceneInput, signal?: 
   const parsed = parseScene(result.content, input.durationSec ?? 5, language);
   if (!('scene' in parsed)) return parsed;
   // 앱이 보낸 인물 설명도 같은 기준으로 다시 본다
-  const scene = withReferenceLook(applyCast(parsed.scene, input.cast), input.referenceImage);
+  const scene = withReferenceLook(applyCast(parsed.scene, input.cast), input.referenceImage, input.look);
   const reason = promptBlockReason(JSON.stringify(scene));
   return reason ? { blocked: reason } : { scene };
 }

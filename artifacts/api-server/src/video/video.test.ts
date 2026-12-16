@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { seedCatalog } from '../discovery/catalog';
 import { PORTRAIT_FILES, portraitPath } from './portraits';
+import { PORTRAIT_LOOKS } from './portrait-looks';
 import type { VideoScene } from '@nexora/shared';
 import type { LlmAdapter } from '../ai/types';
 import type { CharacterPersona } from '../conversation/types';
@@ -153,6 +154,37 @@ describe('video prompts', () => {
       const text = [c.name, c.bio, c.ko?.name, c.ko?.bio, c.ja?.name, c.zh?.name].filter(Boolean).join(' ');
       expect(mentionsRealPerson(text), c.id).toBe(false);
     }
+  });
+});
+
+describe('no grotesque motion unless asked', () => {
+  it('forbids tongues and licking by default, for every model', () => {
+    for (const m of ['seedance', 'wan', 'vivix'] as const) {
+      expect(formatVideoPrompt(m, scene).prompt).toMatch(/no tongues sticking out, no licking/);
+    }
+    expect(formatVideoPrompt('wan', scene).negativePrompt).toMatch(/tongue out, licking/);
+  });
+  it('drops the ban when the user asked for it in the scene', () => {
+    const asked: VideoScene = { ...scene, shots: scene.shots.map((s, i) => (i === 0 ? { ...s, action: `${s.action} She sticks her tongue out playfully.` } : s)) };
+    expect(formatVideoPrompt('vivix', asked).prompt).not.toMatch(/no tongues sticking out/);
+    expect(formatVideoPrompt('wan', asked).negativePrompt).not.toMatch(/tongue out/);
+  });
+  it('tells the scene writer to keep it tasteful', () => {
+    const sys = buildSceneMessages({ character: yuna, messages: [{ role: 'user', content: 'hi' }] })[0]!.content;
+    expect(sys).toMatch(/no tongues sticking out, licking/);
+  });
+});
+
+describe('portrait looks keep hair colour', () => {
+  it('has a written look for every portrait', () => {
+    expect(Object.keys(PORTRAIT_LOOKS).sort()).toEqual(Object.keys(PORTRAIT_FILES).sort());
+    for (const look of Object.values(PORTRAIT_LOOKS)) expect(look.length).toBeGreaterThan(20);
+  });
+  it('writes the look next to Image 1 so the hair colour cannot drift', () => {
+    const s = withReferenceLook(scene, true, 'pink chin-length bob');
+    const main = s.characters.find((c) => c.who === 'character')!;
+    expect(main.appearance).toBe(`${REFERENCE_LOOK}: pink chin-length bob`);
+    expect(formatVideoPrompt('vivix', s).prompt).toContain('pink chin-length bob');
   });
 });
 

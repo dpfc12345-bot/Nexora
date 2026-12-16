@@ -102,7 +102,7 @@ The character:
 - Occupation: ${c.occupation}; lives in ${c.home}
 - About: ${c.bio}
 - Personality: ${c.personality}
-${p.look ? `- Looks: ${p.look}\n` : ''}${c.world ? `- World: ${c.world.name} (${c.world.genre}) — ${c.world.setting}\n` : ''}- Visual style: ${p.style}
+${p.look ? `- Looks: ${p.look} — keep exactly this hair colour, hair length and hairstyle in every shot and every video; never change them.\n` : ''}${c.world ? `- World: ${c.world.name} (${c.world.genre}) — ${c.world.setting}\n` : ''}- Visual style: ${p.style}
 ${partnerRule(c)}
 
 ${castRules(c.name, p.cast)}Pick the moment:
@@ -110,6 +110,7 @@ ${castRules(c.name, p.cast)}Pick the moment:
 - Text between asterisks (*…*) or parentheses is action/narration: that is what happens on screen.
 - Everyone in the scene is an adult. ${ADULTS_ONLY_RULE}
 - ${FICTIONAL_PEOPLE_RULE} If the requested moment needs a real person or a lookalike, return {"blocked":"real_person"}.
+- Keep every face and body natural and tasteful: no tongues sticking out, licking, drool or saliva, gaping or distorted mouths, gore or body-horror close-ups; a kiss is a gentle closed-mouth kiss. Only show such things if the user explicitly asked for them in the requested moment.
 - If nothing visual happens in the chat at all, invent a fitting small moment from the chat's mood and the character's world (e.g. ${c.name} at their workplace smiling at the camera).
 
 Build the timeline (${dur} seconds, ${countText} shots, e.g. ${exampleCuts(dur)}):

@@ -7,6 +7,7 @@ import { findCharacter } from '../../content/state';
 import { characterPersona } from '../../conversation/persona/character';
 import { mockVideoSvg } from '../../video/provider';
 import { PORTRAIT_FILES, portraitPath } from '../../video/portraits';
+import { PORTRAIT_LOOKS } from '../../video/portrait-looks';
 import type { VideoService } from '../../video/service';
 import { toVideoJob, type VideoOwner } from '../../video/store';
 import { rateLimitPerMinute, sendError } from '../middleware';
@@ -117,7 +118,10 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
     // 장면은 영어로 정리한다 (영상 모델용). 대사 한 줄만 대화 언어로.
     const persona = characterPersona(body.characterId, 'en', custom);
     if (!persona) return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Character not found.');
-    const visualStyle = findCharacter(body.characterId)?.visualStyle;
+    const registered = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? undefined : findCharacter(body.characterId);
+    const visualStyle = registered?.visualStyle;
+    // 기본 캐릭터: 대표 이미지에 보이는 머리색·길이·의상을 글로도 고정 (관리자가 다른 사진을 올렸으면 쓰지 않는다)
+    const look = custom?.lookPrompt ?? (registered && !registered.imageUrl ? PORTRAIT_LOOKS[registered.portrait] : undefined);
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), DRAFT_TIMEOUT_MS);
     res.on('close', () => { if (!res.writableEnded) abort.abort(); });
@@ -125,7 +129,7 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
       const draft = await video.draft({
         character: persona,
         ...(visualStyle ? { visualStyle } : {}),
-        ...(custom?.lookPrompt ? { look: custom.lookPrompt } : {}),
+        ...(look ? { look } : {}),
         model: body.model,
         messages: body.messages,
         ...(body.memory ? { memory: body.memory } : {}),
@@ -133,7 +137,7 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
         ...(body.locale ? { locale: body.locale } : {}),
         ...(body.durationSec ? { durationSec: body.durationSec } : {}),
         ...(body.cast?.length ? { cast: body.cast } : {}),
-        referenceImage: !!referenceFor(req, body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? undefined : findCharacter(body.characterId)),
+        referenceImage: !!referenceFor(req, registered),
       }, abort.signal);
       return res.json(draft);
     } catch (err) {

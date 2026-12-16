@@ -23,5 +23,6 @@ export interface SceneLike {
   style: 'anime' | 'realistic';
   characters: ScenePerson[];
   shots: SceneShot[];
+  setting?: string;
   dialogueLanguage?: string;
 }

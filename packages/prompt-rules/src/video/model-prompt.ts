@@ -12,7 +12,12 @@ export const STYLE_LEAD = {
 } as const;
 
 /** 참조 이미지(대표 이미지)가 있을 때 캐릭터 외모: 글로 쓴 머리색·옷이 이미지와 엇갈리지 않게 */
-export const REFERENCE_LOOK = 'exactly as in Image 1 (same face, hair, body and outfit)';
+export const REFERENCE_LOOK = 'exactly as in Image 1 (same face, same hair colour, hair length and hairstyle, same body and outfit)';
+/**
+ * 참조 이미지 + 그 이미지에 보이는 외모를 글로도 적는다 (머리색·길이·대표 의상).
+ * 막는 문제: Image 1 이 분홍 단발인데 다음 영상에서 검은 머리로 나옴 (이미지만으로는 머리색이 바뀌기도 한다).
+ */
+export const referenceLook = (look?: string) => (look?.trim() ? `${REFERENCE_LOOK}: ${look.trim()}` : REFERENCE_LOOK);
 /** 참조 이미지를 못 올렸을 때 REFERENCE_LOOK 대신 쓰는 말 (없는 이미지를 가리키지 않게) */
 export const NO_REFERENCE_LOOK = 'consistent look throughout';
 
@@ -31,7 +36,28 @@ export const VIDEO_CLOSING = {
 export const WAN_NEGATIVE_PROMPT =
   'blurry, low quality, jpeg artifacts, distorted face, extra fingers, deformed hands, extra limbs, flickering, text, subtitles, watermark, logo, nudity';
 
-export const characterName = (scene: SceneLike) => scene.characters.find((c) => c.who === 'character')?.name ?? scene.characters[0]!.name;
+/**
+ * 기괴한 동작 금지: 혀 내밀기, 핥기, 침, 일그러진 입, 신체 변형 같은 장면.
+ * 막는 문제: 키스 장면이 혀를 길게 내민 기괴한 영상으로 나옴.
+ * 사용자가 직접 요청해서 장면(동작·대사·장소)에 이미 들어 있으면 막지 않는다.
+ */
+export const GROTESQUE_ACTION =
+  /\b(tongues?|lick(s|ed|ing)?|drool(s|ed|ing)?|saliva|spit(s|ting)?|slobber\w*|vomit\w*|gore|gory|body[- ]horror|mutilat\w*|disfigur\w*|grotesque)\b|혀|핥|침을?\s*흘|군침|토하|구토|기괴|엽기/i;
+export const TASTEFUL_MOTION =
+  'Faces and bodies stay natural and tasteful: no tongues sticking out, no licking, no drool or saliva, no gaping or distorted mouths, no grotesque or body-horror close-ups; kisses are gentle, closed-mouth lip kisses.';
+const WAN_TASTEFUL_NEGATIVE = 'tongue out, licking, drool, saliva, gaping mouth, distorted mouth, grotesque, body horror';
+
+const sceneText = (scene: SceneLike) =>
+  [scene.setting ?? '', ...scene.shots.flatMap((s) => [s.action, s.line ?? ''])].join(' ');
+/** 사용자가 그런 동작을 요청했는지 (장면에 이미 들어 있는지) */
+export const asksForGrotesque = (scene: SceneLike) => GROTESQUE_ACTION.test(sceneText(scene));
+/** 요청이 없으면 기괴한 동작 금지 문장, 요청했으면 빈 문자열 */
+export const tastefulNote = (scene: SceneLike) => (asksForGrotesque(scene) ? '' : TASTEFUL_MOTION);
+/** Wan 부정 프롬프트: 요청이 없으면 기괴한 동작도 뺀다 */
+export const wanNegativePrompt = (scene: SceneLike) =>
+  asksForGrotesque(scene) ? WAN_NEGATIVE_PROMPT : `${WAN_NEGATIVE_PROMPT}, ${WAN_TASTEFUL_NEGATIVE}`;
+
+export const characterName =(scene: SceneLike) => scene.characters.find((c) => c.who === 'character')?.name ?? scene.characters[0]!.name;
 const partnerLabel = (p: { who: string; name: string }) => (p.who === 'user' ? 'the partner' : p.name);
 
 /**
