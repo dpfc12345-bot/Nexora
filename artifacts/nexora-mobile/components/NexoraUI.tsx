@@ -1,5 +1,6 @@
-import React, { useEffect } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Modal, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from 'react-native-reanimated';
@@ -208,22 +209,48 @@ export function StatePanel({ title, body, action, onAction, testID = 'state-acti
   );
 }
 
-const NEXT_LOCALE: Record<AppLocale, { next: AppLocale; short: string; label: string }> = {
-  en: { next: 'ko', short: '한국어', label: 'Switch to Korean' },
-  ko: { next: 'ja', short: '日本語', label: '일본어로 전환' },
-  ja: { next: 'zh', short: '中文', label: '中国語に切り替え' },
-  zh: { next: 'ar', short: 'عربي', label: '切换到阿拉伯语' },
-  ar: { next: 'en', short: 'EN', label: 'التبديل إلى الإنجليزية' },
-};
+const LOCALE_NAMES: { code: AppLocale; name: string }[] = [
+  { code: 'ko', name: '한국어' },
+  { code: 'en', name: 'English' },
+  { code: 'ja', name: '日本語' },
+  { code: 'zh', name: '中文' },
+  { code: 'ar', name: 'العربية' },
+];
+const CHOOSE_LANGUAGE: Record<AppLocale, string> = { ko: '언어 선택', en: 'Choose language', ja: '言語を選択', zh: '选择语言', ar: 'اختر اللغة' };
 
+/** 언어 버튼: 지금 쓰는 언어를 보여 주고, 누르면 5개 언어 목록에서 고른다. */
 export function LocaleToggle() {
   const { locale, setLocale } = useLocale();
   const colors = useColors();
+  const [open, setOpen] = useState(false);
+  const current = LOCALE_NAMES.find((l) => l.code === locale) ?? LOCALE_NAMES[0];
   return (
-    // EN → 한국어 → 日本語 → عربي → EN 순서로 전환. 버튼에는 다음 언어를 보여 준다.
-    <Pressable testID="locale-toggle" accessibilityRole="button" accessibilityLabel={NEXT_LOCALE[locale].label} onPress={() => setLocale(NEXT_LOCALE[locale].next)} style={[styles.localeButton, { borderColor: colors.glassLine, backgroundColor: colors.imageBadge }]}>
-      <Text style={{ color: colors.onImage, fontWeight: W.semibold, fontSize: 13 }}>{NEXT_LOCALE[locale].short}</Text>
-    </Pressable>
+    <>
+      <Pressable testID="locale-toggle" accessibilityRole="button" accessibilityLabel={`${CHOOSE_LANGUAGE[locale]} · ${current.name}`} onPress={() => setOpen(true)}
+        style={[styles.localeButton, { borderColor: colors.glassLine, backgroundColor: colors.imageBadge, flexDirection: 'row', gap: 5 }]}>
+        <Ionicons name="globe-outline" size={14} color={colors.onImage} />
+        <Text style={{ color: colors.onImage, fontWeight: W.semibold, fontSize: 13 }}>{current.name}</Text>
+        <Ionicons name="chevron-down" size={13} color={colors.onImage} />
+      </Pressable>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable accessibilityRole="button" accessibilityLabel="close" onPress={() => setOpen(false)} style={styles.localeBackdrop}>
+          <View testID="locale-menu" accessibilityRole="menu" style={[styles.localeMenu, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
+            <Text style={{ color: colors.mutedForeground, fontSize: 12.5, fontWeight: W.semibold, marginBottom: 6, paddingHorizontal: 12 }}>{CHOOSE_LANGUAGE[locale]}</Text>
+            {LOCALE_NAMES.map((l) => {
+              const on = l.code === locale;
+              return (
+                <Pressable key={l.code} testID={`locale-option-${l.code}`} accessibilityRole="menuitem" accessibilityState={{ selected: on }}
+                  onPress={() => { setLocale(l.code); setOpen(false); }}
+                  style={({ pressed }) => [styles.localeItem, { backgroundColor: on ? colors.primarySoft : pressed ? colors.glass : 'transparent' }]}>
+                  <Text style={{ flex: 1, color: on ? colors.accent : colors.foreground, fontSize: 15, fontWeight: on ? W.bold : W.medium }}>{l.name}</Text>
+                  {on ? <Ionicons name="checkmark" size={18} color={colors.accent} /> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        </Pressable>
+      </Modal>
+    </>
   );
 }
 
@@ -280,6 +307,9 @@ const styles = StyleSheet.create({
   stateTitle: { fontSize: 18, marginBottom: 6, textAlign: 'center' },
   stateBody: { fontSize: 14, lineHeight: 21, marginBottom: 20, textAlign: 'center', maxWidth: 320 },
   stateButton: { minHeight: 46, borderRadius: 23, paddingHorizontal: 24, alignItems: 'center', justifyContent: 'center' },
+  localeBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  localeMenu: { width: '100%', maxWidth: 300, borderWidth: 1, borderRadius: 18, paddingVertical: 12, paddingHorizontal: 6 },
+  localeItem: { flexDirection: 'row', alignItems: 'center', minHeight: 46, borderRadius: 12, paddingHorizontal: 12 },
   localeButton: { minWidth: 44, height: 36, paddingHorizontal: 12, borderWidth: 1, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   chip: { minHeight: 36, borderWidth: 1, borderRadius: 18, paddingHorizontal: 15, justifyContent: 'center' },
   tag: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4 },
