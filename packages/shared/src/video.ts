@@ -26,7 +26,8 @@ export const VIDEO_LIMITS = {
   /** 장면 정리에 쓰는 최근 메시지 수 */
   maxMessages: 24,
   maxMessageLength: 2000,
-  maxPromptLength: 3000,
+  /** 영상 프롬프트 최대 길이 (Vivix 문서에는 상한이 없다. 15초 장면 + 고정 규칙 문장이 3000자를 넘어서 늘림) */
+  maxPromptLength: 5000,
 } as const;
 
 export const videoModelInfoSchema = z.object({

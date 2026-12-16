@@ -157,6 +157,17 @@ describe('video prompts', () => {
   });
 });
 
+describe('prompt length', () => {
+  it('a 15-second prompt with all the fixed rules fits the job limit', async () => {
+    const { VIDEO_LIMITS, videoJobRequestSchema } = await import('@nexora/shared');
+    const long = { ...scene, shots: Array.from({ length: 5 }, (_, i) => ({ start: i * 3, end: i * 3 + 3, camera: 'medium shot, slow push-in', action: 'Ha Yu-rim '.padEnd(230, 'x'), line: '보지 마… 보지 말라고 했잖아…'.padEnd(110, '.') })) };
+    const prompt = formatVideoPrompt('vivix', long).prompt;
+    expect(prompt.length).toBeGreaterThan(3000);
+    expect(prompt.length).toBeLessThanOrEqual(VIDEO_LIMITS.maxPromptLength);
+    expect(videoJobRequestSchema.safeParse({ characterId: 'yurim', model: 'vivix', prompt, durationSec: 15, aspectRatio: '9:16', requestId: 'req_1234567890ab' }).success).toBe(true);
+  });
+});
+
 describe('small props keep their real size', () => {
   it('every model prompt and the scene writer ask for real-world object sizes', () => {
     for (const m of ['seedance', 'wan', 'vivix'] as const) expect(formatVideoPrompt(m, scene).prompt).toMatch(/real-world size/);
