@@ -8,7 +8,9 @@ import {
   CREATOR_TRAITS,
   customCharacterSchema,
   worldCopy,
+  type CreatorCast,
   type CreatorCharacterVersion,
+  type CreatorEpisodeEnd,
   type CreatorEvent,
   type CreatorLore,
   type CreatorMode,
@@ -28,6 +30,8 @@ import { STUDIO_COPY, type StudioCopy } from '@/components/studio-copy';
 import { Button, Choice, Field, Label, Levels, ListField, ModeTabs, Section, useDir } from '@/components/studio-ui';
 import { StudioBlocked, aiEdit, allowedMode, exportCard, takeStudioDraft, type SheetDraft } from '@/lib/studio';
 import { PublishPanel } from '@/components/studio-publish';
+import { PreviewChat } from '@/components/studio-preview';
+import { STUDIO_COPY_X, type StudioCopyX } from '@/components/studio-copy-x';
 
 /**
  * Creator Studio 편집기. 간편(Beginner)·상세(Advanced)·전문가(Professional)는 같은 캐릭터 시트를 편집하는 다른 화면이다.
@@ -57,7 +61,8 @@ function cleanSheet(d: SheetDraft): Record<string, unknown> {
     if (typeof v === 'string') { if (v.trim()) out[k] = v.trim(); continue; }
     if (Array.isArray(v)) {
       const items = v.filter((x) => (typeof x === 'string' ? x.trim() : x));
-      if (k === 'scenarios') { const s = (items as CreatorScenario[]).filter((x) => x.title.trim()); if (s.length) out[k] = s; continue; }
+      if (k === 'scenarios') { const s = (items as CreatorScenario[]).filter((x) => x.title.trim()).map(({ endWhen, coverPrompt, ...x }) => ({ ...x, ...(coverPrompt?.trim() ? { coverPrompt: coverPrompt.trim() } : {}), ...(endWhen && !(endWhen.kind === 'keyword' && !endWhen.keyword.trim()) ? { endWhen } : {}) })); if (s.length) out[k] = s; continue; }
+      if (k === 'cast') { const s = (items as CreatorCast[]).filter((x) => x.name.trim() || x.role.trim() || x.personality.trim()).map(({ speechStyle, ...x }) => ({ ...x, ...(speechStyle?.trim() ? { speechStyle } : {}) })); if (s.length) out[k] = s; continue; }
       if (k === 'keywordBook') { const s = (items as CreatorLore[]).map((x) => ({ ...x, keys: x.keys.map((y) => y.trim()).filter(Boolean) })).filter((x) => x.keys.length && x.content.trim()); if (s.length) out[k] = s; continue; }
       if (k === 'variables') { const s = (items as CreatorVariable[]).filter((x) => x.key && x.label.trim()).map((x) => ({ ...x, ...(x.rules ? { rules: x.rules.map((r) => ({ ...r, keywords: r.keywords.filter((w) => w.trim()) })).filter((r) => r.keywords.length) } : {}) })); if (s.length) out[k] = s; continue; }
       if (k === 'events') { const s = (items as CreatorEvent[]).filter((x) => x.then.trim() && (x.when.kind === 'variable' ? x.when.key : x.when.keyword.trim())); if (s.length) out[k] = s; continue; }
@@ -84,7 +89,7 @@ function Editor() {
 
   const initial = useMemo<SheetDraft>(() => {
     if (params.draft) return takeStudioDraft() ?? {};
-    if (editing) { const { id: _i, createdAt: _c, updatedAt: _u, status: _s, version: _v, reviewNote: _r, dirty: _d, ...sheet } = editing; return sheet; }
+    if (editing) { const { id: _i, createdAt: _c, updatedAt: _u, status: _s, version: _v, reviewNote: _r, dirty: _d, publishing: _p, ...sheet } = editing; return sheet; }
     return {};
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -97,6 +102,8 @@ function Editor() {
   const [dirty, setDirty] = useState(!!params.draft);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const x = STUDIO_COPY_X[locale];
   const [error, setError] = useState<string | null>(null);
   const noteRef = useRef<string | undefined>(params.draft ? 'AI' : undefined);
 
@@ -134,6 +141,8 @@ function Editor() {
     } finally { setSaving(false); }
   };
 
+  const previewSheet = () => { const r = customCharacterSchema.safeParse(cleanSheet({ ...sheet, mode, age: Number(ageText) })); return r.success ? r.data : null; };
+
   const testChat = async () => {
     const id = dirty || !savedId ? await save() : savedId;
     if (id) router.push(`/chat/${id}`);
@@ -170,7 +179,7 @@ function Editor() {
           <BeginnerPane aiWriter={creatorOps.aiWriter} c={c} sheet={sheet} setSheet={(s, note) => { setSheet(s); setDirty(true); noteRef.current = note; }} set={set} ageText={ageText} setAgeText={(v) => { setAgeText(v); setDirty(true); }}
             worlds={worlds.map((w) => ({ id: w.id, name: worldCopy(w, locale).name }))} locale={locale} ta={ta} row={row} />
         ) : null}
-        {mode === 'advanced' ? <AdvancedPane c={c} sheet={sheet} set={set} ageText={ageText} setAgeText={(v) => { setAgeText(v); setDirty(true); }} worlds={worlds.map((w) => ({ id: w.id, name: worldCopy(w, locale).name }))} /> : null}
+        {mode === 'advanced' ? <AdvancedPane c={c} x={x} sheet={sheet} set={set} ageText={ageText} setAgeText={(v) => { setAgeText(v); setDirty(true); }} worlds={worlds.map((w) => ({ id: w.id, name: worldCopy(w, locale).name }))} /> : null}
         {mode === 'professional' ? <ProPane c={c} sheet={sheet} set={set} savedId={savedId} validate={validate} onRestored={(d) => { setSheet(d); setAgeText(String(d.age)); setDirty(false); }} /> : null}
 
         {error ? <Text accessibilityRole="alert" style={{ color: colors.destructive, fontSize: 13, marginTop: 14, textAlign: ta }}>{error}</Text> : null}
@@ -179,9 +188,10 @@ function Editor() {
         </View>
       </KeyboardAwareScrollViewCompat>
       <View style={[row, styles.bar, { paddingBottom: insets.bottom + 10, backgroundColor: colors.background, borderColor: colors.glassLine }]}>
-        <Button testID="studio-test-chat" kind="ghost" icon="chatbubble-ellipses-outline" label={c.test} onPress={() => void testChat()} disabled={saving} style={{ flex: 1 }} />
+        <Button testID="studio-preview-open" kind="ghost" icon="chatbubble-ellipses-outline" label={x.preview.open} onPress={() => setPreviewOpen(true)} disabled={saving} style={{ flex: 1 }} />
         <Button testID="studio-save" icon={notice ? 'checkmark' : undefined} label={saving ? c.saving : notice ?? c.save} busy={saving} disabled={!dirty && !!savedId} onPress={() => void save()} style={{ flex: 1 }} />
       </View>
+      <PreviewChat open={previewOpen} onClose={() => setPreviewOpen(false)} sheet={previewSheet} onOpenChat={() => { setPreviewOpen(false); void testChat(); }} />
     </View>
   );
 }
@@ -252,8 +262,12 @@ function BeginnerPane(props: PaneProps & { aiWriter: boolean; setSheet: (s: Shee
       {props.aiWriter ? <View style={[styles.preview, { backgroundColor: colors.card, borderColor: colors.primaryLine }]}>
         <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold, textAlign: ta }}>{c.aiEdit}</Text>
         <Field value={request} onChange={setRequest} max={200} placeholder={c.aiEditPh} testID="studio-ai-edit" />
-        <View style={[row, { flexWrap: 'wrap', gap: 6, marginTop: 8 }]}>
-          {c.aiEditExamples.map((ex, i) => <Chip key={i} testID={`studio-ai-edit-example-${i}`} label={ex} onPress={() => void runEdit(ex)} />)}
+        <View style={[row, { alignItems: 'center', gap: 5, marginTop: 8 }]}>
+          <Ionicons name="bulb-outline" size={14} color={colors.accent} />
+          <Text style={{ color: colors.accent, fontSize: 12, fontWeight: W.semibold }}>{c.exampleLabel}</Text>
+        </View>
+        <View style={[row, { flexWrap: 'wrap', gap: 6, marginTop: 6 }]}>
+          {c.aiEditExamples.map((ex, i) => <Chip key={i} testID={`studio-ai-edit-example-${i}`} label={ex} onPress={() => setRequest(ex)} />)}
         </View>
         <Button testID="studio-ai-edit-run" icon="sparkles" label={busy ? c.aiEditing : c.aiEditRun} busy={busy} disabled={request.trim().length < 2} onPress={() => void runEdit(request.trim())} style={{ marginTop: 12 }} />
         {result ? <Text style={{ color: colors.accent, fontSize: 13, marginTop: 10, textAlign: ta }}>✓ {result.text}</Text> : null}
@@ -271,8 +285,8 @@ function BeginnerPane(props: PaneProps & { aiWriter: boolean; setSheet: (s: Shee
   );
 }
 
-function AdvancedPane(props: PaneProps & { ageText: string; setAgeText: (v: string) => void; worlds: { id: string; name: string }[] }) {
-  const { c, sheet, set } = props;
+function AdvancedPane(props: PaneProps & { x: StudioCopyX; ageText: string; setAgeText: (v: string) => void; worlds: { id: string; name: string }[] }) {
+  const { c, x, sheet, set } = props;
   const colors = useColors();
   const { ta } = useDir();
   const f = c.f;
@@ -284,6 +298,11 @@ function AdvancedPane(props: PaneProps & { ageText: string; setAgeText: (v: stri
   const traits = sheet.traits ?? {};
   const scenarios = sheet.scenarios ?? [];
   const setScenario = (i: number, patch: Partial<CreatorScenario>) => set('scenarios', scenarios.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  const moveScenario = (i: number, d: -1 | 1) => { const j = i + d; if (j < 0 || j >= scenarios.length) return; const n = [...scenarios]; [n[i], n[j]] = [n[j]!, n[i]!]; set('scenarios', n); };
+  const cast = sheet.cast ?? [];
+  const setCast = (i: number, patch: Partial<CreatorCast>) => set('cast', cast.map((m, j) => (j === i ? { ...m, ...patch } : m)));
+  const moveCast = (i: number, d: -1 | 1) => { const j = i + d; if (j < 0 || j >= cast.length) return; const n = [...cast]; [n[i], n[j]] = [n[j]!, n[i]!]; set('cast', n); };
+  const vars = sheet.variables ?? [];
 
   return (
     <View style={{ gap: 12, marginTop: 14 }}>
@@ -312,6 +331,26 @@ function AdvancedPane(props: PaneProps & { ageText: string; setAgeText: (v: stri
         <ListField label={f.sampleLines} items={sheet.sampleLines ?? []} onChange={(v) => set('sampleLines', v)} count={5} max={150} addLabel={c.addLine} testID="studio-samples" />
         <ListField label={f.neverDo} items={sheet.neverDo ?? []} onChange={(v) => set('neverDo', v)} count={5} max={120} addLabel={c.addLine} testID="studio-never" />
       </Section>
+      <Section title={x.cast.title} sub={x.cast.sub} testID="studio-sec-cast">
+        {cast.map((m, i) => (
+          <View key={m.id} style={[styles.item, { borderColor: colors.glassLine }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={{ flex: 1, color: colors.foreground, fontWeight: W.bold, fontSize: 14, textAlign: ta }}>{i + 1}. {m.name || x.cast.name}</Text>
+              <Reorder i={i} n={cast.length} move={moveCast} up={x.cast.up} down={x.cast.down} testID={`studio-cast-${i}`} />
+              <Pressable accessibilityRole="button" accessibilityLabel={x.cast.remove} testID={`studio-cast-remove-${i}`} onPress={() => set('cast', cast.filter((_, j) => j !== i))} hitSlop={6}><Ionicons name="trash-outline" size={17} color={colors.mutedForeground} /></Pressable>
+            </View>
+            <Choice label={c.gender} value={m.gender} onChange={(v) => setCast(i, { gender: v })} options={[{ value: 'FEMALE', label: c.female }, { value: 'MALE', label: c.male }]} />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}><Field label={x.cast.name} value={m.name} onChange={(v) => setCast(i, { name: v })} max={30} testID={`studio-cast-name-${i}`} /></View>
+              <View style={{ width: 90 }}><Field label={c.age} value={m.age ? String(m.age) : ''} onChange={(v) => setCast(i, { age: Number(v.replace(/[^0-9]/g, '')) || 0 })} max={3} numeric testID={`studio-cast-age-${i}`} /></View>
+            </View>
+            <Field label={x.cast.role} placeholder={x.cast.rolePh} value={m.role} onChange={(v) => setCast(i, { role: v })} max={120} testID={`studio-cast-role-${i}`} />
+            <Field label={x.cast.personality} value={m.personality} onChange={(v) => setCast(i, { personality: v })} max={200} multiline testID={`studio-cast-personality-${i}`} />
+            <Field label={x.cast.speech} value={m.speechStyle ?? ''} onChange={(v) => setCast(i, { speechStyle: v })} max={120} />
+          </View>
+        ))}
+        {cast.length < 3 ? <Button kind="ghost" icon="person-add-outline" label={x.cast.add} testID="studio-cast-add" onPress={() => set('cast', [...cast, { id: uniqueId(`cast-${cast.length + 1}`, cast.map((m) => m.id)), name: '', gender: 'FEMALE', age: 0, role: '', personality: '' }])} style={{ marginTop: 10 }} /> : null}
+      </Section>
       <Section title={c.sections.tendency} sub={c.traitNote} testID="studio-sec-tendency">
         {CREATOR_TRAITS.map((k) => <Levels key={k} labels={c.traits[k]} value={traits[k]} onChange={(v) => set('traits', { ...traits, [k]: v })} testID={`studio-trait-${k}`} />)}
       </Section>
@@ -323,10 +362,14 @@ function AdvancedPane(props: PaneProps & { ageText: string; setAgeText: (v: stri
         <Choice label={c.style.emoji} value={style.emoji ?? false} onChange={(v) => setStyle({ emoji: v })} testID="studio-style-emoji" options={[{ value: true, label: c.style.on }, { value: false, label: c.style.off }]} />
       </Section>
       <Section title={c.sections.stories} sub={c.story.hint} testID="studio-sec-stories">
+        <Choice label={x.ep.mode} value={sheet.episodic ?? false} onChange={(v) => set('episodic', v || undefined)} testID="studio-episodic"
+          options={[{ value: false, label: c.style.off }, { value: true, label: c.style.on }]} />
+        <Text style={{ color: colors.mutedForeground, fontSize: 11.5, lineHeight: 16, marginTop: 4, textAlign: ta }}>{x.ep.modeHint}</Text>
         {scenarios.map((s, i) => (
           <View key={s.id} style={[styles.item, { borderColor: colors.glassLine }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Text style={{ color: colors.foreground, fontWeight: W.bold, fontSize: 14, textAlign: ta }}>{i + 1}. {s.title || c.story.title}</Text>
+              <Text style={{ flex: 1, color: colors.foreground, fontWeight: W.bold, fontSize: 14, textAlign: ta }}>{sheet.episodic ? x.ep.episode(i + 1) : `${i + 1}.`} {s.title || c.story.title}</Text>
+              <Reorder i={i} n={scenarios.length} move={moveScenario} up={x.order.up} down={x.order.down} testID={`studio-story-${i}`} />
               <Pressable accessibilityRole="button" accessibilityLabel={c.remove} onPress={() => set('scenarios', scenarios.filter((_, j) => j !== i))} hitSlop={6}><Ionicons name="trash-outline" size={17} color={colors.mutedForeground} /></Pressable>
             </View>
             <Field label={c.story.title} value={s.title} onChange={(v) => setScenario(i, { title: v })} max={40} />
@@ -335,6 +378,9 @@ function AdvancedPane(props: PaneProps & { ageText: string; setAgeText: (v: stri
             <Field label={c.story.userRole} value={s.userRole ?? ''} onChange={(v) => setScenario(i, { userRole: v })} max={120} />
             <Field label={c.story.opening} hint={c.openingHint} value={s.opening ?? ''} onChange={(v) => setScenario(i, { opening: v })} max={400} multiline />
             <Field label={c.story.ending} value={s.ending ?? ''} onChange={(v) => setScenario(i, { ending: v })} max={160} />
+            {sheet.episodic ? <EndWhenEditor x={x} vars={vars} value={s.endWhen} onChange={(v) => setScenario(i, { endWhen: v })} testID={`studio-story-end-${i}`} /> : null}
+            <Label>{x.cover.title}</Label>
+            <AiLookMaker gender={sheet.gender ?? 'FEMALE'} imageOnly testPrefix={`studio-cover-${i}`} placeholder={x.cover.ph} prompt={s.coverPrompt ?? ''} onPromptChange={(v) => setScenario(i, { coverPrompt: v })} imageUrl={s.coverUrl} onImage={(u) => setScenario(i, { coverUrl: u })} />
           </View>
         ))}
         {scenarios.length < 5 ? <Button kind="ghost" icon="add" label={c.story.add} testID="studio-story-add" onPress={() => set('scenarios', [...scenarios, { id: uniqueId(`story-${scenarios.length + 1}`, scenarios.map((s) => s.id)), title: '', setting: '' }])} style={{ marginTop: 10 }} /> : null}
@@ -343,6 +389,45 @@ function AdvancedPane(props: PaneProps & { ageText: string; setAgeText: (v: stri
         {text('tagline', f.tagline, 80)}
         <ListField label={f.tags} items={sheet.tags ?? []} onChange={(v) => set('tags', v)} count={8} max={20} addLabel={c.addLine} testID="studio-tags" />
       </Section>
+    </View>
+  );
+}
+
+function Reorder({ i, n, move, up, down, testID }: { i: number; n: number; move: (i: number, d: -1 | 1) => void; up: string; down: string; testID: string }) {
+  const colors = useColors();
+  return (
+    <View style={{ flexDirection: 'row', gap: 2 }}>
+      <Pressable testID={`${testID}-up`} accessibilityRole="button" accessibilityLabel={up} disabled={i === 0} onPress={() => move(i, -1)} hitSlop={4} style={{ padding: 4, opacity: i === 0 ? 0.3 : 1 }}><Ionicons name="arrow-up" size={16} color={colors.foreground} /></Pressable>
+      <Pressable testID={`${testID}-down`} accessibilityRole="button" accessibilityLabel={down} disabled={i === n - 1} onPress={() => move(i, 1)} hitSlop={4} style={{ padding: 4, opacity: i === n - 1 ? 0.3 : 1 }}><Ionicons name="arrow-down" size={16} color={colors.foreground} /></Pressable>
+    </View>
+  );
+}
+
+/** 에피소드 종료 조건: 없음 / 내 메시지 수 / 변수 값 / 키워드 */
+function EndWhenEditor({ x, vars, value, onChange, testID }: { x: StudioCopyX; vars: CreatorVariable[]; value?: CreatorEpisodeEnd; onChange: (v: CreatorEpisodeEnd | undefined) => void; testID: string }) {
+  const colors = useColors();
+  const { row, ta } = useDir();
+  const num = (v: string, lo: number, hi: number) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : lo; };
+  const kind = value?.kind ?? 'none';
+  return (
+    <View testID={testID}>
+      <Choice label={x.ep.end} value={kind} testID={`${testID}-kind`}
+        onChange={(k) => onChange(k === 'none' ? undefined : k === 'turns' ? { kind: 'turns', count: 10 } : k === 'variable' ? (vars[0] ? { kind: 'variable', key: vars[0].key, op: 'gte', value: 50 } : undefined) : { kind: 'keyword', keyword: '' })}
+        options={[{ value: 'none', label: x.ep.none }, { value: 'turns', label: x.ep.turns }, { value: 'variable', label: x.ep.variable }, { value: 'keyword', label: x.ep.keyword }]} />
+      {value?.kind === 'turns' ? <Field label={x.ep.count} value={String(value.count)} onChange={(v) => onChange({ kind: 'turns', count: num(v, 1, 200) })} max={3} numeric /> : null}
+      {value?.kind === 'keyword' ? <Field label={x.ep.keyword} value={value.keyword} onChange={(v) => onChange({ kind: 'keyword', keyword: v })} max={30} /> : null}
+      {kind === 'variable' && !vars.length ? <Text style={{ color: colors.mutedForeground, fontSize: 12, marginTop: 6, textAlign: ta }}>{x.ep.noVars}</Text> : null}
+      {value?.kind === 'variable' ? (
+        <>
+          <View style={[row, { flexWrap: 'wrap', gap: 6, marginTop: 8 }]}>
+            {vars.map((v) => <Chip key={v.key} label={v.label || v.key} selected={value.key === v.key} onPress={() => onChange({ ...value, key: v.key })} />)}
+          </View>
+          <View style={[row, { gap: 8, alignItems: 'flex-end' }]}>
+            <View style={{ flex: 1 }}><Choice label="" value={value.op} onChange={(op) => onChange({ ...value, op })} options={[{ value: 'gte', label: '≥' }, { value: 'lte', label: '≤' }]} /></View>
+            <View style={{ flex: 1 }}><Field value={String(value.value)} onChange={(v) => onChange({ ...value, value: num(v, -9999, 9999) })} max={5} numeric /></View>
+          </View>
+        </>
+      ) : null}
     </View>
   );
 }

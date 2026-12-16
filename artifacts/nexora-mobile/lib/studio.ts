@@ -4,6 +4,8 @@ import type {
   CreatorGenerateResponse,
   CreatorInterviewResponse,
   CreatorMode,
+  CreatorPreviewResponse,
+  CreatorState,
   CustomCharacter,
 } from '@nexora/shared';
 import { ApiError, apiRequest } from '@/lib/query-client';
@@ -85,6 +87,11 @@ export async function aiEdit(data: CustomCharacter, request: string, locale: str
 }
 export async function aiInterview(messages: { role: 'user' | 'assistant'; content: string }[], locale: string, signal?: AbortSignal) {
   return unwrap(await call<CreatorInterviewResponse>('/v1/creator/interview', { messages, locale }, signal));
+}
+
+/** 저장하지 않은 시트로 몇 마디 주고받기 (기록 안 남음, AI 작가 하루 사용량에 포함) */
+export async function aiPreview(req: { data: CustomCharacter; messages: { role: 'user' | 'assistant'; content: string }[]; locale: string; scenarioId?: string; creatorState?: CreatorState }, signal?: AbortSignal) {
+  return unwrap(await call<CreatorPreviewResponse>('/v1/creator/preview', req, signal));
 }
 
 /** 어드민이 켜 둔 모드 중 하나 (원하는 모드가 꺼져 있으면 켜진 첫 모드) */

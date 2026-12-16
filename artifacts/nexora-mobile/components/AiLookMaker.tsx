@@ -23,6 +23,10 @@ type Props = {
   onPromptChange: (v: string) => void;
   imageUrl?: string;
   onImage: (url: string | undefined) => void;
+  /** 이야기 표지처럼 이미지만 만들 때 (영상 선택을 숨긴다) */
+  imageOnly?: boolean;
+  placeholder?: string;
+  testPrefix?: string;
 };
 
 /**
@@ -30,7 +34,7 @@ type Props = {
  * 만들 때마다 크레딧이 차감되고, 실패하면 서버가 돌려준다. 업체가 연결되지 않은 동안(provider 'none')은
  * 설명만 저장되고 만들기 버튼은 '연결 준비 중'으로 잠긴다.
  */
-export function AiLookMaker({ gender, prompt, onPromptChange, imageUrl, onImage }: Props) {
+export function AiLookMaker({ gender, prompt, onPromptChange, imageUrl, onImage, imageOnly, placeholder, testPrefix = 'ai-look' }: Props) {
   const { user } = useAuth();
   const router = useRouter();
   const colors = useColors();
@@ -95,27 +99,27 @@ export function AiLookMaker({ gender, prompt, onPromptChange, imageUrl, onImage 
     <View style={[styles.box, { backgroundColor: colors.glass, borderColor: colors.glassLine }]}>
       {imageUrl && (
         <View style={[row, { alignItems: 'center', gap: 12, marginBottom: 12 }]}>
-          <Image testID="ai-look-current" source={{ uri: mediaUri(imageUrl) }} style={styles.thumb} contentFit="cover" />
+          <Image testID={`${testPrefix}-current`} source={{ uri: mediaUri(imageUrl) }} style={styles.thumb} contentFit="cover" />
           <View style={{ flex: 1, gap: 6 }}>
             <Text style={{ color: colors.foreground, fontWeight: W.semibold, textAlign: ta }}>{c.current}</Text>
-            <Pressable testID="ai-look-remove" accessibilityRole="button" onPress={() => onImage(undefined)} hitSlop={6}>
+            <Pressable testID={`${testPrefix}-remove`} accessibilityRole="button" onPress={() => onImage(undefined)} hitSlop={6}>
               <Text style={{ color: colors.mutedForeground, fontSize: 12.5, textAlign: ta }}>{c.remove}</Text>
             </Pressable>
           </View>
         </View>
       )}
 
-      <TextInput testID="ai-look-prompt" value={prompt} onChangeText={onPromptChange} placeholder={c.ph} placeholderTextColor={colors.mutedForeground}
+      <TextInput testID={`${testPrefix}-prompt`} value={prompt} onChangeText={onPromptChange} placeholder={placeholder ?? c.ph} placeholderTextColor={colors.mutedForeground}
         multiline maxLength={500} selectionColor={colors.primary}
         style={[styles.input, { color: colors.foreground, borderColor: colors.glassLine, backgroundColor: colors.background, textAlign: ta }]} />
       <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 4, textAlign: isRTL ? 'left' : 'right' }}>{prompt.length}/500</Text>
 
       <View style={[row, { flexWrap: 'wrap', gap: 8, marginTop: 6 }]}>
-        <Chip testID="ai-look-style-illustrated" label={c.illustrated} selected={style === 'ILLUSTRATED'} onPress={() => setStyle('ILLUSTRATED')} />
-        <Chip testID="ai-look-style-realistic" label={c.realistic} selected={style === 'REALISTIC'} onPress={() => setStyle('REALISTIC')} />
-        <View style={{ width: 1, backgroundColor: colors.glassLine, marginHorizontal: 2 }} />
-        <Chip testID="ai-look-kind-image" label={credits.data ? `${c.image} · ${credits.data.costs.image}` : c.image} selected={kind === 'image'} onPress={() => setKind('image')} />
-        <Chip testID="ai-look-kind-video" label={credits.data ? `${c.video} · ${credits.data.costs.video}` : c.video} selected={kind === 'video'} onPress={() => setKind('video')} />
+        <Chip testID={`${testPrefix}-style-illustrated`} label={c.illustrated} selected={style === 'ILLUSTRATED'} onPress={() => setStyle('ILLUSTRATED')} />
+        <Chip testID={`${testPrefix}-style-realistic`} label={c.realistic} selected={style === 'REALISTIC'} onPress={() => setStyle('REALISTIC')} />
+        {imageOnly ? null : <><View style={{ width: 1, backgroundColor: colors.glassLine, marginHorizontal: 2 }} />
+        <Chip testID={`${testPrefix}-kind-image`} label={credits.data ? `${c.image} · ${credits.data.costs.image}` : c.image} selected={kind === 'image'} onPress={() => setKind('image')} />
+        <Chip testID={`${testPrefix}-kind-video`} label={credits.data ? `${c.video} · ${credits.data.costs.video}` : c.video} selected={kind === 'video'} onPress={() => setKind('video')} /></>}
       </View>
 
       {user && credits.data && (
@@ -123,12 +127,12 @@ export function AiLookMaker({ gender, prompt, onPromptChange, imageUrl, onImage 
           <Text style={{ color: colors.mutedForeground, fontSize: 12.5 }}>{c.balance}</Text>
           <View style={[row, { alignItems: 'center', gap: 5 }]}>
             <Ionicons name="diamond-outline" size={14} color={colors.primary} />
-            <Text testID="ai-look-balance" style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold }}>{balance}</Text>
+            <Text testID={`${testPrefix}-balance`} style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold }}>{balance}</Text>
           </View>
         </View>
       )}
 
-      <Pressable testID="ai-look-generate" accessibilityRole="button" accessibilityState={{ disabled: user ? locked : false }}
+      <Pressable testID={`${testPrefix}-generate`} accessibilityRole="button" accessibilityState={{ disabled: user ? locked : false }}
         disabled={user ? locked : false} onPress={onButton}
         style={({ pressed }) => [styles.btn, { backgroundColor: colors.primary, marginTop: 12, opacity: user && locked ? 0.4 : pressed ? 0.85 : 1 }]}>
         {busy ? <ActivityIndicator color={colors.primaryForeground} /> : (
@@ -138,12 +142,12 @@ export function AiLookMaker({ gender, prompt, onPromptChange, imageUrl, onImage 
           </View>
         )}
       </Pressable>
-      <Text testID="ai-look-note" style={{ color: colors.mutedForeground, fontSize: 11.5, lineHeight: 16, marginTop: 8, textAlign: ta }}>
+      <Text testID={`${testPrefix}-note`} style={{ color: colors.mutedForeground, fontSize: 11.5, lineHeight: 16, marginTop: 8, textAlign: ta }}>
         {!user ? c.loginNote : !connected ? c.notReadyNote : provider === 'mock' ? c.mock : ''}
       </Text>
       {error && <Text accessibilityRole="alert" style={{ color: colors.destructive, fontSize: 12.5, marginTop: 6, textAlign: ta }}>{error}</Text>}
       {short && provider === 'mock' && (
-        <Pressable testID="ai-look-dev-grant" accessibilityRole="button" onPress={() => void grant()} style={{ alignSelf: 'center', paddingTop: 8 }}>
+        <Pressable testID={`${testPrefix}-dev-grant`} accessibilityRole="button" onPress={() => void grant()} style={{ alignSelf: 'center', paddingTop: 8 }}>
           <Text style={{ color: colors.primary, fontSize: 12.5, fontWeight: W.semibold }}>{c.grant}</Text>
         </Pressable>
       )}
@@ -151,8 +155,8 @@ export function AiLookMaker({ gender, prompt, onPromptChange, imageUrl, onImage 
       {result && (
         result.kind === 'image' ? (
           <View style={{ alignItems: 'center', marginTop: 14 }}>
-            <Image testID="ai-look-result" source={{ uri: mediaUri(result.url) }} style={styles.preview} contentFit="cover" />
-            <Pressable testID="ai-look-use" accessibilityRole="button" onPress={() => { onImage(result.url); setResult(null); }}
+            <Image testID={`${testPrefix}-result`} source={{ uri: mediaUri(result.url) }} style={styles.preview} contentFit="cover" />
+            <Pressable testID={`${testPrefix}-use`} accessibilityRole="button" onPress={() => { onImage(result.url); setResult(null); }}
               style={[styles.btn, { borderWidth: 1, borderColor: colors.primaryLine, marginTop: 10, alignSelf: 'stretch' }]}>
               <Text style={{ color: colors.accent, fontWeight: W.bold }}>{c.use}</Text>
             </Pressable>
