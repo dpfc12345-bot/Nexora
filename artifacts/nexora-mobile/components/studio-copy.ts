@@ -10,7 +10,7 @@ export type StudioCopy = {
   otherWays: string; interview: string; interviewSub: string; manual: string; manualSub: string; importTitle: string; importSub: string;
   female: string; male: string; any: string;
   // 인터뷰
-  interviewTitle: string; interviewHello: string; interviewPh: string; send: string; makeNow: string; restart: string;
+  interviewTitle: string; interviewHello: string; interviewPh: string; interviewPhNext: string; send: string; makeNow: string; restart: string;
   // 가져오기
   importPh: string; importRun: string; importBad: string; importAge: string; importFile: string;
   // 편집기 공통
@@ -45,7 +45,7 @@ const ko: StudioCopy = {
   manual: '직접 만들기', manualSub: '항목을 하나씩 직접 채워요', importTitle: '캐릭터 가져오기', importSub: '캐릭터 카드(JSON)를 붙여 넣어요',
   female: '여자', male: '남자', any: '상관없음',
   interviewTitle: 'AI 작가와 만들기', interviewHello: '안녕하세요! 같이 캐릭터를 만들어 봐요. 어떤 이야기를 떠올리고 있어요? (예: 오피스 로맨스, 판타지 모험, 일상 힐링)',
-  interviewPh: '답을 적어 주세요', send: '보내기', makeNow: '이대로 캐릭터 만들기', restart: '처음부터',
+  interviewPh: '만들고 싶은 캐릭터나 이야기를 적어 주세요', interviewPhNext: 'AI 작가에게 메시지 보내기', send: '보내기', makeNow: '이대로 캐릭터 만들기', restart: '처음부터',
   importPh: '캐릭터 카드 JSON을 붙여 넣으세요', importRun: '불러오기', importBad: '읽을 수 없는 형식이에요. JSON 캐릭터 카드인지 확인해 주세요.', importAge: '가져온 캐릭터의 나이를 확인해 주세요 (19세 이상).', importFile: '파일 선택',
   modes: { beginner: '간편 · Beginner', advanced: '상세 · Advanced', professional: '전문가 · Pro' },
   modeSub: { beginner: 'AI가 만들고 내가 골라요', advanced: '항목별로 직접 다듬어요', professional: '설정집·변수·이벤트까지 설계해요' },
@@ -95,7 +95,7 @@ const en: StudioCopy = {
   manual: 'Build it yourself', manualSub: 'Fill in each field yourself', importTitle: 'Import a character', importSub: 'Paste a character card (JSON)',
   female: 'Female', male: 'Male', any: 'Any',
   interviewTitle: 'Create with an AI writer', interviewHello: 'Hi! Let’s make a character together. What kind of story do you have in mind? (e.g. office romance, fantasy adventure, cozy slice of life)',
-  interviewPh: 'Type your answer', send: 'Send', makeNow: 'Create this character', restart: 'Start over',
+  interviewPh: 'Describe the character or story you have in mind', interviewPhNext: 'Message the AI writer', send: 'Send', makeNow: 'Create this character', restart: 'Start over',
   importPh: 'Paste the character card JSON', importRun: 'Import', importBad: 'This format can’t be read. Check that it is a JSON character card.', importAge: 'Check the imported character’s age (19 or older).', importFile: 'Choose file',
   modes: { beginner: 'Easy', advanced: 'Detailed', professional: 'Pro' },
   modeSub: { beginner: 'The AI makes it, you choose', advanced: 'Fine-tune every field', professional: 'Design lore, variables and events' },
@@ -145,7 +145,7 @@ const ja: StudioCopy = {
   otherWays: 'ほかの作り方', interview: 'AI作家と話しながら作る', interviewSub: '質問に答えるだけでキャラクターが完成', manual: '自分で作る', manualSub: '項目を一つずつ入力', importTitle: 'キャラクターを読み込む', importSub: 'キャラクターカード(JSON)を貼り付け',
   female: '女性', male: '男性', any: '指定なし',
   interviewTitle: 'AI作家と作る', interviewHello: 'こんにちは！一緒にキャラクターを作りましょう。どんな物語を考えていますか？（例：オフィスラブ、ファンタジー冒険、日常の癒し）',
-  interviewPh: '答えを入力', send: '送信', makeNow: 'このキャラクターを作る', restart: '最初から',
+  interviewPh: '作りたいキャラクターや物語を書いてください', interviewPhNext: 'AI作家にメッセージ', send: '送信', makeNow: 'このキャラクターを作る', restart: '最初から',
   importPh: 'キャラクターカードのJSONを貼り付けてください', importRun: '読み込む', importBad: '読み込めない形式です。JSONのキャラクターカードか確認してください。', importAge: '読み込んだキャラクターの年齢を確認してください（19歳以上）。', importFile: 'ファイルを選択',
   modes: { beginner: 'かんたん', advanced: '詳細', professional: 'プロ' },
   modeSub: { beginner: 'AIが作って、私が選ぶ', advanced: '項目ごとに調整', professional: '設定集・変数・イベントまで設計' },
@@ -180,7 +180,7 @@ const zh: StudioCopy = {
   otherWays: '其他创建方式', interview: '和 AI 作家边聊边创建', interviewSub: '回答几个问题，角色就完成了', manual: '自己创建', manualSub: '逐项填写', importTitle: '导入角色', importSub: '粘贴角色卡（JSON）',
   female: '女', male: '男', any: '不限',
   interviewTitle: '和 AI 作家一起创建', interviewHello: '你好！一起来创建角色吧。你在想什么样的故事？（例：办公室恋爱、奇幻冒险、日常治愈）',
-  interviewPh: '输入你的回答', send: '发送', makeNow: '就这样创建角色', restart: '重新开始',
+  interviewPh: '写下你想创建的角色或故事', interviewPhNext: '给 AI 作家发消息', send: '发送', makeNow: '就这样创建角色', restart: '重新开始',
   importPh: '粘贴角色卡 JSON', importRun: '导入', importBad: '无法读取该格式，请确认是 JSON 角色卡。', importAge: '请确认导入角色的年龄（19 岁以上）。', importFile: '选择文件',
   modes: { beginner: '简单', advanced: '详细', professional: '专业' },
   modeSub: { beginner: 'AI 创建，我来选择', advanced: '逐项精细调整', professional: '设计设定集、变量和事件' },
@@ -215,7 +215,7 @@ const ar: StudioCopy = {
   otherWays: 'طرق أخرى', interview: 'أنشئ بالحديث مع كاتب ذكي', interviewSub: 'أجب عن بعض الأسئلة وتكتمل الشخصية', manual: 'أنشئها بنفسك', manualSub: 'املأ كل حقل بنفسك', importTitle: 'استيراد شخصية', importSub: 'الصق بطاقة شخصية (JSON)',
   female: 'أنثى', male: 'ذكر', any: 'أي',
   interviewTitle: 'أنشئ مع كاتب ذكي', interviewHello: 'مرحبًا! لنصنع شخصية معًا. أي قصة تفكر فيها؟ (مثال: رومانسية في المكتب، مغامرة خيالية، حياة يومية هادئة)',
-  interviewPh: 'اكتب إجابتك', send: 'إرسال', makeNow: 'أنشئ هذه الشخصية', restart: 'من البداية',
+  interviewPh: 'صف الشخصية أو القصة التي تتخيلها', interviewPhNext: 'أرسل رسالة إلى الكاتب الذكي', send: 'إرسال', makeNow: 'أنشئ هذه الشخصية', restart: 'من البداية',
   importPh: 'الصق JSON بطاقة الشخصية', importRun: 'استيراد', importBad: 'لا يمكن قراءة هذا التنسيق. تأكد أنه بطاقة شخصية JSON.', importAge: 'تحقق من عمر الشخصية المستوردة (19 أو أكثر).', importFile: 'اختر ملفًا',
   modes: { beginner: 'سهل', advanced: 'مفصل', professional: 'محترف' },
   modeSub: { beginner: 'الذكاء الاصطناعي يصنع وأنت تختار', advanced: 'اضبط كل حقل', professional: 'صمّم المعارف والمتغيرات والأحداث' },

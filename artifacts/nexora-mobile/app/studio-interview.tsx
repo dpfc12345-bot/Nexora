@@ -251,11 +251,13 @@ function Interview() {
               {wc.examples.map((ex, i) => (
                 <Pressable key={ex.title} testID={`studio-interview-example-${i}`} accessibilityRole="button" accessibilityLabel={`${ex.title}: ${ex.text}`} onPress={() => setText(ex.text)}
                   style={({ pressed }) => [styles.exCard, { borderColor: text === ex.text ? colors.primary : colors.glassLine, backgroundColor: pressed || text === ex.text ? colors.primarySoft : colors.card }]}>
-                  <View style={[row, { alignItems: 'center', gap: 6 }]}>
-                    <Text style={{ fontSize: 18 }}>{ex.emoji}</Text>
-                    <Text style={{ color: colors.foreground, fontSize: 13.5, fontWeight: W.bold }}>{ex.title}</Text>
+                  <GenreArt i={i} />
+                  <View style={[row, { alignItems: 'center', gap: 8 }]}>
+                    <View style={[styles.exIcon, { backgroundColor: `${GENRE_ART[i % GENRE_ART.length].tint}26` }]}>
+                      <Ionicons name={GENRE_ART[i % GENRE_ART.length].icon} size={16} color={GENRE_ART[i % GENRE_ART.length].tint} />
+                    </View>
+                    <Text style={{ flex: 1, color: colors.foreground, fontSize: 14, fontWeight: W.bold, textAlign: ta }}>{ex.title}</Text>
                   </View>
-                  <Text numberOfLines={4} style={{ color: colors.secondaryForeground, fontSize: 12.5, lineHeight: 18, marginTop: 6, textAlign: ta }}>{ex.text}</Text>
                 </Pressable>
               ))}
             </View>
@@ -292,7 +294,7 @@ function Interview() {
             style={[styles.photoBtn, { borderColor: colors.glassLine, backgroundColor: colors.glass, opacity: busy || full ? 0.4 : 1 }]}>
             <Ionicons name="image-outline" size={20} color={colors.accent} />
           </Pressable>
-          <TextInput testID="studio-interview-input" value={text} onChangeText={setText} placeholder={c.interviewPh} placeholderTextColor={colors.mutedForeground}
+          <TextInput testID="studio-interview-input" value={text} onChangeText={setText} placeholder={answered ? c.interviewPhNext : c.interviewPh} placeholderTextColor={colors.mutedForeground}
             editable={!busy && !full} multiline maxLength={600} {...enterToSend(() => void send())} selectionColor={colors.primary}
             style={[styles.input, { color: colors.foreground, backgroundColor: colors.glass, borderColor: colors.glassLine, textAlign: ta }]} />
           <Pressable testID="studio-interview-send" accessibilityRole="button" accessibilityLabel={c.send} disabled={!text.trim() || !!busy || full} onPress={() => void send()}
@@ -318,13 +320,37 @@ function WriterAvatar({ size }: { size: number }) {
   );
 }
 
+type IconName = keyof typeof Ionicons.glyphMap;
+/** 장르 카드 뒤에 연하게 깔리는 그림 (예시 순서: 오피스, 판타지, 힐링, 미스터리, SF, 연예계) */
+const GENRE_ART: { tint: string; icon: IconName; art: { name: IconName; size: number; right: number; bottom: number; rotate: string }[] }[] = [
+  { tint: '#60a5fa', icon: 'briefcase', art: [{ name: 'business', size: 64, right: -8, bottom: -14, rotate: '-8deg' }, { name: 'cafe', size: 26, right: 52, bottom: 30, rotate: '10deg' }] },
+  { tint: '#a78bfa', icon: 'shield', art: [{ name: 'shield-half', size: 62, right: -6, bottom: -14, rotate: '12deg' }, { name: 'sparkles', size: 24, right: 54, bottom: 32, rotate: '0deg' }] },
+  { tint: '#f59e0b', icon: 'cafe', art: [{ name: 'cafe', size: 62, right: -6, bottom: -14, rotate: '-6deg' }, { name: 'rainy', size: 26, right: 52, bottom: 30, rotate: '0deg' }] },
+  { tint: '#818cf8', icon: 'moon', art: [{ name: 'moon', size: 60, right: -6, bottom: -12, rotate: '-14deg' }, { name: 'key', size: 24, right: 54, bottom: 32, rotate: '30deg' }] },
+  { tint: '#22d3ee', icon: 'rocket', art: [{ name: 'planet', size: 64, right: -10, bottom: -16, rotate: '0deg' }, { name: 'rocket', size: 24, right: 56, bottom: 32, rotate: '20deg' }] },
+  { tint: '#f472b6', icon: 'mic', art: [{ name: 'musical-notes', size: 62, right: -8, bottom: -14, rotate: '-8deg' }, { name: 'star', size: 22, right: 56, bottom: 34, rotate: '15deg' }] },
+];
+
+function GenreArt({ i }: { i: number }) {
+  const g = GENRE_ART[i % GENRE_ART.length];
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <LinearGradient colors={[`${g.tint}2e`, `${g.tint}00`]} start={{ x: 1, y: 1 }} end={{ x: 0.3, y: 0 }} style={StyleSheet.absoluteFill} />
+      {g.art.map((a, k) => (
+        <Ionicons key={k} name={a.name} size={a.size} color={g.tint} style={{ position: 'absolute', right: a.right, bottom: a.bottom, opacity: 0.16 - k * 0.04, transform: [{ rotate: a.rotate }] }} />
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   welcome: { borderRadius: 20, borderWidth: 1, padding: 16, overflow: 'hidden' },
   welcomeArt: { position: 'absolute', right: -18, top: -20, opacity: 0.12, transform: [{ rotate: '-10deg' }] },
   step: { alignItems: 'center', gap: 5, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },
   stepNum: { color: '#fff', fontSize: 10.5, fontWeight: '800', backgroundColor: '#7c3aed', width: 16, height: 16, borderRadius: 8, textAlign: 'center', lineHeight: 16, overflow: 'hidden' },
   exGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  exCard: { flexGrow: 1, flexBasis: '46%', borderWidth: 1, borderRadius: 14, padding: 11 },
+  exCard: { flexGrow: 1, flexBasis: '46%', borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, minHeight: 64, justifyContent: 'center', overflow: 'hidden' },
+  exIcon: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   photoTip: { alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 14, padding: 10, marginTop: 10 },
   photoTipIcon: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   typing: { gap: 4, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11 },
