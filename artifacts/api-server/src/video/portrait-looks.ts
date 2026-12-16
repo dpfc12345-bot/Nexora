@@ -58,5 +58,6 @@ export const PORTRAIT_LOOKS: Record<string, string> = {
   auden: 'crimson-red long tousled hair in a loose low ponytail, amber eyes, gold drop earring; cream cable-knit sweater, brown-and-red plaid fringed scarf',
   elara: 'silver-white long hair with a side braid, white flowers and a blue crystal hair ornament, blue eyes; white lace off-shoulder dress, crystal drop earrings',
   silas: 'black long hair in a loose low ponytail with face-framing strands, grey eyes, silver spike drop earrings; black turtleneck, black silver-embroidered coat, silver chain necklace',
+  sohyang: 'long straight black hair partly tied back with loose bangs, dark eyes, red lips; layered black-and-grey hanfu-style martial robe with wide sleeves and a silver knot belt ornament',
   arin: 'black long hair in a messy high ponytail with loose strands, dark brown eyes; dirty white tank top, camouflage cargo pants, black belt with holster, black watch',
 };

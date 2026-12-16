@@ -76,10 +76,12 @@ const PORTRAITS: Partial<Record<AiCharacter['portrait'], number>> = {
   silas: require('../assets/images/justu-silas.webp'),
   // 실사풍 서바이벌 (가로 이미지 → 얼굴 쪽으로 맞춤)
   arin: require('../assets/images/justu-arin.webp'),
+  sohyang: require('../assets/images/justu-sohyang.webp'),
 };
 /** Focal point per artwork so small crops keep the face. */
 const FOCUS: Partial<Record<AiCharacter['portrait'], { x: number; y: number }>> = {
   arin: { x: 0.6, y: 0.22 },
+  sohyang: { x: 0.5, y: 0.2 },
   nora: { x: 0.5, y: 0.32 },
   violet: { x: 0.5, y: 0.26 },
   teal: { x: 0.51, y: 0.32 },

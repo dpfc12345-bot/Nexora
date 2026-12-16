@@ -57,10 +57,10 @@ describe('opt-in anonymous mock preview', () => {
     const { agent, trials } = setup();
     const list = await agent.get('/v1/guest/characters');
     expect(list.status).toBe(200);
-    expect(list.body.characters).toHaveLength(51);
+    expect(list.body.characters).toHaveLength(52);
     expect(list.body.characters.map((c: { id: string }) => c.id)).toEqual(expect.arrayContaining(['nora', 'elias', 'ava', 'liam', 'zoe', 'noah', 'nova', 'jax', 'grace', 'ruby']));
     expect(list.body.characters.some((c: { id: string }) => ['sana', 'layla', 'omar', 'aisha'].includes(c.id))).toBe(false);
-    expect(list.body.characters.filter((c: { gender: string }) => c.gender === 'FEMALE')).toHaveLength(26);
+    expect(list.body.characters.filter((c: { gender: string }) => c.gender === 'FEMALE')).toHaveLength(27);
     expect(list.body.characters.filter((c: { gender: string }) => c.gender === 'MALE')).toHaveLength(25);
     expect((await agent.get('/v1/guest/characters/omar')).body.character).toMatchObject({ gender: 'MALE', city: 'Dubai' });
     expect((await agent.get('/v1/guest/characters/sana')).body.character.city).toBe('Amman');

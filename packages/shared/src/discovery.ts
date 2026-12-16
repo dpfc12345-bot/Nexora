@@ -17,6 +17,7 @@ export const characterPortraitSchema = z.enum([
   'coco', 'noel', 'nyla', 'cassian', 'odette', 'ren', 'nina', 'auden', 'elara', 'silas',
   // 실사풍 서바이벌
   'arin',
+  'sohyang',
 ]);
 
 /**
