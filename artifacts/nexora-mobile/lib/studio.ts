@@ -91,8 +91,8 @@ export async function aiInterview(messages: { role: 'user' | 'assistant'; conten
 }
 
 /** 참고 이미지 읽기 (서버에 저장하지 않음). 실제 사람 사진·미성년으로 보이면 StudioBlocked */
-export async function aiReadImage(image: string, locale: string, signal?: AbortSignal) {
-  return unwrap(await call<CreatorImageReadResponse>('/v1/creator/image-read', { image, locale }, signal));
+export async function aiReadImage(image: string, locale: string, signal?: AbortSignal, keep = false) {
+  return unwrap(await call<CreatorImageReadResponse>('/v1/creator/image-read', { image, locale, ...(keep ? { keep: true } : {}) }, signal));
 }
 
 /** 저장하지 않은 시트로 몇 마디 주고받기 (기록 안 남음, AI 작가 하루 사용량에 포함) */

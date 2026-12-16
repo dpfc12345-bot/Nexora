@@ -67,7 +67,7 @@ export const creatorStyleSchema = z.object({
 
 /** 한 캐릭터에 여러 서사 (예: 비서와 CEO / 계약 결혼 / 10년 만의 재회) */
 /** 캐릭터·이야기 이미지 주소 (사내 미디어 또는 https) */
-const imageUrlSchema = z.string().max(600).regex(/^(https:\/\/|\/v1\/media\/|data:image\/)/);
+const imageUrlSchema = z.string().max(600).regex(/^(https:\/\/|\/v1\/media\/|\/?v1\/files\/|data:image\/)/);
 
 /** 에피소드가 끝나는 조건 (서버가 판정) */
 export const creatorEpisodeEndSchema = z.discriminatedUnion('kind', [

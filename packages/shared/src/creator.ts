@@ -115,10 +115,12 @@ export const CREATOR_IMAGE_MAX_CHARS = 1_500_000;
 export const creatorImageReadRequestSchema = z.object({
   image: z.string().max(CREATOR_IMAGE_MAX_CHARS).regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/),
   locale: creatorLocale,
+  /** 검사를 통과한 캐릭터 그림을 대표 이미지로 저장 (서버가 다시 검사한 뒤 저장하고 imageUrl 을 돌려준다) */
+  keep: z.boolean().optional(),
 }).strict();
 export type CreatorImageReadRequest = z.infer<typeof creatorImageReadRequestSchema>;
 export type CreatorImageReadResponse =
-  | { kind: 'character' | 'scene' | 'object'; summary: string; look: string; mood: string }
+  | { kind: 'character' | 'scene' | 'object'; summary: string; look: string; mood: string; imageUrl?: string }
   | { blocked: CreatorBlockedReason };
 
 export type CreatorInterviewResponse = { reply: string; ready: boolean } | { blocked: CreatorBlockedReason };

@@ -16,6 +16,8 @@ import {
   type CreatorStatsResponse,
 } from '@nexora/shared';
 import { randomBytes } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { ownerKeyOf, parseData, toCreatorCharacter, toCreatorVersion, type CreatorStore } from '../../creator/store';
 import { sheetBlockReason, type CreatorWriter } from '../../creator/writer';
 import type { ConversationOrchestrator } from '../../conversation/orchestrator';
@@ -35,6 +37,8 @@ export interface CreatorRouteDeps extends OwnerDeps {
   chat?: ConversationOrchestrator;
   /** 한 사람이 만들 수 있는 캐릭터 수 (없으면 어드민 운영 설정) */
   maxPerOwner?: number;
+  /** 사용자가 대표 이미지로 고른 그림을 저장할 폴더 (/v1/files 로 서빙). 없으면 저장하지 않는다 */
+  uploadsDir?: string;
 }
 
 /** 시트 하나를 쓰는 데 걸리는 최대 시간 (사내 LLM) */
@@ -46,7 +50,14 @@ const list = <T>(items: (T | null)[]) => items.filter((x): x is T => x !== null)
  * Creator Studio — 내가 만든 캐릭터 서버 저장 (회원 또는 게스트 체험 세션).
  * 계약: packages/shared/src/creator.ts
  */
-export function creatorRouter({ store, writer, chat, maxPerOwner: fixedMax, ...ownerDeps }: CreatorRouteDeps): Router {
+/** 실제 이미지 파일인지 첫 바이트로 확인 */
+const IMAGE_MAGIC: Record<string, (b: Buffer) => boolean> = {
+  png: (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+  jpeg: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  webp: (b) => b.subarray(0, 4).toString('ascii') === 'RIFF' && b.subarray(8, 12).toString('ascii') === 'WEBP',
+};
+
+export function creatorRouter({ store, writer, chat, maxPerOwner: fixedMax, uploadsDir, ...ownerDeps }: CreatorRouteDeps): Router {
   const router = Router();
   const settings = () => appSettings().operations.creator;
   const limitOf = () => fixedMax ?? settings().maxCharacters ?? CREATOR_MAX_CHARACTERS;
@@ -297,9 +308,21 @@ export function creatorRouter({ store, writer, chat, maxPerOwner: fixedMax, ...o
     if (!ready(req, res)) return;
     const parsed = creatorImageReadRequestSchema.safeParse(req.body);
     if (!parsed.success) return sendError(res, 400, 'INVALID_IMAGE', 'Send a PNG, JPEG or WebP image (up to about 1 MB).');
+    if (parsed.data.keep && !uploadsDir) return sendError(res, 503, 'CREATOR_IMAGE_STORE_OFF', 'Pictures cannot be saved right now.');
     if (!(await aiOwner(req, res))) return;
     const out = await withTimeout(req, res, (signal) => writer!.readImage(parsed.data.image, parsed.data.locale, signal));
-    if (out && !res.destroyed) return res.json(out);
+    if (!out || res.destroyed) return;
+    // 대표 이미지로 쓰기: 이번 요청에서 다시 검사해 통과한 '캐릭터 그림'만 저장한다 (검사 없이 저장하는 길은 없다)
+    if (parsed.data.keep && 'kind' in out) {
+      if (out.kind !== 'character') return res.json(out);
+      const [, ext = '', b64 = ''] = /^data:image\/(png|jpeg|webp);base64,(.+)$/.exec(parsed.data.image) ?? [];
+      const bytes = Buffer.from(b64, 'base64');
+      if (!bytes.length || bytes.length > 1_200_000 || !IMAGE_MAGIC[ext]?.(bytes)) return sendError(res, 415, 'INVALID_IMAGE', 'Send a PNG, JPEG or WebP image (up to about 1 MB).');
+      const name = `usr-${Date.now().toString(36)}-${randomBytes(6).toString('hex')}.${ext === 'jpeg' ? 'jpg' : ext}`;
+      await writeFile(path.join(uploadsDir!, name), bytes, { flag: 'wx' });
+      return res.json({ ...out, imageUrl: `/v1/files/${name}` });
+    }
+    return res.json(out);
   });
 
   router.post('/interview', rateLimitPerMinute(20), async (req, res) => {

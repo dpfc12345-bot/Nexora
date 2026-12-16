@@ -188,6 +188,14 @@ describe('creator preview chat', () => {
     expect(creativityOptions(sheet as never)).toEqual({});
   });
 
+  it('never saves a reference picture when there is no upload folder', async () => {
+    const { app } = setup();
+    const agent = await guest(app);
+    const res = await agent.post('/v1/creator/image-read').send({ image: 'data:image/png;base64,iVBORw0KGgo=', keep: true });
+    expect(res.status).toBe(503);
+    expect(res.body.error.code).toBe('CREATOR_IMAGE_STORE_OFF');
+  });
+
   it('refuses a sheet that reads as underage', async () => {
     const { app } = setup();
     const agent = await guest(app);

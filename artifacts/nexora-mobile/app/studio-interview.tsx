@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
+import { LinearGradient } from 'expo-linear-gradient';
 import { CREATOR_IMAGE_MAX_CHARS, CREATOR_INTERVIEW_MAX_MESSAGES, type CreatorMode } from '@nexora/shared';
 import { STUDIO_COPY_X } from '@/components/studio-copy-x';
 import { useContent } from '@/contexts/ContentContext';
@@ -21,7 +22,7 @@ import { StudioBlocked, aiGenerate, aiInterview, aiReadImage, allowedMode, setSt
  * image: 화면에만 보여 주는 사진 (기기 안에만 있고 서버에 저장하지 않음)
  * apiContent: AI 작가에게 보내는 글 (사진이면 사내 LLM 이 읽은 요약·외모)
  */
-type Msg = { role: 'user' | 'assistant'; content: string; image?: string; apiContent?: string; checking?: boolean };
+type Msg = { role: 'user' | 'assistant'; content: string; image?: string; apiContent?: string; checking?: boolean; character?: boolean };
 const toApi = (list: Msg[]) => list.filter((m) => !m.checking).map((m) => ({ role: m.role, content: (m.apiContent ?? m.content).slice(0, 600) }));
 
 /** 웹: 고른 사진을 긴 변 768px JPEG 로 줄여 data URL 로 (보내는 크기를 줄인다) */
@@ -56,12 +57,27 @@ function Interview() {
   const topInset = Platform.OS === 'web' ? Math.max(insets.top, 8) : insets.top;
   const c = STUDIO_COPY[locale];
   const ph = STUDIO_COPY_X[locale].photo;
+  const wc = STUDIO_COPY_X[locale].welcome;
 
   const [messages, setMessages] = useState<Msg[]>([{ role: 'assistant', content: c.interviewHello }]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState<'ask' | 'make' | null>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** 대표 이미지로 고른 그림 (서버가 다시 검사하고 저장한 주소) */
+  const [kept, setKept] = useState<{ image: string; url: string } | null>(null);
+  const [keeping, setKeeping] = useState(false);
+  const keepPhoto = async (image: string) => {
+    if (keeping || busy) return;
+    setKeeping(true); setError(null);
+    try {
+      const out = await aiReadImage(image, locale, undefined, true);
+      if (out.imageUrl) setKept({ image, url: out.imageUrl }); else setError(ph.failed);
+    } catch (e) {
+      const reason = e instanceof StudioBlocked ? e.reason : 'failed';
+      setError(reason === 'minor' ? ph.minor : reason === 'real_person' ? ph.realPerson : reason === 'limit' || reason === 'off' ? c.errors[reason] : ph.failed);
+    } finally { setKeeping(false); }
+  };
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const abort = useRef<AbortController | null>(null);
   useEffect(() => () => abort.current?.abort(), []);
@@ -126,7 +142,7 @@ function Interview() {
     try {
       const out = await aiReadImage(data, locale, abort.current.signal);
       const apiContent = `[${ph.note}] ${out.summary}${out.look ? ` (look: ${out.look})` : ''}${out.mood ? ` (mood: ${out.mood})` : ''}`.slice(0, 600);
-      const next: Msg[] = [...before, { role: 'user', content: out.summary, image: data, apiContent }];
+      const next: Msg[] = [...before, { role: 'user', content: out.summary, image: data, apiContent, character: out.kind === 'character' }];
       setMessages(next);
       await ask(next);
     } catch (e) {
@@ -146,7 +162,7 @@ function Interview() {
       const api = toApi(messages);
       const idea = api.filter((m) => m.role === 'user').map((m) => m.content).join(' / ').slice(0, 400);
       const data = await aiGenerate({ idea, locale, interview: api.slice(-CREATOR_INTERVIEW_MAX_MESSAGES) }, abort.current.signal);
-      setStudioDraft({ ...data, mode });
+      setStudioDraft({ ...data, ...(kept ? { imageUrl: kept.url } : {}), mode });
       router.replace(`/studio-edit?draft=1&mode=${mode}`);
     } catch (e) {
       setError(c.errors[e instanceof StudioBlocked ? e.reason : 'failed']);
@@ -164,13 +180,45 @@ function Interview() {
         </Pressable>
         <Text style={{ flex: 1, color: colors.foreground, fontSize: 17, fontWeight: W.bold, textAlign: 'center' }}>{c.interviewTitle}</Text>
         <Pressable testID="studio-interview-restart" accessibilityRole="button" accessibilityLabel={c.restart} disabled={!!busy} hitSlop={8} style={styles.iconBtn}
-          onPress={() => { setMessages([{ role: 'assistant', content: c.interviewHello }]); setReady(false); setError(null); }}>
+          onPress={() => { setMessages([{ role: 'assistant', content: c.interviewHello }]); setReady(false); setError(null); setKept(null); }}>
           <Ionicons name="refresh" size={20} color={colors.mutedForeground} />
         </Pressable>
       </View>
       <ScrollView ref={scroll} contentContainerStyle={styles.list} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
+        {answered === 0 ? (
+          <LinearGradient testID="studio-interview-welcome" colors={['rgba(124,58,237,0.35)', 'rgba(192,38,211,0.18)', 'rgba(242,84,127,0.06)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.welcome, { borderColor: colors.glassLine }]}>
+            <Ionicons name="chatbubbles" size={120} color="#c084fc" style={styles.welcomeArt} />
+            <View style={[row, { alignItems: 'center', gap: 10 }]}>
+              <WriterAvatar size={40} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: colors.accent, fontSize: 12, fontWeight: W.bold }}>{wc.name}</Text>
+                <Text style={{ color: colors.foreground, fontSize: 17, fontWeight: W.bold, textAlign: ta }}>{wc.title}</Text>
+              </View>
+            </View>
+            <Text style={{ color: colors.secondaryForeground, fontSize: 13, lineHeight: 19, marginTop: 8, textAlign: ta }}>{wc.sub}</Text>
+            <View style={[row, { alignItems: 'center', gap: 6, marginTop: 12, flexWrap: 'wrap' }]}>
+              {wc.steps.map((s, i) => (
+                <React.Fragment key={s}>
+                  {i > 0 ? <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={12} color={colors.mutedForeground} /> : null}
+                  <View style={[row, styles.step, { backgroundColor: 'rgba(255,255,255,0.08)' }]}>
+                    <Text style={styles.stepNum}>{i + 1}</Text>
+                    <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: W.semibold }}>{s}</Text>
+                  </View>
+                </React.Fragment>
+              ))}
+            </View>
+          </LinearGradient>
+        ) : null}
         {messages.map((m, i) => {
           const mine = m.role === 'user';
+          if (!mine) return (
+            <View key={i} style={[row, { gap: 8, alignItems: 'flex-start' }]}>
+              <WriterAvatar size={30} />
+              <View style={[styles.bubble, { flexShrink: 1, backgroundColor: colors.card, borderColor: colors.glassLine, borderWidth: 1 }]}>
+                <Text style={{ color: colors.foreground, fontSize: 14.5, lineHeight: 21, textAlign: ta }}>{m.content}</Text>
+              </View>
+            </View>
+          );
           return (
             <View key={i} style={[styles.bubble, mine ? { alignSelf: isRTL ? 'flex-start' : 'flex-end', backgroundColor: colors.primary } : { alignSelf: isRTL ? 'flex-end' : 'flex-start', backgroundColor: colors.card, borderColor: colors.glassLine, borderWidth: 1 }]}>
               {m.image ? (
@@ -182,10 +230,51 @@ function Interview() {
               {m.image && m.checking ? null : (
                 <Text style={{ color: mine ? colors.primaryForeground : colors.foreground, fontSize: 14.5, lineHeight: 21, textAlign: ta }}>{m.image ? `📷 ${m.content}` : m.content}</Text>
               )}
+              {m.image && m.character && !m.checking ? (
+                <Pressable testID="studio-interview-photo-keep" accessibilityRole="button" accessibilityState={{ selected: kept?.image === m.image }} disabled={keeping || kept?.image === m.image}
+                  onPress={() => void keepPhoto(m.image!)} style={[row, styles.keepBtn, { backgroundColor: kept?.image === m.image ? 'rgba(255,255,255,0.95)' : 'rgba(0,0,0,0.22)' }]}>
+                  <Ionicons name={kept?.image === m.image ? 'checkmark-circle' : 'person-circle-outline'} size={15} color={kept?.image === m.image ? '#7c3aed' : '#fff'} />
+                  <Text style={{ color: kept?.image === m.image ? '#7c3aed' : '#fff', fontSize: 12.5, fontWeight: W.bold }}>{keeping ? ph.keeping : kept?.image === m.image ? ph.kept : ph.keep}</Text>
+                </Pressable>
+              ) : null}
             </View>
           );
         })}
-        {busy === 'ask' ? <Text style={{ color: colors.mutedForeground, fontSize: 13, textAlign: ta }}>…</Text> : null}
+        {answered === 0 && !busy ? (
+          <View testID="studio-interview-examples" style={{ marginTop: 4 }}>
+            <View style={[row, { alignItems: 'center', gap: 6 }]}>
+              <Ionicons name="bulb" size={15} color="#fbbf24" />
+              <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: W.bold }}>{wc.examplesTitle}</Text>
+            </View>
+            <Text style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 2, marginBottom: 8, textAlign: ta }}>{wc.examplesHint}</Text>
+            <View style={styles.exGrid}>
+              {wc.examples.map((ex, i) => (
+                <Pressable key={ex.title} testID={`studio-interview-example-${i}`} accessibilityRole="button" accessibilityLabel={`${ex.title}: ${ex.text}`} onPress={() => setText(ex.text)}
+                  style={({ pressed }) => [styles.exCard, { borderColor: text === ex.text ? colors.primary : colors.glassLine, backgroundColor: pressed || text === ex.text ? colors.primarySoft : colors.card }]}>
+                  <View style={[row, { alignItems: 'center', gap: 6 }]}>
+                    <Text style={{ fontSize: 18 }}>{ex.emoji}</Text>
+                    <Text style={{ color: colors.foreground, fontSize: 13.5, fontWeight: W.bold }}>{ex.title}</Text>
+                  </View>
+                  <Text numberOfLines={4} style={{ color: colors.secondaryForeground, fontSize: 12.5, lineHeight: 18, marginTop: 6, textAlign: ta }}>{ex.text}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Pressable testID="studio-interview-photo-tip" accessibilityRole="button" onPress={() => void addPhoto()}
+              style={[row, styles.photoTip, { borderColor: colors.glassLine, backgroundColor: colors.glass }]}>
+              <View style={[styles.photoTipIcon, { backgroundColor: colors.primarySoft }]}><Ionicons name="image" size={16} color={colors.accent} /></View>
+              <Text style={{ flex: 1, color: colors.secondaryForeground, fontSize: 12.5, lineHeight: 18, textAlign: ta }}>{wc.photoTip}</Text>
+              <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={16} color={colors.mutedForeground} />
+            </Pressable>
+          </View>
+        ) : null}
+        {busy === 'ask' ? (
+          <View style={[row, { gap: 8, alignItems: 'center' }]}>
+            <WriterAvatar size={30} />
+            <View style={[row, styles.typing, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
+              {[0, 1, 2].map((d) => <View key={d} style={[styles.typingDot, { backgroundColor: colors.mutedForeground, opacity: 0.5 + d * 0.2 }]} />)}
+            </View>
+          </View>
+        ) : null}
         {busy === 'make' ? (
           <View style={{ marginTop: 6 }}>
             <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: W.bold, textAlign: ta }}>{c.making}</Text>
@@ -220,13 +309,33 @@ function Interview() {
   );
 }
 
+/** AI 작가 아이콘 (보라→분홍 그라데이션 원) */
+function WriterAvatar({ size }: { size: number }) {
+  return (
+    <LinearGradient colors={['#7c3aed', '#f2547f']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' }}>
+      <Ionicons name="sparkles" size={size * 0.5} color="#fff" />
+    </LinearGradient>
+  );
+}
+
 const styles = StyleSheet.create({
+  welcome: { borderRadius: 20, borderWidth: 1, padding: 16, overflow: 'hidden' },
+  welcomeArt: { position: 'absolute', right: -18, top: -20, opacity: 0.12, transform: [{ rotate: '-10deg' }] },
+  step: { alignItems: 'center', gap: 5, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },
+  stepNum: { color: '#fff', fontSize: 10.5, fontWeight: '800', backgroundColor: '#7c3aed', width: 16, height: 16, borderRadius: 8, textAlign: 'center', lineHeight: 16, overflow: 'hidden' },
+  exGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  exCard: { flexGrow: 1, flexBasis: '46%', borderWidth: 1, borderRadius: 14, padding: 11 },
+  photoTip: { alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 14, padding: 10, marginTop: 10 },
+  photoTipIcon: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  typing: { gap: 4, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11 },
+  typingDot: { width: 6, height: 6, borderRadius: 3 },
   header: { paddingHorizontal: 8, height: 48, alignItems: 'center', width: '100%', maxWidth: 560, alignSelf: 'center' },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   list: { padding: 16, gap: 10, width: '100%', maxWidth: 560, alignSelf: 'center' },
   bubble: { maxWidth: '85%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
   footer: { borderTopWidth: 1, paddingHorizontal: 12, paddingTop: 10, width: '100%', maxWidth: 560, alignSelf: 'center' },
   input: { flex: 1, borderWidth: 1, borderRadius: 20, minHeight: 42, maxHeight: 120, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, fontSize: 14.5 },
+  keepBtn: { alignSelf: 'flex-start', alignItems: 'center', gap: 5, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, marginTop: 8 },
   photoBtn: { width: 42, height: 42, borderRadius: 21, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   photoWrap: { marginBottom: 6, borderRadius: 12, overflow: 'hidden' },
   photo: { width: 180, height: 180, borderRadius: 12 },

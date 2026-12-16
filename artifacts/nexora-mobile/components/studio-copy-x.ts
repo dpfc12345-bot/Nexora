@@ -8,7 +8,8 @@ export type StudioCopyX = {
   choices: { label: string; hint: string };
   cover: { title: string; ph: string };
   order: { up: string; down: string };
-  photo: { add: string; checking: string; rule: string; tooBig: string; note: string; minor: string; realPerson: string; failed: string };
+  welcome: { name: string; title: string; sub: string; steps: [string, string, string]; examplesTitle: string; examplesHint: string; examples: { emoji: string; title: string; text: string }[]; photoTip: string };
+  photo: { add: string; checking: string; keep: string; kept: string; keeping: string; rule: string; tooBig: string; note: string; minor: string; realPerson: string; failed: string };
   model: { title: string; hint: string; creativity: string; low: string; normal: string; high: string; debug: string; debugHint: string; lore: string; events: string; vars: string; turns: string; ended: string; none: string };
   flow: {
     next: string; back: string; step: (n: number) => string; ratio: Record<'beginner' | 'advanced' | 'professional', string>; aiShare: string; meShare: string;
@@ -29,7 +30,17 @@ const ko: StudioCopyX = {
   choices: { label: '게임형 선택지', hint: '답장 끝에 내가 고를 수 있는 선택지 2~3개가 버튼으로 나와요.' },
   cover: { title: '표지 이미지', ph: '표지 장면을 설명해 주세요\n예: 비 오는 밤, 불 켜진 작은 카페 창가' },
   order: { up: '위로', down: '아래로' },
-  photo: { add: '사진 넣기', checking: '사진을 확인하는 중…', rule: '그림·일러스트·풍경 사진만 쓸 수 있어요. 실제 사람 사진(실사풍 포함)과 미성년자로 보이는 사진은 안 돼요. 사진은 저장되지 않아요.', tooBig: '사진이 너무 커요. 다른 사진을 골라 주세요.', note: '참고 사진', minor: '미성년자로 보이는 사진은 쓸 수 없어요.', realPerson: '실제 사람이 찍힌 사진(실사풍 포함)은 쓸 수 없어요. 그림이나 풍경 사진을 올려 주세요.', failed: '사진을 확인하지 못했어요. 다른 사진으로 다시 해 주세요.' },
+  welcome: { name: 'AI 작가', title: '질문 몇 개면 캐릭터가 완성돼요', sub: '떠오르는 걸 편하게 말해 주세요. 짧아도, 길어도 괜찮아요. 제가 하나씩 물어보면서 같이 다듬을게요.', steps: ['어떤 이야기?', '어떤 인물?', '캐릭터 완성'],
+    examplesTitle: '이렇게 시작해 보세요', examplesHint: '누르면 입력칸에 채워져요. 고쳐서 보내도 돼요',
+    examples: [
+      { emoji: '💼', title: '오피스 로맨스', text: '차갑고 완벽주의인 30살 팀장인데, 야근하는 날만 나한테 커피를 챙겨 줘요. 나는 새로 온 신입이에요.' },
+      { emoji: '🗡️', title: '판타지 모험', text: '몰락한 왕국의 기사단장. 말수는 적지만 나를 끝까지 지키겠다고 맹세했어요. 나는 마법을 잃은 왕녀예요.' },
+      { emoji: '☕', title: '일상 힐링', text: '비 오는 날만 문을 여는 작은 카페 사장. 무뚝뚝하지만 단골인 나에게만 새 메뉴를 먼저 맛보여 줘요.' },
+      { emoji: '🌙', title: '미스터리', text: '밤에만 여는 골동품 가게 주인. 손님의 기억을 사고판다는 소문이 있어요. 나는 잃어버린 기억을 찾으러 왔어요.' },
+      { emoji: '🚀', title: 'SF', text: '우주 정거장의 냉정한 AI 연구원. 감정이 없는 척하지만 나랑 이야기할 때만 계산이 자꾸 틀려요.' },
+      { emoji: '🎤', title: '연예계', text: '은퇴를 고민하는 27살 밴드 보컬. 무대 위에선 자신만만한데 무대 밖에선 서툴고 조용해요. 나는 새 매니저예요.' },
+    ], photoTip: '그림이나 풍경 사진을 올려도 돼요. 그 분위기로 만들어 드릴게요.' },
+  photo: { add: '사진 넣기', keep: '이 그림을 캐릭터 대표 이미지로 쓰기', kept: '대표 이미지로 쓸게요', keeping: '저장하는 중…', checking: '사진을 확인하는 중…', rule: '그림·일러스트·풍경 사진만 쓸 수 있어요. 실제 사람 사진(실사풍 포함)과 미성년자로 보이는 사진은 안 돼요. 사진은 저장되지 않아요 (대표 이미지로 고른 그림만 저장돼요).', tooBig: '사진이 너무 커요. 다른 사진을 골라 주세요.', note: '참고 사진', minor: '미성년자로 보이는 사진은 쓸 수 없어요.', realPerson: '실제 사람이 찍힌 사진(실사풍 포함)은 쓸 수 없어요. 그림이나 풍경 사진을 올려 주세요.', failed: '사진을 확인하지 못했어요. 다른 사진으로 다시 해 주세요.' },
   model: { title: '모델 설정', hint: '답장의 다양함을 정해요. 낮으면 설정을 더 꼼꼼히 지키고, 높으면 더 자유롭고 예측하기 어려워요.', creativity: '창의성', low: '낮음 · 안정적', normal: '보통', high: '높음 · 자유롭게', debug: '디버그 보기', debugHint: '이번 답장에 쓰인 설정을 보여 줘요 (미리보기에서만).', lore: '쓰인 설정집', events: '일어난 이벤트', vars: '상태 값', turns: '대화 수', ended: '이번 화 끝남', none: '없음' },
   flow: {
     next: '다음', back: '모드 다시 고르기', step: (n) => `${n}단계`, ratio: { beginner: 'AI 90% · 나 10%', advanced: 'AI 50% · 나 50%', professional: 'AI 20% · 나 80%' }, aiShare: 'AI', meShare: '나',
@@ -51,7 +62,17 @@ const en: StudioCopyX = {
   choices: { label: 'Game-style choices', hint: 'Each reply ends with 2–3 options shown as buttons.' },
   cover: { title: 'Cover image', ph: 'Describe the cover scene\ne.g. a rainy night, the lit window of a small café' },
   order: { up: 'Move up', down: 'Move down' },
-  photo: { add: 'Add a picture', checking: 'Checking the picture…', rule: 'Only drawings, illustrations and scenery photos. No photos of real people (including photorealistic images) and nothing that looks like a minor. Pictures are not stored.', tooBig: 'That picture is too large. Pick another one.', note: 'Reference picture', minor: 'Pictures that look like minors can’t be used.', realPerson: 'Pictures of real people (including photorealistic ones) can’t be used. Try a drawing or a scenery photo.', failed: 'The picture couldn’t be checked. Try another one.' },
+  welcome: { name: 'AI writer', title: 'A few questions and your character is ready', sub: 'Tell me whatever comes to mind, short or long. I’ll ask one thing at a time and we’ll shape it together.', steps: ['What story?', 'Who are they?', 'Character ready'],
+    examplesTitle: 'Try starting like this', examplesHint: 'Tap to fill the box. Edit it before sending if you like',
+    examples: [
+      { emoji: '💼', title: 'Office romance', text: 'A cold, perfectionist team lead, 30, who only brings me coffee on nights we work late. I’m the new hire.' },
+      { emoji: '🗡️', title: 'Fantasy adventure', text: 'The knight commander of a fallen kingdom. He barely talks, but swore to protect me to the end. I’m a princess who lost her magic.' },
+      { emoji: '☕', title: 'Slice of life', text: 'The owner of a tiny café that only opens on rainy days. Blunt, but lets me, a regular, taste new drinks first.' },
+      { emoji: '🌙', title: 'Mystery', text: 'An antique shop owner who only opens at night. Rumour says they trade in customers’ memories. I came to find one I lost.' },
+      { emoji: '🚀', title: 'Sci-fi', text: 'A cool-headed AI researcher on a space station who claims to have no feelings, yet keeps miscalculating when we talk.' },
+      { emoji: '🎤', title: 'Showbiz', text: 'A 27-year-old band vocalist thinking about quitting. Fearless on stage, awkward and quiet off it. I’m the new manager.' },
+    ], photoTip: 'You can also upload a drawing or a scenery photo, and I’ll build on its mood.' },
+  photo: { add: 'Add a picture', keep: 'Use this as the character’s main image', kept: 'Will be the main image', keeping: 'Saving…', checking: 'Checking the picture…', rule: 'Only drawings, illustrations and scenery photos. No photos of real people (including photorealistic images) and nothing that looks like a minor. Pictures are not stored, unless you pick one as the main image.', tooBig: 'That picture is too large. Pick another one.', note: 'Reference picture', minor: 'Pictures that look like minors can’t be used.', realPerson: 'Pictures of real people (including photorealistic ones) can’t be used. Try a drawing or a scenery photo.', failed: 'The picture couldn’t be checked. Try another one.' },
   model: { title: 'Model settings', hint: 'How varied replies are. Low follows your settings more closely; high is freer and less predictable.', creativity: 'Creativity', low: 'Low · steady', normal: 'Normal', high: 'High · free', debug: 'Show debug', debugHint: 'Shows which settings the last reply used (preview only).', lore: 'Lore used', events: 'Events fired', vars: 'Values', turns: 'Turns', ended: 'Episode ended', none: 'None' },
   flow: {
     next: 'Next', back: 'Choose the mode again', step: (n) => `Step ${n}`, ratio: { beginner: 'AI 90% · You 10%', advanced: 'AI 50% · You 50%', professional: 'AI 20% · You 80%' }, aiShare: 'AI', meShare: 'You',
@@ -73,7 +94,17 @@ const ja: StudioCopyX = {
   choices: { label: 'ゲーム風の選択肢', hint: '返信の最後に選べる選択肢が2〜3個ボタンで表示されます。' },
   cover: { title: '表紙画像', ph: '表紙の場面を説明してください\n例：雨の夜、明かりのついた小さなカフェの窓辺' },
   order: { up: '上へ', down: '下へ' },
-  photo: { add: '画像を追加', checking: '画像を確認中…', rule: '絵・イラスト・風景写真のみ使えます。実在の人物の写真（実写風を含む）や未成年に見える画像は使えません。画像は保存されません。', tooBig: '画像が大きすぎます。別の画像を選んでください。', note: '参考画像', minor: '未成年に見える画像は使えません。', realPerson: '実在の人物が写った画像（実写風を含む）は使えません。絵や風景写真をアップロードしてください。', failed: '画像を確認できませんでした。別の画像でお試しください。' },
+  welcome: { name: 'AI作家', title: 'いくつか質問に答えればキャラクターが完成', sub: '思いついたことを気軽に話してください。短くても長くても大丈夫。一つずつ質問しながら一緒に仕上げます。', steps: ['どんな物語?', 'どんな人物?', '完成'],
+    examplesTitle: 'こんなふうに始めてみて', examplesHint: 'タップすると入力欄に入ります。直してから送ってもOK',
+    examples: [
+      { emoji: '💼', title: 'オフィスラブ', text: '冷たくて完璧主義な30歳のチーム長。残業の日だけ私にコーヒーを用意してくれる。私は新入社員。' },
+      { emoji: '🗡️', title: 'ファンタジー冒険', text: '滅びた王国の騎士団長。口数は少ないけれど、最後まで私を守ると誓った。私は魔法を失った王女。' },
+      { emoji: '☕', title: '日常ほっこり', text: '雨の日だけ開く小さなカフェの店主。無愛想だけど、常連の私にだけ新メニューを先に味見させてくれる。' },
+      { emoji: '🌙', title: 'ミステリー', text: '夜だけ開く骨董店の主人。客の記憶を売り買いするという噂がある。私はなくした記憶を探しに来た。' },
+      { emoji: '🚀', title: 'SF', text: '宇宙ステーションの冷静なAI研究員。感情がないふりをしているのに、私と話す時だけ計算を間違える。' },
+      { emoji: '🎤', title: '芸能界', text: '引退を考えている27歳のバンドボーカル。ステージでは自信満々なのに、普段は不器用で静か。私は新しいマネージャー。' },
+    ], photoTip: '絵や風景写真をアップロードしてもOK。その雰囲気で作ります。' },
+  photo: { add: '画像を追加', keep: 'この絵をキャラクターのメイン画像にする', kept: 'メイン画像に設定します', keeping: '保存中…', checking: '画像を確認中…', rule: '絵・イラスト・風景写真のみ使えます。実在の人物の写真（実写風を含む）や未成年に見える画像は使えません。画像は保存されません（メイン画像に選んだ絵だけ保存されます）。', tooBig: '画像が大きすぎます。別の画像を選んでください。', note: '参考画像', minor: '未成年に見える画像は使えません。', realPerson: '実在の人物が写った画像（実写風を含む）は使えません。絵や風景写真をアップロードしてください。', failed: '画像を確認できませんでした。別の画像でお試しください。' },
   model: { title: 'モデル設定', hint: '返信の多様さを決めます。低いと設定をより忠実に守り、高いとより自由で予測しにくくなります。', creativity: '創造性', low: '低い・安定', normal: '普通', high: '高い・自由', debug: 'デバッグ表示', debugHint: '直前の返信で使われた設定を表示します（プレビューのみ）。', lore: '使われた設定集', events: '起きたイベント', vars: 'ステータス値', turns: '会話数', ended: 'この話が終了', none: 'なし' },
   flow: {
     next: '次へ', back: 'モードを選び直す', step: (n) => `ステップ${n}`, ratio: { beginner: 'AI 90% · 自分 10%', advanced: 'AI 50% · 自分 50%', professional: 'AI 20% · 自分 80%' }, aiShare: 'AI', meShare: '自分',
@@ -95,7 +126,17 @@ const zh: StudioCopyX = {
   choices: { label: '游戏式选项', hint: '每条回复结尾会出现 2~3 个可选按钮。' },
   cover: { title: '封面图片', ph: '描述封面场景\n例如：雨夜，亮着灯的小咖啡馆窗边' },
   order: { up: '上移', down: '下移' },
-  photo: { add: '添加图片', checking: '正在检查图片…', rule: '只能使用绘画、插画和风景照片。不能使用真人照片（包括写实风格）以及看起来像未成年人的图片。图片不会被保存。', tooBig: '图片太大，请换一张。', note: '参考图片', minor: '看起来像未成年人的图片不能使用。', realPerson: '拍到真人的图片（包括写实风格）不能使用。请上传绘画或风景照片。', failed: '无法检查这张图片，请换一张再试。' },
+  welcome: { name: 'AI 作家', title: '回答几个问题，角色就完成了', sub: '想到什么就随便说，短也好长也好。我会一个一个地问，和你一起打磨。', steps: ['什么故事?', '什么人物?', '角色完成'],
+    examplesTitle: '可以这样开始', examplesHint: '点一下就会填进输入框，可以修改后再发送',
+    examples: [
+      { emoji: '💼', title: '职场恋爱', text: '冷淡又完美主义的30岁组长，只有加班的晚上会给我带咖啡。我是新来的职员。' },
+      { emoji: '🗡️', title: '奇幻冒险', text: '没落王国的骑士团长。话不多，却发誓要守护我到最后。我是失去魔法的公主。' },
+      { emoji: '☕', title: '日常治愈', text: '只在雨天营业的小咖啡店老板。不爱说话，却只让常客的我先尝新品。' },
+      { emoji: '🌙', title: '悬疑', text: '只在夜里开门的古董店主人。传说他买卖客人的记忆。我来找回一段丢失的记忆。' },
+      { emoji: '🚀', title: '科幻', text: '空间站里冷静的 AI 研究员。装作没有感情，却只在和我说话时总是算错。' },
+      { emoji: '🎤', title: '娱乐圈', text: '正在考虑退出的27岁乐队主唱。台上自信满满，台下笨拙又安静。我是新来的经纪人。' },
+    ], photoTip: '也可以上传绘画或风景照片，我会按那种氛围来创作。' },
+  photo: { add: '添加图片', keep: '用这张图作为角色主图', kept: '将作为主图', keeping: '保存中…', checking: '正在检查图片…', rule: '只能使用绘画、插画和风景照片。不能使用真人照片（包括写实风格）以及看起来像未成年人的图片。图片不会被保存（只保存你选作主图的图片）。', tooBig: '图片太大，请换一张。', note: '参考图片', minor: '看起来像未成年人的图片不能使用。', realPerson: '拍到真人的图片（包括写实风格）不能使用。请上传绘画或风景照片。', failed: '无法检查这张图片，请换一张再试。' },
   model: { title: '模型设置', hint: '决定回复的多样程度。低则更严格遵守设定，高则更自由、更难预测。', creativity: '创造性', low: '低 · 稳定', normal: '普通', high: '高 · 自由', debug: '显示调试', debugHint: '显示上一条回复用到了哪些设定（仅预览）。', lore: '用到的设定集', events: '触发的事件', vars: '状态值', turns: '对话数', ended: '本集已结束', none: '无' },
   flow: {
     next: '下一步', back: '重新选择模式', step: (n) => `第${n}步`, ratio: { beginner: 'AI 90% · 我 10%', advanced: 'AI 50% · 我 50%', professional: 'AI 20% · 我 80%' }, aiShare: 'AI', meShare: '我',
@@ -117,7 +158,17 @@ const ar: StudioCopyX = {
   choices: { label: 'خيارات بأسلوب الألعاب', hint: 'ينتهي كل رد بخيارين أو ثلاثة كأزرار.' },
   cover: { title: 'صورة الغلاف', ph: 'صف مشهد الغلاف\nمثال: ليلة ممطرة، نافذة مقهى صغير مضاءة' },
   order: { up: 'لأعلى', down: 'لأسفل' },
-  photo: { add: 'إضافة صورة', checking: 'جارٍ فحص الصورة…', rule: 'الرسومات والصور التوضيحية وصور المناظر فقط. لا صور لأشخاص حقيقيين (بما فيها الواقعية) ولا ما يبدو قاصرًا. لا يتم حفظ الصور.', tooBig: 'الصورة كبيرة جدًا. اختر صورة أخرى.', note: 'صورة مرجعية', minor: 'لا يمكن استخدام صور تبدو لقاصرين.', realPerson: 'لا يمكن استخدام صور أشخاص حقيقيين (بما فيها الواقعية). جرّب رسمًا أو صورة منظر.', failed: 'تعذر فحص الصورة. جرّب صورة أخرى.' },
+  welcome: { name: 'الكاتب الذكي', title: 'بضعة أسئلة وتكتمل شخصيتك', sub: 'قل ما يخطر ببالك، قصيرًا كان أو طويلًا. سأسأل سؤالًا واحدًا في كل مرة ونصقلها معًا.', steps: ['أي قصة؟', 'من الشخصية؟', 'اكتملت'],
+    examplesTitle: 'جرّب أن تبدأ هكذا', examplesHint: 'اضغط لتعبئة الخانة، ويمكنك التعديل قبل الإرسال',
+    examples: [
+      { emoji: '💼', title: 'رومانسية في المكتب', text: 'قائد فريق بارد ومثالي في الثلاثين، لا يحضر لي القهوة إلا في ليالي العمل المتأخر. أنا الموظفة الجديدة.' },
+      { emoji: '🗡️', title: 'مغامرة خيالية', text: 'قائد فرسان مملكة سقطت. قليل الكلام لكنه أقسم أن يحميني حتى النهاية. أنا أميرة فقدت سحرها.' },
+      { emoji: '☕', title: 'حياة يومية', text: 'صاحب مقهى صغير لا يفتح إلا في الأيام الممطرة. جاف الطباع لكنه يدعني، كزبونة دائمة، أتذوق الجديد أولًا.' },
+      { emoji: '🌙', title: 'غموض', text: 'صاحب متجر تحف لا يفتح إلا ليلًا. يقال إنه يتاجر بذكريات الزبائن. جئت لأستعيد ذكرى فقدتها.' },
+      { emoji: '🚀', title: 'خيال علمي', text: 'باحث ذكاء اصطناعي هادئ في محطة فضائية، يدّعي أنه بلا مشاعر لكنه يخطئ في الحساب كلما تحدثنا.' },
+      { emoji: '🎤', title: 'عالم الفن', text: 'مغني فرقة في السابعة والعشرين يفكر في الاعتزال. واثق على المسرح، خجول وهادئ خارجه. أنا مديرة أعماله الجديدة.' },
+    ], photoTip: 'يمكنك أيضًا رفع رسم أو صورة منظر، وسأبني على أجوائها.' },
+  photo: { add: 'إضافة صورة', keep: 'استخدمها كصورة رئيسية للشخصية', kept: 'ستكون الصورة الرئيسية', keeping: 'جارٍ الحفظ…', checking: 'جارٍ فحص الصورة…', rule: 'الرسومات والصور التوضيحية وصور المناظر فقط. لا صور لأشخاص حقيقيين (بما فيها الواقعية) ولا ما يبدو قاصرًا. لا يتم حفظ الصور إلا التي تختارها كصورة رئيسية.', tooBig: 'الصورة كبيرة جدًا. اختر صورة أخرى.', note: 'صورة مرجعية', minor: 'لا يمكن استخدام صور تبدو لقاصرين.', realPerson: 'لا يمكن استخدام صور أشخاص حقيقيين (بما فيها الواقعية). جرّب رسمًا أو صورة منظر.', failed: 'تعذر فحص الصورة. جرّب صورة أخرى.' },
   model: { title: 'إعدادات النموذج', hint: 'مدى تنوع الردود. المنخفض يلتزم بإعداداتك أكثر، والمرتفع أكثر حرية وأقل توقعًا.', creativity: 'الإبداع', low: 'منخفض · ثابت', normal: 'عادي', high: 'مرتفع · حر', debug: 'عرض التصحيح', debugHint: 'يعرض الإعدادات التي استخدمها آخر رد (في المعاينة فقط).', lore: 'المعارف المستخدمة', events: 'الأحداث التي وقعت', vars: 'القيم', turns: 'عدد الرسائل', ended: 'انتهت الحلقة', none: 'لا شيء' },
   flow: {
     next: 'التالي', back: 'اختر الوضع من جديد', step: (n) => `الخطوة ${n}`, ratio: { beginner: 'الذكاء 90% · أنت 10%', advanced: 'الذكاء 50% · أنت 50%', professional: 'الذكاء 20% · أنت 80%' }, aiShare: 'الذكاء', meShare: 'أنت',

@@ -87,6 +87,7 @@ export function createApp({ env, llm, auth, google, guestPreview, people, media,
       }),
       ...(auth ? { auth } : {}),
       ...(guestPreview ? { guest: guestPreview } : {}),
+      ...(admin ? { uploadsDir: admin.uploadsDir } : {}),
     }));
   }
   // 앱 콘텐츠(세계관·홈 배너·공지·설정): 공개
