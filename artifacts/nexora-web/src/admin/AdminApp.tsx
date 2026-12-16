@@ -4,6 +4,7 @@ import { AuditPage } from './pages/AuditPage';
 import { CharacterEditor } from './pages/CharacterEditor';
 import { CharactersPage } from './pages/CharactersPage';
 import { CreatorReviewPage } from './pages/CreatorReviewPage';
+import { CreatorReportsPage } from './pages/CreatorReportsPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { HomeNoticePage } from './pages/HomeNoticePage';
 import { OperationsPage } from './pages/OperationsPage';
@@ -24,6 +25,7 @@ const NAV: { key: string; label: string; icon: string }[] = [
   { key: 'characters', label: '캐릭터', icon: '☺' },
   { key: 'worlds', label: '세계관', icon: '◎' },
   { key: 'creator', label: '크리에이터 심사', icon: '✓' },
+  { key: 'creator-reports', label: '캐릭터 신고', icon: '⚑' },
   { key: 'home', label: '홈 화면 · 공지', icon: '⌂' },
   { key: 'users', label: '회원', icon: '♟' },
   { key: 'operations', label: '운영 설정', icon: '⚙' },
@@ -181,6 +183,9 @@ function Shell({ email, adminId, onLogout }: { email: string; adminId: string; o
       break;
     case 'creator':
       page = <CreatorReviewPage id={sub} />;
+      break;
+    case 'creator-reports':
+      page = <CreatorReportsPage />;
       break;
     case 'home':
       page = <HomeNoticePage />;

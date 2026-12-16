@@ -19,6 +19,9 @@ import {
   type SettingKey,
   CREATOR_STATUSES,
   adminCreatorReviewSchema,
+  adminCreatorReportResolveSchema,
+  CREATOR_REPORT_STATUSES,
+  type AdminCreatorReport,
   type AdminCreatorItem,
   type CreatorStatus,
 } from '@nexora/shared';
@@ -287,6 +290,31 @@ export function adminRouter(auth: AuthDependencies, deps: AdminDependencies): Ro
     await refreshPublished(deps.creator);
     await audit(res, `creator.${status.toLowerCase()}`, 'creator_character', id, { version, ...(rating ? { rating } : {}), ...(note ? { note } : {}) });
     res.json({ character: creatorItem(updated) });
+  }));
+
+  // ── 크리에이터 캐릭터 신고 ──
+  router.get('/creator-reports', wrap(async (req, res) => {
+    if (!deps.creator) return sendError(res, 503, 'CREATOR_OFF', 'Creator storage is not connected.');
+    const status = typeof req.query.status === 'string' && (CREATOR_REPORT_STATUSES as readonly string[]).includes(req.query.status) ? req.query.status : undefined;
+    const rows = await deps.creator.adminReports({ ...(status ? { status } : {}), take: 200 });
+    const reports: AdminCreatorReport[] = rows.map((r) => ({
+      id: r.id, characterId: r.characterId, characterName: r.characterName, characterStatus: r.characterStatus as AdminCreatorReport['characterStatus'],
+      reason: r.reason as AdminCreatorReport['reason'], details: r.details, status: r.status as AdminCreatorReport['status'], note: r.note,
+      openCount: r.openCount, reporter: r.reporterKey.startsWith('user:') ? 'user' : 'guest',
+      createdAt: r.createdAt.toISOString(), resolvedAt: r.resolvedAt?.toISOString() ?? null, resolvedBy: r.resolvedBy,
+    }));
+    res.json({ reports });
+  }));
+  router.post('/creator-reports/:id/resolve', wrap(async (req, res) => {
+    if (!deps.creator) return sendError(res, 503, 'CREATOR_OFF', 'Creator storage is not connected.');
+    const parsed = adminCreatorReportResolveSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_RESOLVE', 'Choose an action and write a short note.');
+    const id = param(req, 'id');
+    const done = await deps.creator.resolveReport(id, parsed.data.action, parsed.data.note, adminOf(res).email);
+    if (!done) return sendError(res, 409, 'ALREADY_HANDLED', 'This report was already handled.');
+    if (parsed.data.action === 'takedown') await refreshPublished(deps.creator);
+    await audit(res, `creator.report.${parsed.data.action}`, 'creator_character', done.characterId, { report: id, note: parsed.data.note });
+    res.json({ ok: true });
   }));
 
   // ── 활동 기록 ──

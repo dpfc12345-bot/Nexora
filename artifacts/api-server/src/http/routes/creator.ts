@@ -6,12 +6,15 @@ import {
   creatorGenerateRequestSchema,
   creatorInterviewRequestSchema,
   creatorPreviewRequestSchema,
+  creatorReportSchema,
   creatorSubmitSchema,
   restoreCreatorVersionSchema,
   saveCreatorCharacterSchema,
   type CreatorCharacter,
+  type CreatorStatsResponse,
 } from '@nexora/shared';
-import { parseData, toCreatorCharacter, toCreatorVersion, type CreatorStore } from '../../creator/store';
+import { randomBytes } from 'node:crypto';
+import { ownerKeyOf, parseData, toCreatorCharacter, toCreatorVersion, type CreatorStore } from '../../creator/store';
 import { sheetBlockReason, type CreatorWriter } from '../../creator/writer';
 import type { ConversationOrchestrator } from '../../conversation/orchestrator';
 import { characterPersona, creatorTurn, recentTextOf } from '../../conversation/persona/character';
@@ -159,6 +162,52 @@ export function creatorRouter({ store, writer, chat, maxPerOwner: fixedMax, ...o
   router.get('/public/:id', rateLimitPerMinute(60), (req, res) => {
     const card = publishedCard(String(req.params.id));
     return card ? res.json({ character: card }) : sendError(res, 404, 'CHARACTER_NOT_FOUND', 'This character is not public.');
+  });
+
+  // ── 신고 · 리믹스 · 성과 ──
+  /** 미성년자·실존 인물 신고가 이만큼 쌓이면 심사 전까지 공개 목록에서 내린다 */
+  const SEVERE_HOLD_AT = 3;
+  router.post('/public/:id/report', rateLimitPerMinute(10), async (req, res) => {
+    if (!req.is('application/json')) return sendError(res, 415, 'JSON_REQUIRED', 'Send this request as JSON.');
+    if (rejectCrossSite(req, res)) return;
+    const parsed = creatorReportSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_REPORT', 'Choose a reason.');
+    const owner = await requireOwner(req, res);
+    if (!owner) return;
+    const id = String(req.params.id);
+    const out = await store.report(id, ownerKeyOf(owner), parsed.data.reason, parsed.data.details || null);
+    if (out === 'missing') return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'This character is not public.');
+    if (out === 'ok' && (parsed.data.reason === 'minor' || parsed.data.reason === 'real_person') && (await store.severeOpenReports(id)) >= SEVERE_HOLD_AT) {
+      if (await store.hold(id, 'Hidden after several reports — waiting for review.')) await refreshPublished(store);
+    }
+    return res.json({ ok: true, ...(out === 'already' ? { already: true } : {}) });
+  });
+
+  router.post('/public/:id/remix', rateLimitPerMinute(10), async (req, res) => {
+    if (rejectCrossSite(req, res)) return;
+    const owner = await requireOwner(req, res);
+    if (!owner) return;
+    const newId = `my-${randomBytes(9).toString('hex')}`;
+    const out = await store.remix(owner, String(req.params.id), newId, limitOf());
+    if (!out.ok) return res.json({ blocked: out.reason === 'LIMIT' ? 'limit' : 'not_allowed' });
+    await refreshPublished(store);
+    return res.json({ character: toCreatorCharacter(out.row) });
+  });
+
+  router.get('/stats', rateLimitPerMinute(30), async (req, res) => {
+    const owner = await requireOwner(req, res);
+    if (!owner) return;
+    const rows = await store.stats(owner);
+    const items = rows.map((r) => ({
+      id: r.id, name: r.name, status: r.status as CreatorCharacter['status'],
+      chats: r.chatCount ?? 0, chatters: r.chatterCount ?? 0, remixes: r.remixCount ?? 0, openReports: r.openReports,
+      ...(r.remixOf ? { remixOf: { id: r.remixOf, name: r.remixOfName ?? '' } } : {}),
+    }));
+    const body: CreatorStatsResponse = {
+      items,
+      totals: items.reduce((t, i) => ({ chats: t.chats + i.chats, chatters: t.chatters + i.chatters, remixes: t.remixes + i.remixes }), { chats: 0, chatters: 0, remixes: 0 }),
+    };
+    return res.json(body);
   });
 
   // ── AI 제작 도우미 ──

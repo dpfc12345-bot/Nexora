@@ -89,7 +89,7 @@ function Editor() {
 
   const initial = useMemo<SheetDraft>(() => {
     if (params.draft) return takeStudioDraft() ?? {};
-    if (editing) { const { id: _i, createdAt: _c, updatedAt: _u, status: _s, version: _v, reviewNote: _r, dirty: _d, publishing: _p, ...sheet } = editing; return sheet; }
+    if (editing) { const { id: _i, createdAt: _c, updatedAt: _u, status: _s, version: _v, reviewNote: _r, dirty: _d, publishing: _p, remixOf: _x, ...sheet } = editing; return sheet; }
     return {};
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

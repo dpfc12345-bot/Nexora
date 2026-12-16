@@ -6,7 +6,7 @@ import type { GuestDependencies } from '../../guest/dependencies';
 import type { TrialRecord } from '../../guest/store';
 import { findCharacter, guestTrialCap, publishedCharacters } from '../../content/state';
 import { characterPersona, creatorTurn, recentTextOf } from '../../conversation/persona/character';
-import { publishedSheet } from '../../creator/published';
+import { notePublicChat, publishedSheet } from '../../creator/published';
 import { rateLimitPerMinute, sendError } from '../middleware';
 import type { MemoryService } from '../../memory/service';
 import { memoryTurn } from '../../memory/turn';
@@ -121,6 +121,7 @@ export function guestRouter({ store, session, chat }: GuestDependencies, memory?
       trial = await resolve(req) ?? trial;
       return res.json({ reply: reservation.request.reply, trial: summary(trial), ...withState });
     }
+    if (custom && !body.customCharacter) notePublicChat(body.characterId, `guest:${trial.id}`);
     const turn = memory
       ? memoryTurn(memory, {
           owner: { kind: 'guest', id: trial.id },

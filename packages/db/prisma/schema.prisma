@@ -416,9 +416,18 @@ model CreatorCharacter {
   reviewedAt   DateTime?   @db.Timestamptz(3)
   reviewedBy   String?     @db.VarChar(64)
   version      Int         @default(1)
+  /// 리믹스: 원작 캐릭터 (원작이 지워져도 이름은 남긴다)
+  remixOf      String?     @db.VarChar(64)
+  remixOfName  String?     @db.VarChar(30)
+  /// 성과: 다른 사람이 보낸 메시지 수 · 대화한 사람 수 · 리믹스 수
+  chatCount    Int         @default(0)
+  chatterCount Int         @default(0)
+  remixCount   Int         @default(0)
   createdAt    DateTime    @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
   versions     CreatorCharacterVersion[]
+  reports      CreatorReport[]
+  chatters     CreatorChatter[]
 
   @@index([userId, updatedAt])
   @@index([guestTrialId, updatedAt])
@@ -438,4 +447,35 @@ model CreatorCharacterVersion {
 
   @@unique([characterId, version])
   @@map("creator_character_versions")
+}
+
+// 공개 캐릭터 신고. 한 사람이 같은 캐릭터를 한 번만 신고한다 (OPEN → RESOLVED: 내림 | DISMISSED: 문제 없음)
+model CreatorReport {
+  id          String           @id @default(cuid())
+  characterId String           @db.VarChar(64)
+  character   CreatorCharacter @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  /// user:<id> | guest:<id>
+  reporterKey String           @db.VarChar(80)
+  reason      String           @db.VarChar(32)
+  details     String?          @db.VarChar(500)
+  status      String           @default("OPEN") @db.VarChar(16)
+  note        String?          @db.VarChar(300)
+  resolvedBy  String?          @db.VarChar(64)
+  resolvedAt  DateTime?        @db.Timestamptz(3)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@unique([characterId, reporterKey])
+  @@index([status, createdAt])
+  @@map("creator_reports")
+}
+
+// 공개 캐릭터와 대화한 사람 (대화한 사람 수 집계용, 한 사람 한 줄)
+model CreatorChatter {
+  characterId String           @db.VarChar(64)
+  character   CreatorCharacter @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  ownerKey    String           @db.VarChar(80)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@id([characterId, ownerKey])
+  @@map("creator_chatters")
 }

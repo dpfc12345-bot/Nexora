@@ -184,3 +184,65 @@ describe('creator preview chat', () => {
     expect(res.body.blocked).toBe('minor');
   });
 });
+
+describe('creator reports, remix and stats', () => {
+  async function publish(app: Parameters<typeof request.agent>[0], creator: ReturnType<typeof createInMemoryCreatorStore>, id: string, publishing: Record<string, unknown> = {}) {
+    const owner = await guest(app);
+    await owner.put(`/v1/creator/characters/${id}`).send({ data: sheet, publishing: { visibility: 'PUBLIC', ...publishing } });
+    await creator.review(id, { status: 'PUBLISHED', reviewNote: null, reviewedBy: 'admin', version: 1 });
+    setPublishedRows(await creator.published(10));
+    return owner;
+  }
+  afterEach(() => setPublishedRows([]));
+
+  it('takes one report per person and hides a character after several minor/real-person reports', async () => {
+    const { app, creator } = setup();
+    await publish(app, creator, 'my-rep001');
+    const first = await guest(app);
+    expect((await first.post('/v1/creator/public/my-rep001/report').send({ reason: 'spam' })).body).toEqual({ ok: true });
+    expect((await first.post('/v1/creator/public/my-rep001/report').send({ reason: 'minor' })).body).toEqual({ ok: true, already: true });
+    expect((await first.post('/v1/creator/public/my-nope01/report').send({ reason: 'spam' })).status).toBe(404);
+    expect((await first.post('/v1/creator/public/my-rep001/report').send({ reason: 'whatever' })).status).toBe(400);
+    for (let i = 0; i < 3; i++) await (await guest(app)).post('/v1/creator/public/my-rep001/report').send({ reason: 'minor', details: '학생처럼 보여요' });
+    // 미성년자 신고 3건 → 심사 대기로 내려 공개 목록에서 빠진다
+    expect((await request(app).get('/v1/creator/public')).body.characters).toHaveLength(0);
+    expect((await creator.adminGet('my-rep001'))?.status).toBe('PENDING');
+    const reports = await creator.adminReports({ status: 'OPEN', take: 10 });
+    expect(reports).toHaveLength(4);
+    expect(reports[0]).toMatchObject({ characterName: '강도현', openCount: 4 });
+    // 내리기: 캐릭터는 반려, 같은 캐릭터의 열린 신고는 모두 처리
+    expect(await creator.resolveReport(reports[0]!.id, 'takedown', '미성년자로 보이는 설정', 'admin')).toEqual({ characterId: 'my-rep001' });
+    expect((await creator.adminGet('my-rep001'))?.status).toBe('REJECTED');
+    expect(await creator.adminReports({ status: 'OPEN', take: 10 })).toHaveLength(0);
+    expect(await creator.resolveReport(reports[1]!.id, 'dismiss', '중복', 'admin')).toBeNull();
+  });
+
+  it('remixes only characters that allow it, credits the original and counts it', async () => {
+    const { app, creator } = setup();
+    await publish(app, creator, 'my-mix001', { allowRemix: true });
+    await publish(app, creator, 'my-mix002', { allowRemix: false });
+    const fan = await guest(app);
+    expect((await fan.post('/v1/creator/public/my-mix002/remix')).body).toEqual({ blocked: 'not_allowed' });
+    const res = await fan.post('/v1/creator/public/my-mix001/remix');
+    expect(res.body.character).toMatchObject({ status: 'PRIVATE', remixOf: { id: 'my-mix001', name: '강도현' }, data: { name: '강도현' } });
+    expect(res.body.character.id).toMatch(/^my-[a-f0-9]{18}$/);
+    expect((await fan.get('/v1/creator/characters')).body.characters).toHaveLength(1);
+    const stats = await (await guest(app)).get('/v1/creator/stats');
+    expect(stats.status).toBe(200);
+    expect((await creator.adminGet('my-mix001'))?.remixCount).toBe(1);
+  });
+
+  it('counts chats from other people (not the owner) and shows them in the owner stats', async () => {
+    const { app, creator } = setup();
+    const owner = await publish(app, creator, 'my-stat01');
+    const ownerRow = await creator.adminGet('my-stat01');
+    const ownerKey = `guest:${ownerRow!.guestTrialId}`;
+    await creator.recordChat('my-stat01', ownerKey);
+    await creator.recordChat('my-stat01', 'user:u1');
+    await creator.recordChat('my-stat01', 'user:u1');
+    await creator.recordChat('my-stat01', 'guest:other');
+    const stats = (await owner.get('/v1/creator/stats')).body;
+    expect(stats.items[0]).toMatchObject({ id: 'my-stat01', chats: 3, chatters: 2, remixes: 0, openReports: 0 });
+    expect(stats.totals).toEqual({ chats: 3, chatters: 2, remixes: 0 });
+  });
+});

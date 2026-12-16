@@ -36,6 +36,8 @@ export function toPublicCard(row: CreatorRow, sheet: CustomCharacter): CreatorPu
     allowRemix: row.allowRemix,
     ...(sheet.variables?.some((v) => !v.hidden) ? { status: sheet.variables.filter((v) => !v.hidden).map(({ key, label, initial, min, max }) => ({ key, label, initial, min, max })) } : {}),
     ...(row.showPrompt ? { sheet } : {}),
+    ...(row.remixOfName ? { remixOfName: row.remixOfName } : {}),
+    ...(row.chatterCount ? { chatters: row.chatterCount } : {}),
     publishedAt: (row.reviewedAt ?? row.updatedAt).toISOString(),
   };
 }
@@ -60,6 +62,12 @@ export async function refreshPublished(store: CreatorStore | null = source): Pro
 }
 
 /** 서버 시작 때 한 번 (store 가 없으면 아무것도 하지 않는다) */
+/** 공개 캐릭터와의 대화를 성과에 센다 (주인 대화는 저장소에서 뺀다). 실패해도 대화에는 영향 없음 */
+export function notePublicChat(characterId: string, ownerKey: string): void {
+  if (!source || !entries.has(characterId)) return;
+  source.recordChat(characterId, ownerKey).catch(() => undefined);
+}
+
 export function startPublishedCache(store: CreatorStore, everyMs = 60_000): void {
   source = store;
   void refreshPublished();

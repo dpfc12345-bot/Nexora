@@ -30,6 +30,8 @@ const metaSchema = z.object({
   reviewNote: z.string().nullable().optional(),
   /** 서버에 아직 못 올린 변경 */
   dirty: z.boolean().optional(),
+  /** 리믹스 원작 */
+  remixOf: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
   /** 공개 설정 (서버 값) */
   publishing: z.object({
     visibility: z.string(), rating: z.string(), allowRemix: z.boolean(), allowVideo: z.boolean(), showPrompt: z.boolean(),
@@ -62,7 +64,7 @@ const Ctx = createContext<Value | null>(null);
 export const isMyCharacterId = (id: string | undefined) => !!id && id.startsWith(CUSTOM_CHARACTER_PREFIX);
 export const newMyCharacterId = () => `${CUSTOM_CHARACTER_PREFIX}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
-const META_KEYS = ['id', 'createdAt', 'updatedAt', 'status', 'version', 'reviewNote', 'dirty', 'publishing'] as const;
+const META_KEYS = ['id', 'createdAt', 'updatedAt', 'status', 'version', 'reviewNote', 'dirty', 'publishing', 'remixOf'] as const;
 /** 캐릭터 시트만 (서버 메타 제외) */
 export function sheetOf(c: MyCharacter): CustomCharacter {
   const copy: Record<string, unknown> = { ...c };
@@ -94,6 +96,7 @@ const fromServer = (c: CreatorCharacter, createdAt?: number): MyCharacter => ({
   status: c.status,
   version: c.version,
   reviewNote: c.reviewNote,
+  ...(c.remixOf ? { remixOf: c.remixOf } : {}),
   publishing: { visibility: c.visibility, rating: c.rating, allowRemix: c.allowRemix, allowVideo: c.allowVideo, showPrompt: c.showPrompt },
 });
 

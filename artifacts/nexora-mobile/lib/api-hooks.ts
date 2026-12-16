@@ -4,6 +4,7 @@ import {
   userSwipeResponseSchema,
   type AiCharacter,
   type CreatorPublicCard,
+  type CreatorStatsResponse,
   type SwipeAction,
 } from '@nexora/shared';
 import { useAuth } from '@/contexts/AuthContext';
@@ -40,6 +41,11 @@ export function usePublicCreatorsQuery() {
 }
 export function usePublicCreatorQuery(id: string | undefined) {
   return useQuery<{ character: CreatorPublicCard }>({ queryKey: ['/v1/creator/public', id ?? ''], enabled: Boolean(id) });
+}
+
+/** 내 캐릭터 성과 (대화 수·대화한 사람·리믹스·처리 전 신고) */
+export function useCreatorStatsQuery(enabled: boolean) {
+  return useQuery<CreatorStatsResponse>({ queryKey: ['/v1/creator/stats'], enabled, staleTime: 30_000, retry: false });
 }
 
 export function useSwipeAction() {

@@ -22,6 +22,8 @@ const ACTION_LABEL: Record<string, string> = {
   'creator.published': '크리에이터 캐릭터 승인',
   'creator.rejected': '크리에이터 캐릭터 반려',
   'creator.private': '크리에이터 캐릭터 공개 내림',
+  'creator.report.takedown': '신고 처리: 캐릭터 내림',
+  'creator.report.dismiss': '신고 처리: 문제 없음',
 };
 const SETTING_LABEL: Record<string, string> = { home: '홈 배너', notice: '공지', operations: '운영 설정' };
 const TARGET_LABEL: Record<string, string> = { character: '캐릭터', world: '세계관', setting: '설정', user: '회원', file: '파일', creator_character: '크리에이터 캐릭터' };

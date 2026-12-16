@@ -56,6 +56,8 @@ export interface CreatorCharacter {
   /** 심사 반려 사유 등 */
   reviewNote: string | null;
   version: number;
+  /** 리믹스한 원작 (이름은 원작이 지워져도 남는다) */
+  remixOf?: { id: string; name: string } | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -161,6 +163,10 @@ export interface CreatorPublicCard {
   status?: { key: string; label: string; initial: number; min: number; max: number }[];
   /** showPrompt 가 켜진 경우만 */
   sheet?: CustomCharacter;
+  /** 리믹스 원작 이름 */
+  remixOfName?: string;
+  /** 대화한 사람 수 */
+  chatters?: number;
   publishedAt: string;
 }
 
@@ -185,3 +191,59 @@ export type CreatorPreviewRequest = z.infer<typeof creatorPreviewRequestSchema>;
 export type CreatorPreviewResponse =
   | { reply: string; creatorState?: CreatorState; ended?: boolean }
   | { blocked: CreatorBlockedReason };
+
+// ── 신고 · 리믹스 · 성과 ──
+//   POST /v1/creator/public/:id/report  { reason, details? }  공개 캐릭터 신고 (한 사람 한 번)
+//   POST /v1/creator/public/:id/remix                          리믹스 허용 캐릭터를 내 캐릭터로 복사 (원작 표시)
+//   GET  /v1/creator/stats                                     내 캐릭터 성과
+//   GET  /admin/creator-reports?status=OPEN · POST /admin/creator-reports/:id/resolve { action, note }
+export const CREATOR_REPORT_REASONS = ['minor', 'real_person', 'sexual_violence', 'hate', 'copyright', 'spam', 'other'] as const;
+export type CreatorReportReason = (typeof CREATOR_REPORT_REASONS)[number];
+export const creatorReportSchema = z.object({
+  reason: z.enum(CREATOR_REPORT_REASONS),
+  details: z.string().trim().max(500).optional(),
+}).strict();
+export type CreatorReportRequest = z.infer<typeof creatorReportSchema>;
+export type CreatorReportResponse = { ok: true; already?: boolean };
+
+export type CreatorRemixResponse = { character: CreatorCharacter } | { blocked: 'not_allowed' | 'limit' | 'login_required' };
+
+export interface CreatorStatsItem {
+  id: string;
+  name: string;
+  status: CreatorStatus;
+  /** 다른 사람이 보낸 메시지 수 */
+  chats: number;
+  /** 대화한 사람 수 */
+  chatters: number;
+  remixes: number;
+  /** 처리되지 않은 신고 수 */
+  openReports: number;
+  remixOf?: { id: string; name: string } | null;
+}
+export interface CreatorStatsResponse { items: CreatorStatsItem[]; totals: { chats: number; chatters: number; remixes: number } }
+
+export const CREATOR_REPORT_STATUSES = ['OPEN', 'RESOLVED', 'DISMISSED'] as const;
+export type CreatorReportStatus = (typeof CREATOR_REPORT_STATUSES)[number];
+export interface AdminCreatorReport {
+  id: string;
+  characterId: string;
+  characterName: string;
+  characterStatus: CreatorStatus;
+  reason: CreatorReportReason;
+  details: string | null;
+  status: CreatorReportStatus;
+  note: string | null;
+  /** 같은 캐릭터에 들어온 처리 전 신고 수 */
+  openCount: number;
+  reporter: 'user' | 'guest';
+  createdAt: string;
+  resolvedAt: string | null;
+  resolvedBy: string | null;
+}
+/** takedown: 캐릭터를 내리고(REJECTED, 사유 = note) 같은 캐릭터의 열린 신고를 모두 처리 · dismiss: 이 신고만 문제 없음 */
+export const adminCreatorReportResolveSchema = z.object({
+  action: z.enum(['takedown', 'dismiss']),
+  note: z.string().trim().min(2).max(300),
+}).strict();
+export type AdminCreatorReportResolveRequest = z.infer<typeof adminCreatorReportResolveSchema>;

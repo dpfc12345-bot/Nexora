@@ -4,7 +4,7 @@ import { LlmError } from '../../ai';
 import type { ConversationOrchestrator } from '../../conversation/orchestrator';
 import { rateLimitPerMinute, sendError } from '../middleware';
 import { characterPersona, creatorTurn, recentTextOf } from '../../conversation/persona/character';
-import { publishedSheet } from '../../creator/published';
+import { notePublicChat, publishedSheet } from '../../creator/published';
 import type { AuthDependencies } from '../../auth/dependencies';
 import { resolveSession } from '../../auth/session';
 import type { MemoryService } from '../../memory/service';
@@ -101,6 +101,7 @@ export function qaChatRouter(chat: ConversationOrchestrator, ratePerMinute: numb
       memoryDeps && characterId
         ? await resolveSession(req, memoryDeps.auth.store, memoryDeps.auth.session).catch(() => null)
         : null;
+    if (!customCharacter && characterId && memoryUser && sheet) notePublicChat(characterId, `user:${memoryUser.user.id}`);
     const turn =
       memoryDeps && memoryUser && characterId
         ? memoryTurn(memoryDeps.memory, {

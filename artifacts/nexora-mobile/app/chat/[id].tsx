@@ -22,6 +22,7 @@ import { VideoFab } from '@/components/VideoPlayer';
 import type { ChatTurn, ChatVideo } from '@/contexts/ChatContext';
 import { STUDIO_COPY } from '@/components/studio-copy';
 import { STUDIO_COPY_X } from '@/components/studio-copy-x';
+import { CreatorActions } from '@/components/creator-actions';
 import { Image } from 'expo-image';
 
 export default function ChatScreen() {
@@ -269,6 +270,7 @@ export default function ChatScreen() {
               <Ionicons name="people-outline" size={22} color={colors.accent} />
             </Pressable>
           ) : null}
+          {publicCard && !myChar ? <CreatorActions id={publicCard.id} name={publicCard.name} allowRemix={publicCard.allowRemix} {...(publicCard.remixOfName ? { remixOfName: publicCard.remixOfName } : {})} /> : null}
           <Pressable testID="chat-info" accessibilityRole="button" accessibilityLabel={copy.info} accessibilityState={{ expanded: infoOpen }} onPress={() => setInfoOpen((v) => !v)} style={styles.iconBtn}>
             <Ionicons name={infoOpen ? 'information-circle' : 'information-circle-outline'} size={23} color={colors.primary} />
           </Pressable>

@@ -249,5 +249,19 @@ describe('admin API', () => {
     expect(ok.body.character.status).toBe('PUBLISHED');
     expect(data.audits).toContain('creator.published');
     expect(publicCards().map((c) => c.id)).toEqual(['my-review1']);
+
+    // 신고 → 어드민 큐 → 내리기 (활동 기록에 남는다)
+    const reader = await login('reader@example.com');
+    expect((await reader.post('/v1/creator/public/my-review1/report').send({ reason: 'real_person', details: '연예인 이름' })).body).toEqual({ ok: true });
+    expect((await member.get('/v1/admin/creator-reports')).status).toBe(403);
+    const reports = await boss.get('/v1/admin/creator-reports?status=OPEN');
+    expect(reports.body.reports).toHaveLength(1);
+    expect(reports.body.reports[0]).toMatchObject({ characterId: 'my-review1', characterName: '서이준', reason: 'real_person', reporter: 'user', openCount: 1 });
+    const rid = reports.body.reports[0].id;
+    expect((await boss.post(`/v1/admin/creator-reports/${rid}/resolve`).send({ action: 'takedown' })).status).toBe(400);
+    expect((await boss.post(`/v1/admin/creator-reports/${rid}/resolve`).send({ action: 'takedown', note: '실존 인물 사칭' })).body).toEqual({ ok: true });
+    expect((await boss.post(`/v1/admin/creator-reports/${rid}/resolve`).send({ action: 'dismiss', note: '다시' })).status).toBe(409);
+    expect(data.audits).toContain('creator.report.takedown');
+    expect(publicCards()).toHaveLength(0);
   });
 });
