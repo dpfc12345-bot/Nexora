@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Image } from 'expo-image';
 import { CREATOR_IDEA_MAX, type CreatorGenerateRequest, type CreatorMode, type CustomCharacter } from '@nexora/shared';
 import { useContent } from '@/contexts/ContentContext';
 import { FeatureOffScreen } from '@/components/FeatureOff';
@@ -15,7 +16,8 @@ import { Chip, W } from '@/components/NexoraUI';
 import { STUDIO_COPY } from '@/components/studio-copy';
 import { STUDIO_COPY_X } from '@/components/studio-copy-x';
 import { Button, Choice, Field, OptionCard, useDir } from '@/components/studio-ui';
-import { StudioBlocked, aiGenerate, allowedMode, importCard, setStudioDraft, type SheetDraft } from '@/lib/studio';
+import { photoNote, pickStudioPhoto } from '@/lib/studio-photo';
+import { StudioBlocked, aiReadImage, aiGenerate, allowedMode, importCard, setStudioDraft, type SheetDraft } from '@/lib/studio';
 
 /**
  * Creator Studio 시작. 1단계: 모드 고르기 → 2단계: 모드에 맞는 제작 과정.
@@ -61,6 +63,35 @@ function StudioStart() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  /** 간편: 참고 사진 (사내 LLM 이 먼저 검사. 사진은 저장하지 않고 읽은 내용만 AI 에 넘긴다. 대표 이미지로 고르면 그때만 저장) */
+  const ph = STUDIO_COPY_X[locale].photo;
+  const [photo, setPhoto] = useState<{ data: string; summary: string; note: string; character: boolean } | null>(null);
+  const [photoBusy, setPhotoBusy] = useState<'check' | 'keep' | null>(null);
+  const [keptUrl, setKeptUrl] = useState<string | null>(null);
+  const photoError = (e: unknown) => {
+    const reason = e instanceof StudioBlocked ? e.reason : 'failed';
+    setError(reason === 'minor' ? ph.minor : reason === 'real_person' ? ph.realPerson : reason === 'limit' || reason === 'off' || reason === 'network' ? c.errors[reason] : ph.failed);
+  };
+  const addPhoto = async () => {
+    if (busy || photoBusy) return;
+    const data = await pickStudioPhoto();
+    if (!data) return;
+    if (data === 'tooBig') { setError(ph.tooBig); return; }
+    setError(null); setPhoto(null); setKeptUrl(null); setPhotoBusy('check');
+    try {
+      const out = await aiReadImage(data, locale);
+      setPhoto({ data, summary: out.summary, note: photoNote(out, ph.note, 300), character: out.kind === 'character' });
+    } catch (e) { photoError(e); } finally { setPhotoBusy(null); }
+  };
+  const keepPhoto = async () => {
+    if (!photo || photoBusy || keptUrl) return;
+    setPhotoBusy('keep'); setError(null);
+    try {
+      const out = await aiReadImage(photo.data, locale, undefined, true);
+      if (out.imageUrl) setKeptUrl(out.imageUrl); else setError(ph.failed);
+    } catch (e) { photoError(e); } finally { setPhotoBusy(null); }
+  };
+  const removePhoto = () => { setPhoto(null); setKeptUrl(null); };
   const [cardText, setCardText] = useState('');
   const abort = useRef<AbortController | null>(null);
 
@@ -92,7 +123,12 @@ function StudioStart() {
   const genderOpt = gender !== 'any' ? { gender } : {};
 
   // 간편: 한 문장 → 전부 AI
-  const make = () => { if (idea.trim().length >= 2) void run({ idea: idea.trim(), locale, ...genderOpt }, (d) => d); };
+  const canMake = idea.trim().length >= 2 || !!photo;
+  const make = () => {
+    if (!canMake || photoBusy) return;
+    const said = [idea.trim(), photo?.note ?? ''].filter(Boolean).join('\n').slice(0, CREATOR_IDEA_MAX);
+    void run({ idea: said, locale, ...genderOpt }, (d) => (keptUrl ? { ...d, imageUrl: keptUrl } : d));
+  };
 
   // 상세: 내가 쓴 핵심은 그대로(keep), 나머지는 AI
   const mineAge = Number.parseInt(mine.age, 10);
@@ -231,6 +267,36 @@ function StudioStart() {
             <View style={[row, { flexWrap: 'wrap', gap: 6, marginTop: 6 }]}>
               {c.ideaExamples.map((ex, i) => <Chip key={i} testID={`studio-idea-example-${i}`} label={ex} onPress={() => setIdea(ex)} />)}
             </View>
+            {photo || photoBusy === 'check' ? (
+              <View testID="studio-idea-photo" style={[row, styles.photoRow, { borderColor: colors.glassLine, backgroundColor: colors.glass }]}>
+                {photo ? <Image source={{ uri: photo.data }} contentFit="cover" style={styles.photoThumb} /> : <View style={[styles.photoThumb, { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card }]}><ActivityIndicator color={colors.accent} /></View>}
+                <View style={{ flex: 1, gap: 6 }}>
+                  <Text numberOfLines={3} style={{ color: colors.secondaryForeground, fontSize: 12.5, lineHeight: 17, textAlign: ta }}>{photo ? photo.summary : ph.checking}</Text>
+                  {photo?.character ? (
+                    <Pressable testID="studio-idea-photo-keep" accessibilityRole="button" disabled={!!keptUrl || !!photoBusy} onPress={() => void keepPhoto()}
+                      style={[row, styles.keepPill, { backgroundColor: keptUrl ? colors.primary : colors.primarySoft }]}>
+                      <Ionicons name={keptUrl ? 'checkmark-circle' : 'person-circle-outline'} size={14} color={keptUrl ? colors.primaryForeground : colors.accent} />
+                      <Text style={{ color: keptUrl ? colors.primaryForeground : colors.accent, fontSize: 11.5, fontWeight: W.semibold }}>{photoBusy === 'keep' ? ph.keeping : keptUrl ? ph.kept : ph.keep}</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+                {photo ? (
+                  <Pressable testID="studio-idea-photo-remove" accessibilityRole="button" accessibilityLabel="remove" onPress={removePhoto} hitSlop={8}>
+                    <Ionicons name="close-circle" size={20} color={colors.mutedForeground} />
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : (
+              <Pressable testID="studio-idea-photo-add" accessibilityRole="button" onPress={() => void addPhoto()} disabled={busy}
+                style={({ pressed }) => [row, styles.photoAdd, { borderColor: colors.glassLine, backgroundColor: pressed ? colors.primarySoft : 'transparent' }]}>
+                <Ionicons name="image-outline" size={18} color={colors.accent} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: W.semibold, textAlign: ta }}>{ph.add}</Text>
+                  <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 1, textAlign: ta }}>{STUDIO_COPY_X[locale].welcome.photoTip}</Text>
+                </View>
+              </Pressable>
+            )}
+            <Text style={{ color: colors.mutedForeground, fontSize: 10.5, lineHeight: 15, marginTop: 5, textAlign: ta }}>{ph.rule}</Text>
             <Choice label={c.gender} value={gender} onChange={setGender} testID="studio-idea-gender"
               options={[{ value: 'any', label: c.any }, { value: 'FEMALE', label: c.female }, { value: 'MALE', label: c.male }]} />
             {busy ? (
@@ -239,7 +305,7 @@ function StudioStart() {
                 <Text style={{ color: colors.mutedForeground, fontSize: 12.5, marginTop: 3, textAlign: ta }}>{c.makingSub}</Text>
               </View>
             ) : null}
-            <Button testID="studio-ai-make" label={busy ? c.making : c.aiMake} icon="sparkles" busy={busy} disabled={idea.trim().length < 2} onPress={() => void make()} style={{ marginTop: 16 }} />
+            <Button testID="studio-ai-make" label={busy ? c.making : c.aiMake} icon="sparkles" busy={busy} disabled={!canMake || !!photoBusy} onPress={() => void make()} style={{ marginTop: 16 }} />
           </View> : null}
 
         </> : null}
@@ -338,6 +404,10 @@ const styles = StyleSheet.create({
   split: { flex: 1, borderRadius: 12, padding: 10 },
   num: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   ratioTrack: { height: 7, borderRadius: 3, flexDirection: 'row', overflow: 'hidden', marginTop: 5, maxWidth: 180 },
+  photoAdd: { alignItems: 'center', gap: 10, borderWidth: 1, borderStyle: 'dashed', borderRadius: 12, padding: 10, marginTop: 12 },
+  photoRow: { alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 12, padding: 8, marginTop: 12 },
+  photoThumb: { width: 56, height: 56, borderRadius: 10 },
+  keepPill: { alignSelf: 'flex-start', alignItems: 'center', gap: 4, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
   idea: { minHeight: 84, fontSize: 16, lineHeight: 23, textAlignVertical: 'top' },
   importBox: { borderWidth: 1, borderRadius: 12, minHeight: 120, padding: 10, fontSize: 12.5, textAlignVertical: 'top', fontFamily: Platform.OS === 'web' ? 'monospace' : undefined },
 });
