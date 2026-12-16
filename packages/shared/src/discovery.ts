@@ -18,6 +18,7 @@ export const characterPortraitSchema = z.enum([
   // 실사풍 서바이벌
   'arin',
   'sohyang',
+  'yurim',
 ]);
 
 /**

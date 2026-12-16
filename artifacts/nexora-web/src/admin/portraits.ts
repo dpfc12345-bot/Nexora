@@ -23,6 +23,7 @@ import elara from './assets/portrait-elara.webp';
 import silas from './assets/portrait-silas.webp';
 import arin from './assets/portrait-arin.webp';
 import sohyang from './assets/portrait-sohyang.webp';
+import yurim from './assets/portrait-yurim.webp';
 import astraFrontier from './assets/world-astra-frontier.webp';
 import crownfallCity from './assets/world-crownfall-city.webp';
 import evergreenHollow from './assets/world-evergreen-hollow.webp';
@@ -36,6 +37,7 @@ const WEBTOON: Record<string, string> = {
   coco, noel, nyla, cassian, odette, ren, nina, auden, elara, silas,
   arin,
   sohyang,
+  yurim,
 };
 const WORLD_COVERS: Record<string, string> = {
   'astra-frontier': astraFrontier,

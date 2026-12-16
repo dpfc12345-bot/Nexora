@@ -3,11 +3,11 @@ import { aiCharacterSchema, characterWorlds, findCharacterWorld } from '@nexora/
 import { characters, findCharacter } from './catalog.js';
 
 describe('JUSTU regional character catalog', () => {
-  it('offers 52 distinct characters (27 women, 25 men) alternating women and men', () => {
-    expect(characters).toHaveLength(52);
+  it('offers 53 distinct characters (28 women, 25 men) alternating women and men', () => {
+    expect(characters).toHaveLength(53);
     expect(characters.filter(c => c.gender === 'MALE')).toHaveLength(25);
-    expect(characters.filter(c => c.gender === 'FEMALE')).toHaveLength(27);
-    expect(new Set(characters.map(c => c.portrait)).size).toBe(52);
+    expect(characters.filter(c => c.gender === 'FEMALE')).toHaveLength(28);
+    expect(new Set(characters.map(c => c.portrait)).size).toBe(53);
     expect(characters.filter(c => c.country === 'United States')).toHaveLength(25);
     // 남녀가 번갈아 나오고, 짝이 없는 캐릭터(새로 추가한 여자 캐릭터)는 맨 뒤에
     const pairs = 2 * Math.min(...(['FEMALE', 'MALE'] as const).map(g => characters.filter(c => c.gender === g).length));
@@ -60,9 +60,9 @@ describe('JUSTU regional character catalog', () => {
 
   it('connects illustrated characters to four complete original worlds', () => {
     const drawn = characters.filter(c => c.visualStyle === 'ILLUSTRATED');
-    expect(drawn).toHaveLength(29);
+    expect(drawn).toHaveLength(30);
     expect(drawn.filter(c => c.gender === 'MALE')).toHaveLength(14);
-    expect(drawn.filter(c => c.gender === 'FEMALE')).toHaveLength(15);
+    expect(drawn.filter(c => c.gender === 'FEMALE')).toHaveLength(16);
     expect(characters.filter(c => (c.visualStyle ?? 'REALISTIC') === 'REALISTIC')).toHaveLength(23);
     expect(characterWorlds).toHaveLength(4);
     expect(findCharacterWorld('unknown-world')).toBeUndefined();
