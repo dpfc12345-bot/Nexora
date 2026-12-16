@@ -85,6 +85,8 @@ export const creatorGenerateRequestSchema = z.object({
   gender: z.enum(['FEMALE', 'MALE']).optional(),
   genre: z.string().trim().max(40).optional(),
   relationship: z.string().trim().max(60).optional(),
+  /** 상세 모드(사용자 50%): 사용자가 직접 쓴 항목. AI 는 이 값을 그대로 두고 나머지만 채운다 */
+  keep: customCharacterSchema.pick({ name: true, age: true, occupation: true, personality: true, relationship: true, speechStyle: true, backstory: true, likes: true, dislikes: true, secret: true }).partial().strict().optional(),
   /** 인터뷰로 만들 때: 지금까지의 대화 */
   interview: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().trim().min(1).max(600) }).strict()).max(CREATOR_INTERVIEW_MAX_MESSAGES).optional(),
 }).strict();
@@ -188,8 +190,21 @@ export const creatorPreviewRequestSchema = z.object({
   creatorState: creatorStateSchema.optional(),
 }).strict();
 export type CreatorPreviewRequest = z.infer<typeof creatorPreviewRequestSchema>;
+/** 미리보기 디버그 (Professional): 이번 답장에 쓰인 창작자 설정만. 내부 시스템 프롬프트는 보내지 않는다 */
+export interface CreatorPreviewDebug {
+  /** 이번 답장에 들어간 키워드북 항목 (첫 키워드) */
+  lore: string[];
+  /** 이번 답장에서 일어난 이벤트 */
+  events: string[];
+  vars: Record<string, number>;
+  /** 이번 화에서 보낸 내 메시지 수 */
+  turns: number;
+  scenarioId?: string;
+  ended: boolean;
+  creativity: 'low' | 'normal' | 'high';
+}
 export type CreatorPreviewResponse =
-  | { reply: string; creatorState?: CreatorState; ended?: boolean }
+  | { reply: string; creatorState?: CreatorState; ended?: boolean; debug?: CreatorPreviewDebug }
   | { blocked: CreatorBlockedReason };
 
 // ── 신고 · 리믹스 · 성과 ──

@@ -181,8 +181,8 @@ function Editor() {
           <BeginnerPane aiWriter={creatorOps.aiWriter} c={c} sheet={sheet} setSheet={(s, note) => { setSheet(s); setDirty(true); noteRef.current = note; }} set={set} ageText={ageText} setAgeText={(v) => { setAgeText(v); setDirty(true); }}
             worlds={worlds.map((w) => ({ id: w.id, name: worldCopy(w, locale).name }))} locale={locale} ta={ta} row={row} />
         ) : null}
-        {mode === 'advanced' ? <AdvancedPane c={c} x={x} sheet={sheet} set={set} ageText={ageText} setAgeText={(v) => { setAgeText(v); setDirty(true); }} worlds={worlds.map((w) => ({ id: w.id, name: worldCopy(w, locale).name }))} /> : null}
-        {mode === 'professional' ? <ProPane c={c} sheet={sheet} set={set} savedId={savedId} validate={validate} onRestored={(d) => { setSheet(d); setAgeText(String(d.age)); setDirty(false); }} /> : null}
+        {mode === 'advanced' || mode === 'professional' ? <AdvancedPane pro={mode === 'professional'} c={c} x={x} sheet={sheet} set={set} ageText={ageText} setAgeText={(v) => { setAgeText(v); setDirty(true); }} worlds={worlds.map((w) => ({ id: w.id, name: worldCopy(w, locale).name }))} /> : null}
+        {mode === 'professional' ? <ProPane x={x} c={c} sheet={sheet} set={set} savedId={savedId} validate={validate} onRestored={(d) => { setSheet(d); setAgeText(String(d.age)); setDirty(false); }} /> : null}
 
         {error ? <Text accessibilityRole="alert" style={{ color: colors.destructive, fontSize: 13, marginTop: 14, textAlign: ta }}>{error}</Text> : null}
         <View style={{ marginTop: 12 }}>
@@ -287,7 +287,7 @@ function BeginnerPane(props: PaneProps & { aiWriter: boolean; setSheet: (s: Shee
   );
 }
 
-function AdvancedPane(props: PaneProps & { x: StudioCopyX; ageText: string; setAgeText: (v: string) => void; worlds: { id: string; name: string }[] }) {
+function AdvancedPane(props: PaneProps & { pro?: boolean; x: StudioCopyX; ageText: string; setAgeText: (v: string) => void; worlds: { id: string; name: string }[] }) {
   const { c, x, sheet, set } = props;
   const colors = useColors();
   const { ta } = useDir();
@@ -317,7 +317,7 @@ function AdvancedPane(props: PaneProps & { x: StudioCopyX; ageText: string; setA
         <AiLookMaker gender={sheet.gender ?? 'FEMALE'} prompt={sheet.lookPrompt ?? ''} onPromptChange={(v) => set('lookPrompt', v)} imageUrl={sheet.imageUrl} onImage={(u) => set('imageUrl', u)} />
         {text('outfit', f.outfit, 200, true)}
       </Section>
-      <Section title={c.sections.character} testID="studio-sec-character">
+      <Section title={c.sections.character} defaultOpen={props.pro} testID="studio-sec-character">
         {text('likes', f.likes, 200, true)}
         {text('dislikes', f.dislikes, 200, true)}
         {text('habits', f.habits, 200, true)}
@@ -327,7 +327,7 @@ function AdvancedPane(props: PaneProps & { x: StudioCopyX; ageText: string; setA
         {text('backstory', f.backstory, 600, true)}
         {text('secret', f.secret, 300, true, f.secretHint)}
       </Section>
-      <Section title={c.sections.voice} testID="studio-sec-voice">
+      <Section title={c.sections.voice} defaultOpen={props.pro} testID="studio-sec-voice">
         {text('relationship', f.relationship, 200, true)}
         {text('speechStyle', f.speechStyle, 200, true)}
         <ListField label={f.sampleLines} items={sheet.sampleLines ?? []} onChange={(v) => set('sampleLines', v)} count={5} max={150} addLabel={c.addLine} testID="studio-samples" />
@@ -365,7 +365,7 @@ function AdvancedPane(props: PaneProps & { x: StudioCopyX; ageText: string; setA
         <Choice label={x.choices.label} value={style.choices ?? false} onChange={(v) => setStyle({ choices: v || undefined })} testID="studio-style-choices" options={[{ value: false, label: c.style.off }, { value: true, label: c.style.on }]} />
         <Text style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 4, textAlign: ta }}>{x.choices.hint}</Text>
       </Section>
-      <Section title={c.sections.stories} sub={c.story.hint} testID="studio-sec-stories">
+      <Section title={c.sections.stories} sub={c.story.hint} defaultOpen={props.pro} testID="studio-sec-stories">
         <Choice label={x.ep.mode} value={sheet.episodic ?? false} onChange={(v) => set('episodic', v || undefined)} testID="studio-episodic"
           options={[{ value: false, label: c.style.off }, { value: true, label: c.style.on }]} />
         <Text style={{ color: colors.mutedForeground, fontSize: 11.5, lineHeight: 16, marginTop: 4, textAlign: ta }}>{x.ep.modeHint}</Text>
@@ -506,7 +506,7 @@ function BranchEditor({ x, vars, stories, self, value, onChange, testID }: { x: 
   );
 }
 
-function ProPane({ c, sheet, set, savedId, validate, onRestored }: PaneProps & { savedId?: string; validate: () => CustomCharacter | null; onRestored: (d: CustomCharacter) => void }) {
+function ProPane({ x, c, sheet, set, savedId, validate, onRestored }: PaneProps & { x: StudioCopyX; savedId?: string; validate: () => CustomCharacter | null; onRestored: (d: CustomCharacter) => void }) {
   const colors = useColors();
   const { ta, row } = useDir();
   const p = c.pro;
@@ -542,7 +542,7 @@ function ProPane({ c, sheet, set, savedId, validate, onRestored }: PaneProps & {
         {lore.length < 20 ? <Button kind="ghost" icon="add" label={p.addLore} testID="studio-lore-add" onPress={() => set('keywordBook', [...lore, { keys: [], content: '' }])} style={{ marginTop: 10 }} /> : null}
       </Section>
 
-      <Section title={p.vars} sub={p.varsHint} testID="studio-sec-vars">
+      <Section title={p.vars} sub={p.varsHint} defaultOpen testID="studio-sec-vars">
         {vars.map((v, i) => (
           <View key={i} style={[styles.item, { borderColor: colors.glassLine }]}>
             <View style={[row, { gap: 8 }]}>
@@ -570,7 +570,7 @@ function ProPane({ c, sheet, set, savedId, validate, onRestored }: PaneProps & {
         {vars.length < 8 ? <Button kind="ghost" icon="add" label={p.addVar} testID="studio-var-add" onPress={() => set('variables', [...vars, { key: uniqueId(`var-${vars.length + 1}`, vars.map((v) => v.key)), label: '', initial: 0, min: 0, max: 100 }])} style={{ marginTop: 10 }} /> : null}
       </Section>
 
-      <Section title={p.events} sub={p.eventsHint} testID="studio-sec-events">
+      <Section title={p.events} sub={p.eventsHint} defaultOpen testID="studio-sec-events">
         {events.map((e, i) => (
           <View key={e.id} style={[styles.item, { borderColor: colors.glassLine }]}>
             <Choice label={p.when} value={e.when.kind} onChange={(k) => setEvent(i, { when: k === 'variable' ? { kind: 'variable', key: vars[0]?.key ?? '', op: 'gte', value: 50 } : { kind: 'keyword', keyword: '' } })}
@@ -598,6 +598,11 @@ function ProPane({ c, sheet, set, savedId, validate, onRestored }: PaneProps & {
         {events.length < 20 ? <Button kind="ghost" icon="add" label={p.addEvent} testID="studio-event-add" onPress={() => set('events', [...events, { id: uniqueId(`event-${events.length + 1}`, events.map((e) => e.id)), when: vars[0] ? { kind: 'variable', key: vars[0].key, op: 'gte', value: 50 } : { kind: 'keyword', keyword: '' }, then: '', once: true }])} style={{ marginTop: 10 }} /> : null}
       </Section>
 
+      <Section title={x.model.title} sub={x.model.hint} defaultOpen testID="studio-sec-model">
+        <Choice label={x.model.creativity} value={sheet.model?.creativity ?? 'normal'} testID="studio-creativity"
+          onChange={(v) => set('model', v === 'normal' ? undefined : { creativity: v })}
+          options={[{ value: 'low', label: x.model.low }, { value: 'normal', label: x.model.normal }, { value: 'high', label: x.model.high }]} />
+      </Section>
       <Section title={p.history} testID="studio-sec-history">
         {savedId ? <History id={savedId} c={c} onRestored={onRestored} /> : <Text style={{ color: colors.mutedForeground, fontSize: 13, textAlign: ta }}>{p.historyEmpty}</Text>}
       </Section>

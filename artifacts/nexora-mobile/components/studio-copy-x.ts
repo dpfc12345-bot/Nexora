@@ -8,6 +8,15 @@ export type StudioCopyX = {
   choices: { label: string; hint: string };
   cover: { title: string; ph: string };
   order: { up: string; down: string };
+  model: { title: string; hint: string; creativity: string; low: string; normal: string; high: string; debug: string; debugHint: string; lore: string; events: string; vars: string; turns: string; ended: string; none: string };
+  flow: {
+    next: string; back: string; step: (n: number) => string; ratio: Record<'beginner' | 'advanced' | 'professional', string>; aiShare: string; meShare: string;
+    advTitle: string; advSub: string; mine: string; aiFills: string; aiList: string;
+    name: string; namePh: string; age: string; occupation: string; occupationPh: string; personality: string; personalityPh: string;
+    relationship: string; relationshipPh: string; speech: string; speechPh: string; backstory: string; backstoryPh: string; need: string; make: string;
+    proTitle: string; proSub: string; blueprint: string[]; proAiLabel: string; proAiHint: string; proAiPh: string; proAiStart: string; proBlank: string; proAiNote: string;
+    skeleton: { story: string; affection: string };
+  };
 };
 
 const ko: StudioCopyX = {
@@ -17,6 +26,16 @@ const ko: StudioCopyX = {
   choices: { label: '게임형 선택지', hint: '답장 끝에 내가 고를 수 있는 선택지 2~3개가 버튼으로 나와요.' },
   cover: { title: '표지 이미지', ph: '표지 장면을 설명해 주세요\n예: 비 오는 밤, 불 켜진 작은 카페 창가' },
   order: { up: '위로', down: '아래로' },
+  model: { title: '모델 설정', hint: '답장의 다양함을 정해요. 낮으면 설정을 더 꼼꼼히 지키고, 높으면 더 자유롭고 예측하기 어려워요.', creativity: '창의성', low: '낮음 · 안정적', normal: '보통', high: '높음 · 자유롭게', debug: '디버그 보기', debugHint: '이번 답장에 쓰인 설정을 보여 줘요 (미리보기에서만).', lore: '쓰인 설정집', events: '일어난 이벤트', vars: '상태 값', turns: '대화 수', ended: '이번 화 끝남', none: '없음' },
+  flow: {
+    next: '다음', back: '모드 다시 고르기', step: (n) => `${n}단계`, ratio: { beginner: 'AI 90% · 나 10%', advanced: 'AI 50% · 나 50%', professional: 'AI 20% · 나 80%' }, aiShare: 'AI', meShare: '나',
+    advTitle: '핵심은 내가 쓰고, 나머지는 AI가 채워요', advSub: '아래 칸에 쓴 내용은 AI가 바꾸지 않아요. 비워 둔 칸과 나머지 설정은 AI가 어울리게 채워요.', mine: '내가 쓰는 부분', aiFills: 'AI가 채우는 부분', aiList: '소개 · 첫 대사 · 예시 대사 · 취향 · 스토리 · 외모 설명 · 태그',
+    name: '이름', namePh: '예: 윤서하', age: '나이 (19세 이상)', occupation: '직업', occupationPh: '예: 바텐더', personality: '성격', personalityPh: '예: 말수는 적지만 행동으로 챙겨 준다',
+    relationship: '나와의 관계', relationshipPh: '예: 단골 손님인 나를 신경 쓰는 사이', speech: '말투', speechPh: '예: 낮고 느린 존댓말', backstory: '과거 · 사연 (선택)', backstoryPh: '예: 3년 전 가게를 물려받았다', need: '이름과 성격은 꼭 써 주세요.', make: 'AI와 함께 완성하기',
+    proTitle: '빈 설계도로 시작해요', proSub: '모든 설계 칸이 처음부터 열린 편집 화면으로 가요. 직접 채우고, 막히는 칸만 AI에게 부탁하세요.', blueprint: ['기본 정보 · 성격 · 말투', '설정집 (키워드북)', '상태창 변수 (예: 호감도)', '조건부 이벤트', '스토리 · 에피소드 · 갈래', '등장인물', '모델 설정 · 출력 스타일'],
+    proAiLabel: 'AI 기본안 (선택)', proAiHint: '한 줄을 쓰면 AI는 이름·나이·직업·성격 같은 기본만 제안해요. 설정집·변수·이벤트·스토리는 비워 둬요.', proAiPh: '예: 비밀을 숨긴 왕실 근위대장', proAiStart: 'AI 기본안으로 시작', proBlank: '빈 설계도로 시작', proAiNote: 'AI 기본안은 기본 정보만 채워요',
+    skeleton: { story: '1화', affection: '호감도' },
+  },
 };
 
 const en: StudioCopyX = {
@@ -26,6 +45,16 @@ const en: StudioCopyX = {
   choices: { label: 'Game-style choices', hint: 'Each reply ends with 2–3 options shown as buttons.' },
   cover: { title: 'Cover image', ph: 'Describe the cover scene\ne.g. a rainy night, the lit window of a small café' },
   order: { up: 'Move up', down: 'Move down' },
+  model: { title: 'Model settings', hint: 'How varied replies are. Low follows your settings more closely; high is freer and less predictable.', creativity: 'Creativity', low: 'Low · steady', normal: 'Normal', high: 'High · free', debug: 'Show debug', debugHint: 'Shows which settings the last reply used (preview only).', lore: 'Lore used', events: 'Events fired', vars: 'Values', turns: 'Turns', ended: 'Episode ended', none: 'None' },
+  flow: {
+    next: 'Next', back: 'Choose the mode again', step: (n) => `Step ${n}`, ratio: { beginner: 'AI 90% · You 10%', advanced: 'AI 50% · You 50%', professional: 'AI 20% · You 80%' }, aiShare: 'AI', meShare: 'You',
+    advTitle: 'You write the core, the AI fills in the rest', advSub: 'The AI will not change what you write below. It fills empty fields and everything else to fit.', mine: 'You write', aiFills: 'The AI fills in', aiList: 'Bio · first line · sample lines · tastes · stories · looks · tags',
+    name: 'Name', namePh: 'e.g. Seoha Yoon', age: 'Age (19+)', occupation: 'Occupation', occupationPh: 'e.g. bartender', personality: 'Personality', personalityPh: 'e.g. quiet, but shows care through actions',
+    relationship: 'Relationship with you', relationshipPh: 'e.g. keeps an eye on me, a regular', speech: 'Speech style', speechPh: 'e.g. low, slow and polite', backstory: 'Past · story (optional)', backstoryPh: 'e.g. inherited the bar three years ago', need: 'Please write a name and a personality.', make: 'Finish it with the AI',
+    proTitle: 'Start from a blank blueprint', proSub: 'You go straight to the editor with every design section open. Fill it in yourself and ask the AI only where you get stuck.', blueprint: ['Basics · personality · voice', 'Lorebook', 'Status variables (e.g. affection)', 'Conditional events', 'Stories · episodes · branches', 'Supporting cast', 'Model settings · output style'],
+    proAiLabel: 'AI basics (optional)', proAiHint: 'Write one line and the AI only suggests the basics: name, age, occupation, personality. Lore, variables, events and stories stay empty.', proAiPh: 'e.g. a royal guard captain hiding a secret', proAiStart: 'Start from AI basics', proBlank: 'Start from a blank blueprint', proAiNote: 'AI basics fill in only the basic info',
+    skeleton: { story: 'Episode 1', affection: 'Affection' },
+  },
 };
 
 const ja: StudioCopyX = {
@@ -35,6 +64,16 @@ const ja: StudioCopyX = {
   choices: { label: 'ゲーム風の選択肢', hint: '返信の最後に選べる選択肢が2〜3個ボタンで表示されます。' },
   cover: { title: '表紙画像', ph: '表紙の場面を説明してください\n例：雨の夜、明かりのついた小さなカフェの窓辺' },
   order: { up: '上へ', down: '下へ' },
+  model: { title: 'モデル設定', hint: '返信の多様さを決めます。低いと設定をより忠実に守り、高いとより自由で予測しにくくなります。', creativity: '創造性', low: '低い・安定', normal: '普通', high: '高い・自由', debug: 'デバッグ表示', debugHint: '直前の返信で使われた設定を表示します（プレビューのみ）。', lore: '使われた設定集', events: '起きたイベント', vars: 'ステータス値', turns: '会話数', ended: 'この話が終了', none: 'なし' },
+  flow: {
+    next: '次へ', back: 'モードを選び直す', step: (n) => `ステップ${n}`, ratio: { beginner: 'AI 90% · 自分 10%', advanced: 'AI 50% · 自分 50%', professional: 'AI 20% · 自分 80%' }, aiShare: 'AI', meShare: '自分',
+    advTitle: '核心は自分で書き、残りはAIが埋めます', advSub: '下の欄に書いた内容はAIが変えません。空欄とその他の設定はAIが合うように埋めます。', mine: '自分で書く部分', aiFills: 'AIが埋める部分', aiList: '紹介 · 最初のセリフ · セリフ例 · 好み · ストーリー · 外見 · タグ',
+    name: '名前', namePh: '例：ユン・ソハ', age: '年齢（19歳以上）', occupation: '職業', occupationPh: '例：バーテンダー', personality: '性格', personalityPh: '例：口数は少ないが行動で気遣う',
+    relationship: '私との関係', relationshipPh: '例：常連の私を気にかけている', speech: '口調', speechPh: '例：低くゆっくりした敬語', backstory: '過去・事情（任意）', backstoryPh: '例：3年前に店を継いだ', need: '名前と性格は必ず書いてください。', make: 'AIと一緒に仕上げる',
+    proTitle: '白紙の設計図から始めます', proSub: 'すべての設計欄が開いた編集画面へ進みます。自分で埋めて、詰まった欄だけAIに頼みましょう。', blueprint: ['基本情報・性格・口調', '設定集（キーワードブック）', 'ステータス変数（例：好感度）', '条件付きイベント', 'ストーリー・エピソード・分岐', '登場人物', 'モデル設定・出力スタイル'],
+    proAiLabel: 'AIの基本案（任意）', proAiHint: '一行書くと、AIは名前・年齢・職業・性格などの基本だけを提案します。設定集・変数・イベント・ストーリーは空のままです。', proAiPh: '例：秘密を隠した王室近衛隊長', proAiStart: 'AIの基本案で始める', proBlank: '白紙の設計図で始める', proAiNote: 'AIの基本案は基本情報だけを埋めます',
+    skeleton: { story: '第1話', affection: '好感度' },
+  },
 };
 
 const zh: StudioCopyX = {
@@ -44,6 +83,16 @@ const zh: StudioCopyX = {
   choices: { label: '游戏式选项', hint: '每条回复结尾会出现 2~3 个可选按钮。' },
   cover: { title: '封面图片', ph: '描述封面场景\n例如：雨夜，亮着灯的小咖啡馆窗边' },
   order: { up: '上移', down: '下移' },
+  model: { title: '模型设置', hint: '决定回复的多样程度。低则更严格遵守设定，高则更自由、更难预测。', creativity: '创造性', low: '低 · 稳定', normal: '普通', high: '高 · 自由', debug: '显示调试', debugHint: '显示上一条回复用到了哪些设定（仅预览）。', lore: '用到的设定集', events: '触发的事件', vars: '状态值', turns: '对话数', ended: '本集已结束', none: '无' },
+  flow: {
+    next: '下一步', back: '重新选择模式', step: (n) => `第${n}步`, ratio: { beginner: 'AI 90% · 我 10%', advanced: 'AI 50% · 我 50%', professional: 'AI 20% · 我 80%' }, aiShare: 'AI', meShare: '我',
+    advTitle: '核心由我来写，其余交给 AI', advSub: '下面填写的内容 AI 不会改动。空着的栏和其他设定由 AI 合理补全。', mine: '我来写', aiFills: 'AI 补全', aiList: '简介 · 第一句台词 · 示例台词 · 喜好 · 故事 · 外貌描述 · 标签',
+    name: '名字', namePh: '例：尹瑞夏', age: '年龄（19岁以上）', occupation: '职业', occupationPh: '例：调酒师', personality: '性格', personalityPh: '例：话不多，但会用行动照顾人',
+    relationship: '和我的关系', relationshipPh: '例：很在意我这个常客', speech: '说话方式', speechPh: '例：低沉缓慢的敬语', backstory: '过去 · 经历（可选）', backstoryPh: '例：三年前接手了这家店', need: '请填写名字和性格。', make: '和 AI 一起完成',
+    proTitle: '从空白设计图开始', proSub: '直接进入所有设计栏都已展开的编辑页面。自己填写，卡住的地方再请 AI 帮忙。', blueprint: ['基本信息 · 性格 · 说话方式', '设定集（关键词书）', '状态栏变量（例：好感度）', '条件事件', '故事 · 剧集 · 分支', '登场人物', '模型设置 · 输出风格'],
+    proAiLabel: 'AI 基础方案（可选）', proAiHint: '写一句话，AI 只建议名字、年龄、职业、性格等基础信息。设定集、变量、事件和故事保持空白。', proAiPh: '例：隐藏秘密的王室近卫队长', proAiStart: '用 AI 基础方案开始', proBlank: '用空白设计图开始', proAiNote: 'AI 基础方案只填写基本信息',
+    skeleton: { story: '第1集', affection: '好感度' },
+  },
 };
 
 const ar: StudioCopyX = {
@@ -53,6 +102,16 @@ const ar: StudioCopyX = {
   choices: { label: 'خيارات بأسلوب الألعاب', hint: 'ينتهي كل رد بخيارين أو ثلاثة كأزرار.' },
   cover: { title: 'صورة الغلاف', ph: 'صف مشهد الغلاف\nمثال: ليلة ممطرة، نافذة مقهى صغير مضاءة' },
   order: { up: 'لأعلى', down: 'لأسفل' },
+  model: { title: 'إعدادات النموذج', hint: 'مدى تنوع الردود. المنخفض يلتزم بإعداداتك أكثر، والمرتفع أكثر حرية وأقل توقعًا.', creativity: 'الإبداع', low: 'منخفض · ثابت', normal: 'عادي', high: 'مرتفع · حر', debug: 'عرض التصحيح', debugHint: 'يعرض الإعدادات التي استخدمها آخر رد (في المعاينة فقط).', lore: 'المعارف المستخدمة', events: 'الأحداث التي وقعت', vars: 'القيم', turns: 'عدد الرسائل', ended: 'انتهت الحلقة', none: 'لا شيء' },
+  flow: {
+    next: 'التالي', back: 'اختر الوضع من جديد', step: (n) => `الخطوة ${n}`, ratio: { beginner: 'الذكاء 90% · أنت 10%', advanced: 'الذكاء 50% · أنت 50%', professional: 'الذكاء 20% · أنت 80%' }, aiShare: 'الذكاء', meShare: 'أنت',
+    advTitle: 'أنت تكتب الأساس والذكاء الاصطناعي يكمل الباقي', advSub: 'لن يغيّر الذكاء الاصطناعي ما تكتبه أدناه، بل يملأ الحقول الفارغة وبقية الإعدادات بما يناسبها.', mine: 'ما تكتبه أنت', aiFills: 'ما يكمله الذكاء الاصطناعي', aiList: 'النبذة · الجملة الأولى · جمل نموذجية · الأذواق · القصص · وصف المظهر · الوسوم',
+    name: 'الاسم', namePh: 'مثال: يون سوها', age: 'العمر (19+)', occupation: 'المهنة', occupationPh: 'مثال: نادل', personality: 'الشخصية', personalityPh: 'مثال: قليل الكلام لكنه يهتم بالأفعال',
+    relationship: 'علاقته بك', relationshipPh: 'مثال: يهتم بي لأني زبون دائم', speech: 'أسلوب الكلام', speechPh: 'مثال: هادئ وبطيء ومهذب', backstory: 'الماضي · القصة (اختياري)', backstoryPh: 'مثال: ورث المكان قبل ثلاث سنوات', need: 'اكتب الاسم والشخصية من فضلك.', make: 'أكمله مع الذكاء الاصطناعي',
+    proTitle: 'ابدأ من مخطط فارغ', proSub: 'تنتقل مباشرة إلى المحرر وكل أقسام التصميم مفتوحة. املأها بنفسك واطلب المساعدة فقط حين تتوقف.', blueprint: ['الأساسيات · الشخصية · الأسلوب', 'كتاب المعرفة', 'متغيرات الحالة (مثل الإعجاب)', 'أحداث مشروطة', 'القصص · الحلقات · التفرعات', 'الشخصيات المساندة', 'إعدادات النموذج · أسلوب الإخراج'],
+    proAiLabel: 'أساسيات من الذكاء الاصطناعي (اختياري)', proAiHint: 'اكتب سطرًا واحدًا وسيقترح الذكاء الاصطناعي الأساسيات فقط: الاسم والعمر والمهنة والشخصية. تبقى المعرفة والمتغيرات والأحداث والقصص فارغة.', proAiPh: 'مثال: قائد حرس ملكي يخفي سرًا', proAiStart: 'ابدأ بالأساسيات المقترحة', proBlank: 'ابدأ بمخطط فارغ', proAiNote: 'الأساسيات المقترحة تملأ المعلومات الأساسية فقط',
+    skeleton: { story: 'الحلقة 1', affection: 'الإعجاب' },
+  },
 };
 
 export const STUDIO_COPY_X: Record<AppLocale, StudioCopyX> = { ko, en, ja, zh, ar };

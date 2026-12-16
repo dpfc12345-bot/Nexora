@@ -25,6 +25,8 @@ export interface ConversationOptions {
   /** 시간 감각: 직전 메시지 이후 지난 시간, 사용자 현지 시각 */
   timing?: ChatTiming;
   maxOutputTokens?: number;
+  /** 이 대화만 다른 temperature (크리에이터 '창의성' 설정). 없으면 서버 설정 */
+  temperature?: number;
   signal?: AbortSignal;
 }
 

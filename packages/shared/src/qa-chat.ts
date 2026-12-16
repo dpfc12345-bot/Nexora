@@ -193,6 +193,8 @@ export const customCharacterSchema = z.object({
   episodic: z.boolean().optional(),
   /** 함께 등장하는 인물 (최대 3명, 순서대로 소개) */
   cast: z.array(creatorCastSchema).max(3).optional(),
+  /** Professional 모델 설정: 창의성(답장의 다양함). 사내 LLM 의 temperature 로 바뀐다 */
+  model: z.object({ creativity: z.enum(['low', 'normal', 'high']).optional() }).strict().optional(),
   // ── Professional ──
   keywordBook: z.array(creatorLoreSchema).max(20).optional(),
   variables: z.array(creatorVariableSchema).max(8).optional(),

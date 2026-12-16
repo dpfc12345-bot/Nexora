@@ -11,13 +11,15 @@ import {
   restoreCreatorVersionSchema,
   saveCreatorCharacterSchema,
   type CreatorCharacter,
+  type CreatorPreviewDebug,
   type CreatorStatsResponse,
 } from '@nexora/shared';
 import { randomBytes } from 'node:crypto';
 import { ownerKeyOf, parseData, toCreatorCharacter, toCreatorVersion, type CreatorStore } from '../../creator/store';
 import { sheetBlockReason, type CreatorWriter } from '../../creator/writer';
 import type { ConversationOrchestrator } from '../../conversation/orchestrator';
-import { characterPersona, creatorTurn, recentTextOf } from '../../conversation/persona/character';
+import { characterPersona, creativityOptions, creatorTurn, recentTextOf } from '../../conversation/persona/character';
+import { pickLore } from '@nexora/prompt-rules';
 import { publicCards, publishedCard, refreshPublished } from '../../creator/published';
 import { appSettings } from '../../content/state';
 import type { MemoryOwner } from '../../memory/store';
@@ -269,13 +271,24 @@ export function creatorRouter({ store, writer, chat, maxPerOwner: fixedMax, ...o
     const turn = creatorTurn(data, creatorState, messages, scenarioId);
     const persona = characterPersona('my-preview', locale, data, { recentText: recentTextOf(messages), ...(scenarioId ? { scenarioId } : {}), ...(turn ? { state: turn.lines } : {}) });
     const result = await withTimeout(req, res, (signal) => chat.chat(messages, {
-      mode: 'caring', appLocale: locale ?? 'ko', arabicDialect: 'white', signal,
+      mode: 'caring', appLocale: locale ?? 'ko', arabicDialect: 'white', signal, ...creativityOptions(data),
       companionGender: data.gender === 'MALE' ? 'male' : 'female',
       ...(persona ? { character: persona } : {}),
     }));
     if (!result || res.headersSent || res.destroyed) return;
     if (!result.content.trim()) return res.json({ blocked: 'failed' });
-    return res.json({ reply: result.content, ...(turn ? { creatorState: turn.state, ended: turn.ended } : {}) });
+    // 디버그 (창작자 설정만): 이번 답장에 들어간 키워드북·이벤트·값
+    const used = pickLore(data.keywordBook, recentTextOf(messages));
+    const debug: CreatorPreviewDebug = {
+      lore: used.map((line) => line.slice(2, line.indexOf(':') > 0 ? line.indexOf(':') : undefined)),
+      events: turn?.due ?? [],
+      vars: turn?.state.vars ?? {},
+      turns: turn?.state.turns ?? 0,
+      ...(scenarioId ? { scenarioId } : {}),
+      ended: turn?.ended ?? false,
+      creativity: data.model?.creativity ?? 'normal',
+    };
+    return res.json({ reply: result.content, debug, ...(turn ? { creatorState: turn.state, ended: turn.ended } : {}) });
   });
 
   router.post('/interview', rateLimitPerMinute(20), async (req, res) => {

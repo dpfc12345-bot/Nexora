@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { CREATOR_PREVIEW_MAX_MESSAGES, type CreatorState, type CustomCharacter } from '@nexora/shared';
+import { CREATOR_PREVIEW_MAX_MESSAGES, type CreatorPreviewDebug, type CreatorState, type CustomCharacter } from '@nexora/shared';
 import { useLocale } from '@/contexts/LocaleContext';
 import { useColors } from '@/hooks/useColors';
 import { Chip, W } from '@/components/NexoraUI';
@@ -27,11 +27,14 @@ export function PreviewChat({ open, onClose, sheet, onOpenChat }: { open: boolea
   const insets = useSafeAreaInsets();
   const c = STUDIO_COPY[locale];
   const x = STUDIO_COPY_X[locale].preview;
+  const md = STUDIO_COPY_X[locale].model;
   const [data, setData] = useState<CustomCharacter | null>(null);
   const [storyId, setStoryId] = useState<string | undefined>();
   const [messages, setMessages] = useState<Msg[]>([]);
   const [state, setState] = useState<CreatorState | undefined>();
   const [ended, setEnded] = useState(false);
+  const [debug, setDebug] = useState<CreatorPreviewDebug | undefined>();
+  const [showDebug, setShowDebug] = useState(false);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +47,7 @@ export function PreviewChat({ open, onClose, sheet, onOpenChat }: { open: boolea
   };
   const restart = (d: CustomCharacter | null, id?: string) => {
     abort.current?.abort();
-    setBusy(false); setError(null); setEnded(false); setState(undefined); setInput('');
+    setBusy(false); setError(null); setEnded(false); setState(undefined); setInput(''); setDebug(undefined);
     const first = d ? opening(d, id) : undefined;
     setMessages(first ? [{ role: 'assistant', content: first }] : []);
   };
@@ -79,6 +82,7 @@ export function PreviewChat({ open, onClose, sheet, onOpenChat }: { open: boolea
       setMessages((p) => [...p, { role: 'assistant', content: body, ...(choices.length ? { choices } : {}) }]);
       if (out.creatorState) setState(out.creatorState);
       if (out.ended) setEnded(true);
+      setDebug(out.debug);
     } catch (e) {
       if (abort.current?.signal.aborted) return;
       setMessages((p) => p.slice(0, -1));
@@ -101,6 +105,9 @@ export function PreviewChat({ open, onClose, sheet, onOpenChat }: { open: boolea
               <Text style={{ color: colors.foreground, fontSize: 17, fontWeight: W.bold, textAlign: ta }}>{x.title}{data?.name ? ` · ${data.name}` : ''}</Text>
               <Text style={{ color: colors.mutedForeground, fontSize: 11.5, lineHeight: 16, marginTop: 2, textAlign: ta }}>{x.sub}</Text>
             </View>
+            <Pressable testID="studio-preview-debug-toggle" accessibilityRole="switch" accessibilityState={{ checked: showDebug }} accessibilityLabel={md.debug} onPress={() => setShowDebug((v) => !v)} hitSlop={6} style={styles.icon}>
+              <Ionicons name="bug-outline" size={19} color={showDebug ? colors.accent : colors.mutedForeground} />
+            </Pressable>
             <Pressable testID="studio-preview-reset" accessibilityRole="button" accessibilityLabel={x.reset} onPress={() => restart(data, storyId)} hitSlop={6} style={styles.icon}>
               <Ionicons name="refresh" size={20} color={colors.foreground} />
             </Pressable>
@@ -139,6 +146,20 @@ export function PreviewChat({ open, onClose, sheet, onOpenChat }: { open: boolea
                 </View>
               ) : null}
 
+              {showDebug ? (
+                <View testID="studio-preview-debug" style={[styles.debug, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
+                  <Text style={{ color: colors.accent, fontSize: 11.5, fontWeight: W.bold, textAlign: ta }}>{md.debug} · {md.debugHint}</Text>
+                  {debug ? ([
+                    [md.creativity, md[debug.creativity]],
+                    [md.lore, debug.lore.join(', ') || md.none],
+                    [md.events, debug.events.join(', ') || md.none],
+                    [md.vars, Object.entries(debug.vars).map(([k, v]) => `${k}=${v}`).join(', ') || md.none],
+                    [md.turns, String(debug.turns) + (debug.ended ? ` · ${md.ended}` : '')],
+                  ] as const).map(([k, v]) => (
+                    <Text key={k} style={{ color: colors.secondaryForeground, fontSize: 11.5, lineHeight: 16, textAlign: ta }}><Text style={{ fontWeight: W.bold }}>{k}</Text> · {v}</Text>
+                  )) : <Text style={{ color: colors.mutedForeground, fontSize: 11.5, textAlign: ta }}>{md.none}</Text>}
+                </View>
+              ) : null}
               <ScrollView ref={scroll} style={{ flex: 1, marginTop: 10 }} contentContainerStyle={{ gap: 8, paddingVertical: 6 }}
                 onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
                 {messages.map((m, i) => (
@@ -183,6 +204,7 @@ export function PreviewChat({ open, onClose, sheet, onOpenChat }: { open: boolea
 }
 
 const styles = StyleSheet.create({
+  debug: { marginTop: 10, borderWidth: 1, borderRadius: 12, padding: 10, gap: 2 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
   sheet: { height: '88%', borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, padding: 16, width: '100%', maxWidth: 560, alignSelf: 'center' },
   icon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },

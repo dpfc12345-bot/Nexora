@@ -75,9 +75,10 @@ export function createConversationOrchestrator(llm: LlmAdapter, config: Orchestr
   ): Promise<ConversationResult> {
     const { conversation, mode, analysis, plan, system } = prepare(messages, opts);
     const maxOutputTokens = opts.maxOutputTokens ?? (isStoryChat(opts.character) ? STORY_MAX_TOKENS : 400);
+    const temperature = opts.temperature ?? config.temperature;
     const request = (systemPrompt: string) => ({
       maxOutputTokens,
-      ...(config.temperature !== undefined ? { temperature: config.temperature } : {}),
+      ...(temperature !== undefined ? { temperature } : {}),
       messages: [{ role: 'system' as const, content: systemPrompt }, ...conversation],
     });
 
@@ -142,7 +143,7 @@ export function createConversationOrchestrator(llm: LlmAdapter, config: Orchestr
     for await (const text of llm.streamChat(
       {
         maxOutputTokens: opts.maxOutputTokens ?? (isStoryChat(opts.character) ? STORY_MAX_TOKENS : 400),
-        ...(config.temperature !== undefined ? { temperature: config.temperature } : {}),
+        ...((opts.temperature ?? config.temperature) !== undefined ? { temperature: opts.temperature ?? config.temperature } : {}),
         messages: [{ role: 'system', content: system }, ...conversation],
       },
       opts.signal,

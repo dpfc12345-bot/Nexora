@@ -5,7 +5,7 @@ import { readCookie, sessionTokenHash } from '../../auth/session';
 import type { GuestDependencies } from '../../guest/dependencies';
 import type { TrialRecord } from '../../guest/store';
 import { findCharacter, guestTrialCap, publishedCharacters } from '../../content/state';
-import { characterPersona, creatorTurn, recentTextOf } from '../../conversation/persona/character';
+import { characterPersona, creativityOptions, creatorTurn, recentTextOf } from '../../conversation/persona/character';
 import { notePublicChat, publishedSheet } from '../../creator/published';
 import { rateLimitPerMinute, sendError } from '../middleware';
 import type { MemoryService } from '../../memory/service';
@@ -138,7 +138,7 @@ export function guestRouter({ store, session, chat }: GuestDependencies, memory?
     res.on('close', () => { if (!res.writableEnded) abort.abort(); });
     try {
       const result = await chat.chat(body.messages, {
-        mode: 'caring', appLocale: body.locale, arabicDialect: 'white', signal: abort.signal,
+        mode: 'caring', appLocale: body.locale, arabicDialect: 'white', signal: abort.signal, ...creativityOptions(custom),
         companionGender: character.gender === 'MALE' ? 'male' : 'female',
         // 캐릭터 카탈로그의 성격·세계관으로 대화한다.
         ...(persona ? { character: persona } : {}),

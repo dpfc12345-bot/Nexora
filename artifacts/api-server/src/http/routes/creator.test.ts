@@ -177,6 +177,17 @@ describe('creator preview chat', () => {
     expect((await agent.get('/v1/creator/characters')).body.characters).toHaveLength(0);
   });
 
+  it('shows the creator what their settings did (lore, values, creativity) without the internal prompt', async () => {
+    const { app } = setup();
+    const agent = await guest(app);
+    const res = await agent.post('/v1/creator/preview').send({ data: { ...sheet, model: { creativity: 'high' } }, messages: [{ role: 'user', content: '태성그룹 얘기 들었어요. 고마워요' }], locale: 'ko' });
+    expect(res.body.debug).toEqual({ lore: ['태성그룹'], events: [], vars: { affection: 15 }, turns: 1, ended: false, creativity: 'high' });
+    expect(JSON.stringify(res.body)).not.toMatch(/system|Revision|# /);
+    const { creativityOptions } = await import('../../conversation/persona/character');
+    expect(creativityOptions({ ...sheet, model: { creativity: 'low' } } as never)).toEqual({ temperature: 0.6 });
+    expect(creativityOptions(sheet as never)).toEqual({});
+  });
+
   it('refuses a sheet that reads as underage', async () => {
     const { app } = setup();
     const agent = await guest(app);

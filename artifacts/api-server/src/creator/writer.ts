@@ -174,14 +174,16 @@ export function createCreatorWriter({ llm }: CreatorWriterDeps) {
     },
 
     async generateOnce(input: CreatorGenerateRequest, signal?: AbortSignal): Promise<CreatorGenerateResponse> {
-      const said = [input.idea, ...(input.interview ?? []).filter((m) => m.role === 'user').map((m) => m.content)].join('\n');
+      const keep = Object.fromEntries(Object.entries(input.keep ?? {}).filter(([, v]) => v !== undefined && v !== ''));
+      const said = [input.idea, ...Object.values(keep).map(String), ...(input.interview ?? []).filter((m) => m.role === 'user').map((m) => m.content)].join('\n');
+      if (typeof keep.age === 'number' && keep.age < 19) return { blocked: 'minor' };
       const pre = inputBlockReason(said) ?? (await realPersonGate(said, signal));
       if (pre) return { blocked: pre };
       const idea = input.interview?.length
         ? `${input.idea}\n\nInterview with the creator:\n${input.interview.map((m) => `${m.role === 'user' ? 'Creator' : 'Writer'}: ${m.content}`).join('\n')}`
         : input.idea;
       const result = await llm.chat({
-        messages: sheetWriterMessages({ idea, ...(input.locale ? { locale: input.locale } : {}), ...(input.gender ? { gender: input.gender } : {}), ...(input.genre ? { genre: input.genre } : {}), ...(input.relationship ? { relationship: input.relationship } : {}) }),
+        messages: sheetWriterMessages({ idea, ...(input.locale ? { locale: input.locale } : {}), ...(input.gender ? { gender: input.gender } : {}), ...(input.genre ? { genre: input.genre } : {}), ...(input.relationship ? { relationship: input.relationship } : {}), ...(Object.keys(keep).length ? { keep } : {}) }),
         temperature: 0.8,
         maxOutputTokens: 3000,
       }, signal);
@@ -189,8 +191,10 @@ export function createCreatorWriter({ llm }: CreatorWriterDeps) {
       const blocked = blockedOf(json);
       if (blocked) return { blocked };
       if (!json) { warn('generate', 'not json'); return { blocked: 'failed' }; }
-      const candidate = sanitizeSheet(json, { gender: input.gender ?? 'FEMALE', age: 25, mode: 'beginner', style: { narration: 'story' } });
-      if (typeof candidate.age === 'number' && candidate.age < 19) return { blocked: 'minor' };
+      // 사용자가 직접 쓴 항목은 AI 답과 상관없이 그대로 (상세 모드)
+      const candidate = { ...sanitizeSheet(json, { gender: input.gender ?? 'FEMALE', age: 25, mode: 'beginner', style: { narration: 'story' } }), ...keep, ...(input.gender ? { gender: input.gender } : {}) };
+      const age = (candidate as { age?: unknown }).age;
+      if (typeof age === 'number' && age < 19) return { blocked: 'minor' };
       const parsed = customCharacterSchema.safeParse(candidate);
       if (!parsed.success) { warn('generate', issuesOf(parsed.error)); return { blocked: 'failed' }; }
       const after = sheetBlockReason(parsed.data);

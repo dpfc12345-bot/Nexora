@@ -21,14 +21,20 @@ export function creatorTurn(
   prev: CreatorState | undefined,
   messages: { role: string; content: string }[],
   scenarioId?: string,
-): { state: CreatorState; lines: string[]; ended: boolean } | undefined {
+): { state: CreatorState; lines: string[]; ended: boolean; due: string[] } | undefined {
   if (!custom) return undefined;
   const scenario = custom.scenarios?.find((s) => s.id === scenarioId) ?? custom.scenarios?.[0];
   const episode = scenario?.endWhen ? { id: scenario.id, endWhen: scenario.endWhen, ...(scenario.ending ? { ending: scenario.ending } : {}) } : undefined;
   if (!custom.variables?.length && !custom.events?.length && !episode) return undefined;
   const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
   const { state, due, ended } = advanceCreatorState(custom.variables, custom.events, prev, lastUser, episode);
-  return { state, lines: stateLines(custom.variables, state, due, custom.name, ended ? { ...(scenario?.ending ? { ending: scenario.ending } : {}) } : undefined), ended };
+  return { state, lines: stateLines(custom.variables, state, due, custom.name, ended ? { ...(scenario?.ending ? { ending: scenario.ending } : {}) } : undefined), ended, due: due.map((e) => e.id) };
+}
+
+/** 크리에이터 '창의성' → 이 대화의 temperature (보통이면 서버 설정 그대로) */
+export function creativityOptions(custom: CustomCharacter | undefined): { temperature?: number } {
+  const c = custom?.model?.creativity;
+  return c === 'low' ? { temperature: 0.6 } : c === 'high' ? { temperature: 1.05 } : {};
 }
 
 /** 대화 목록 → 키워드북 검사용 최근 글 */

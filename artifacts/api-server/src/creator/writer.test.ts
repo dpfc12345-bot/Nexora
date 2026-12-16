@@ -41,6 +41,19 @@ describe('creator AI writer', () => {
     expect(calls[1]!.messages[0]!.content).toMatch(/Writing language: Korean/);
   });
 
+  it('keeps what the creator wrote themselves and fills only the rest (advanced 50:50)', async () => {
+    const { llm, calls } = fakeLlm(['FICTIONAL', sheetJson]);
+    const keep = { name: '윤서하', age: 31, personality: '말수는 적지만 행동으로 챙겨 준다', speechStyle: '낮고 느린 존댓말' };
+    const out = await createCreatorWriter({ llm }).generate({ idea: '윤서하, 말수 적은 바텐더', locale: 'ko', gender: 'FEMALE', keep });
+    if (!('data' in out)) throw new Error('blocked');
+    expect(out.data).toMatchObject({ ...keep, gender: 'FEMALE' });
+    expect(out.data.bio).toBe('태성그룹의 후계자.'); // 나머지는 AI 가 채운 값
+    expect(calls[1]!.messages[1]!.content).toContain('Keep these values exactly');
+    expect(calls[0]!.messages.map((m) => m.content).join('\n')).toContain('행동으로 챙겨'); // 직접 쓴 글도 실존 인물 검사를 거친다
+    const none = fakeLlm([]);
+    expect(await createCreatorWriter({ llm: none.llm }).generate({ idea: '바텐더', keep: { personality: '17살 고등학생' } })).toEqual({ blocked: 'minor' });
+  });
+
   it('blocks minors and real people before calling the writer, and after it', async () => {
     const none = fakeLlm([]);
     const writer = createCreatorWriter({ llm: none.llm });

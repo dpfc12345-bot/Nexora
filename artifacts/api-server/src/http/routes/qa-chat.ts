@@ -3,7 +3,7 @@ import { Router, type Response } from 'express';
 import { LlmError } from '../../ai';
 import type { ConversationOrchestrator } from '../../conversation/orchestrator';
 import { rateLimitPerMinute, sendError } from '../middleware';
-import { characterPersona, creatorTurn, recentTextOf } from '../../conversation/persona/character';
+import { characterPersona, creativityOptions, creatorTurn, recentTextOf } from '../../conversation/persona/character';
 import { notePublicChat, publishedSheet } from '../../creator/published';
 import type { AuthDependencies } from '../../auth/dependencies';
 import { resolveSession } from '../../auth/session';
@@ -126,6 +126,7 @@ export function qaChatRouter(chat: ConversationOrchestrator, ratePerMinute: numb
       ...(memory ? { memory } : {}),
       ...(recalled ? { recalled } : {}),
       ...(timing ? { timing } : {}),
+      ...(characterId?.startsWith(CUSTOM_CHARACTER_PREFIX) ? creativityOptions(sheet) : {}),
     };
     const started = performance.now();
     const abort = new AbortController();
