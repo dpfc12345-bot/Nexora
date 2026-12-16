@@ -258,6 +258,15 @@ describe('scene extraction', () => {
     expect(sys).toContain('ONE 15-second video');
     expect(sys).toContain('0-3, 3-7, 7-11, 11-15');
   });
+  it('continues the next storyboard clip from where the previous clip ended', () => {
+    const previous = { title: 'Umbrella', setting: 'bus stop on a rainy street', time: 'night, late autumn', lighting: 'warm street lamps', ending: 'Yuna hands Minjun the umbrella and steps back into the rain' };
+    const sys = buildSceneMessages({ character: yuna, previous, messages: [{ role: 'user', content: '같이 쓰자' }] })[0]!.content;
+    expect(sys).toContain('NEXT clip of a storyboard');
+    expect(sys).toContain('The previous clip ended with: Yuna hands Minjun the umbrella');
+    expect(sys).toContain('bus stop on a rainy street');
+    expect(sys).toContain('Do not replay the previous clip');
+    expect(buildSceneMessages({ character: yuna, messages: [{ role: 'user', content: 'hi' }] })[0]!.content).not.toContain('storyboard');
+  });
   it('repairs shot times so they cover the whole video without gaps', () => {
     // LLM 이 10초 기준으로 썼는데 15초 영상이면 비율대로 늘린다
     expect(normalizeShots(scene.shots, 15).map((s) => [s.start, s.end])).toEqual([[0, 5], [5, 11], [11, 15]]);

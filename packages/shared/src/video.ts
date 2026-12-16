@@ -61,6 +61,17 @@ const chatMessage = z.object({
   content: z.string().max(VIDEO_LIMITS.maxMessageLength),
 });
 
+/** 앞 영상에서 이어 찍을 때 넘기는 연속성 정보 (영어, 장면 정리 결과에서 그대로 가져온다) */
+export const videoContinuitySchema = z.object({
+  title: z.string().max(120),
+  setting: z.string().max(300),
+  time: z.string().max(80),
+  lighting: z.string().max(120),
+  /** 앞 영상 마지막 구간에서 일어난 일 (다음 영상 첫 구간이 여기서 시작) */
+  ending: z.string().max(400),
+}).strict();
+export type VideoContinuity = z.infer<typeof videoContinuitySchema>;
+
 export const videoDraftRequestSchema = z.object({
   characterId: z.string().min(1).max(64),
   model: z.enum(VIDEO_MODEL_IDS),
@@ -79,6 +90,8 @@ export const videoDraftRequestSchema = z.object({
   })).max(6).optional(),
   /** 영상 길이(초). 길이에 맞춰 구간(샷)을 나눈다. 비우면 모델의 가장 짧은 길이 */
   durationSec: durationSchema.optional(),
+  /** 스토리보드 이어 찍기: 바로 앞 영상의 장소·시간·빛과 마지막 장면. 새 영상은 그 순간에서 바로 이어진다 */
+  previous: videoContinuitySchema.optional(),
 }).strict();
 export type VideoDraftRequest = z.input<typeof videoDraftRequestSchema>;
 

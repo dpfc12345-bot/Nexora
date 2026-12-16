@@ -30,6 +30,23 @@ export interface SceneWriterParams {
   focus?: string;
   /** 이 채팅방 앞선 영상에 나온 인물 */
   cast?: ScenePerson[];
+  /** 스토리보드 이어 찍기: 바로 앞 영상 (장소·시간·빛·마지막 장면) */
+  previous?: { title: string; setting: string; time: string; lighting: string; ending: string };
+}
+
+/**
+ * 이어 찍기 규칙: 앞 영상의 마지막 순간에서 바로 시작하고, 장소·시간·빛·옷차림을 유지한다.
+ * 대화가 분명히 다른 장소나 시간으로 넘어갔을 때만 바꾼다 (그때도 첫 구간은 앞 장면과 자연스럽게 이어지게).
+ */
+export function continuityRules(previous?: SceneWriterParams['previous']): string {
+  if (!previous) return '';
+  return `This video is the NEXT clip of a storyboard. It must continue directly from the previous clip:
+- Previous clip: "${previous.title}" — ${previous.setting}; ${previous.time}; ${previous.lighting}
+- The previous clip ended with: ${previous.ending}
+- Shot 1 starts exactly where that ending left off (same positions, same props in hand), then the story moves forward with what happens next in the chat. Do not replay the previous clip.
+- Keep the same place, time of day, lighting and everyone's outfit and hairstyle, unless the chat clearly moved somewhere else; if it did, show the move in shot 1.
+
+`;
 }
 
 /** 길이별 구간 수: 한 구간은 2~5초가 자연스럽다 */
@@ -106,7 +123,7 @@ The character:
 ${p.look ? `- Looks: ${p.look} — keep exactly this hair colour, hair length and hairstyle in every shot and every video; never change them.\n` : ''}${c.world ? `- World: ${c.world.name} (${c.world.genre}) — ${c.world.setting}\n` : ''}- Visual style: ${p.style}
 ${partnerRule(c)}
 
-${castRules(c.name, p.cast)}Pick the moment:
+${castRules(c.name, p.cast)}${continuityRules(p.previous)}Pick the moment:
 - ${p.focus ? `The user asked for this moment: "${p.focus}". Use it if the chat supports it.` : 'Use the most vivid, emotional recent moment of the chat.'}
 - Text between asterisks (*…*) or parentheses is action/narration: that is what happens on screen.
 - Everyone in the scene is an adult. ${ADULTS_ONLY_RULE}

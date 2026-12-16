@@ -42,6 +42,8 @@ type Copy = {
   blocked: Record<'explicit' | 'minor' | 'real_person' | 'no_scene', string>;
   failed: string; limit: string; promptBlocked: string; checkUnavailable: string;
   bubbleRunning: string; bubbleFailed: string; bubbleBlocked: string; expand: string;
+  board: string; boardHint: string; cont: string; contSub: (title: string) => string; contOff: string; contNote: (n: number, title: string) => string; clip: (n: number) => string;
+  status: Record<ChatVideo['status'], string>;
 };
 
 const KO: Copy = {
@@ -62,6 +64,9 @@ const KO: Copy = {
   failed: '지금은 장면을 만들 수 없어요. 잠시 후 다시 시도해 주세요.', limit: '오늘 만들 수 있는 영상을 모두 썼어요.',
   promptBlocked: '프롬프트에 영상으로 만들 수 없는 내용이 있어요.', checkUnavailable: '지금은 프롬프트를 확인할 수 없어요. 잠시 후 다시 시도해 주세요.',
   expand: '크게 보기', bubbleRunning: '영상 만드는 중…', bubbleFailed: '영상을 만들지 못했어요', bubbleBlocked: '영상으로 만들 수 없는 장면이에요',
+  board: '스토리보드', boardHint: '이 채팅방에서 만든 영상이 순서대로 이어져요', cont: '앞 영상에서 이어 찍기', contSub: (t) => `'${t}'의 마지막 장면에서 바로 이어져요. 장소·시간·옷차림도 그대로예요`,
+  contOff: '새 장면으로 따로 찍기', contNote: (n, t) => `${n}번째 장면 · '${t}'에서 이어져요`, clip: (n) => `${n}`,
+  status: { QUEUED: '대기', RUNNING: '만드는 중', SUCCEEDED: '완성', FAILED: '실패', BLOCKED: '불가' },
 };
 const EN: Copy = {
   open: 'Make a video', title: 'Turn this chat into a video', model: 'Video model', focus: 'Scene you want', focusHint: 'e.g. sharing an umbrella in the rain',
@@ -81,6 +86,9 @@ const EN: Copy = {
   failed: 'The scene couldn’t be prepared right now. Try again in a moment.', limit: 'You’ve used today’s videos.',
   promptBlocked: 'The prompt contains something that can’t be made into a video.', checkUnavailable: 'The prompt couldn’t be checked right now. Try again in a moment.',
   expand: 'Full screen', bubbleRunning: 'Making your video…', bubbleFailed: 'The video couldn’t be made', bubbleBlocked: 'This scene can’t be made into a video',
+  board: 'Storyboard', boardHint: 'Videos from this chat, in order', cont: 'Continue from the last video', contSub: (t) => `Picks up right where '${t}' ended, in the same place, time and outfits`,
+  contOff: 'Shoot a separate scene', contNote: (n, t) => `Scene ${n} · continues from '${t}'`, clip: (n) => `${n}`,
+  status: { QUEUED: 'Queued', RUNNING: 'Making', SUCCEEDED: 'Done', FAILED: 'Failed', BLOCKED: 'Blocked' },
 };
 const useCopy = () => (useLocale().locale === 'ko' ? KO : EN);
 
@@ -90,10 +98,24 @@ const shotBoxHeight = (text: string) => 16 + 19 * Math.min(6, Math.max(1, Math.c
 
 const newRequestId = () => `vid_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
 
-const toChatVideo = (job: VideoJob, title?: string, cast?: ChatVideo['cast']): ChatVideo => ({
+const toChatVideo = (job: VideoJob, title?: string, cast?: ChatVideo['cast'], extra?: Pick<ChatVideo, 'continuity' | 'after'>): ChatVideo => ({
   id: job.id, createdAt: Date.parse(job.createdAt) || Date.now(), model: job.model, status: job.status,
   url: job.url, error: job.error, aspectRatio: job.aspectRatio, ...(title ? { title } : {}), ...(cast?.length ? { cast } : {}),
+  ...(extra?.continuity ? { continuity: extra.continuity } : {}), ...(extra?.after ? { after: extra.after } : {}),
 });
+
+/** 장면 → 다음 영상이 이어받을 연속성 정보 (마지막 구간에서 일어난 일이 다음 영상의 시작점) */
+const continuityOf = (scene: NonNullable<VideoDraftResponse['scene']>): NonNullable<ChatVideo['continuity']> => {
+  const last = scene.shots[scene.shots.length - 1];
+  return {
+    title: scene.title.slice(0, 120), setting: scene.setting.slice(0, 300), time: scene.time.slice(0, 80), lighting: scene.lighting.slice(0, 120),
+    ending: `${last?.action ?? ''}${last?.line ? ` ("${last.line}")` : ''}`.slice(0, 400),
+  };
+};
+
+/** 스토리보드: 이 채팅방에서 만든 영상 (실패·불가 제외, 오래된 것부터) */
+const storyboardOf = (videos: ChatVideo[] | undefined) =>
+  [...(videos ?? [])].filter((v) => v.status !== 'FAILED' && v.status !== 'BLOCKED').sort((a, b) => a.createdAt - b.createdAt);
 
 /**
  * 이 채팅방의 앞선 영상에 나온 인물 (최근 영상 우선, 같은 사람은 한 번만).
@@ -138,6 +160,11 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
   const [ideas, setIdeas] = useState<VideoIdea[] | null>(null);
   const [ideasState, setIdeasState] = useState<'loading' | 'error' | 'done'>('loading');
   const [ideasNote, setIdeasNote] = useState<string | null>(null);
+  const board = storyboardOf(thread.videos);
+  /** 이어 찍을 앞 영상 (연속성 정보가 있는 가장 최근 영상) */
+  const prevClip = [...board].reverse().find((v) => v.continuity);
+  const [continueOn, setContinueOn] = useState(true);
+  const continuing = continueOn && !!prevClip?.continuity;
   /** 지금 초안에 쓴 장면 설명 (길이를 바꿔 다시 나눌 때 그대로 쓴다) */
   const [usedFocus, setUsedFocus] = useState('');
 
@@ -189,6 +216,7 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
         body: JSON.stringify({
           characterId, model, locale, messages, durationSec,
           ...(castFrom(thread.videos).length ? { cast: castFrom(thread.videos) } : {}),
+          ...(continuing ? { previous: prevClip!.continuity } : {}),
           ...(thread.memory ? { memory: thread.memory.slice(0, 2000) } : {}),
           ...(sceneFocus ? { focus: sceneFocus.slice(0, 300) } : {}),
           ...(thread.character.custom ? { customCharacter: thread.character.custom } : {}),
@@ -246,7 +274,10 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
           ...(draftNow.negativePrompt ? { negativePrompt: draftNow.negativePrompt } : {}),
         }),
       }));
-      chat.upsertVideo(characterId, toChatVideo(job, draftNow.scene?.title, draftNow.scene?.characters));
+      chat.upsertVideo(characterId, toChatVideo(job, draftNow.scene?.title, draftNow.scene?.characters, {
+        ...(draftNow.scene ? { continuity: continuityOf(draftNow.scene) } : {}),
+        ...(continuing && prevClip ? { after: prevClip.id } : {}),
+      }));
       onClose();
     } catch (err) {
       const code = err instanceof ApiError ? err.code : undefined;
@@ -273,6 +304,39 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
               {[models.unlimited ? '' : copy.left(models.remainingToday), models.provider === 'mock' ? copy.mock : ''].filter(Boolean).join(' · ')}
             </Text>
           ) : null}
+
+          {!draft && board.length ? <>
+            {label(copy.board)}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} testID="video-storyboard" contentContainerStyle={{ gap: 6, alignItems: 'center' }}>
+              {board.map((v, i) => (
+                <React.Fragment key={v.id}>
+                  {i > 0 ? <Ionicons name={v.after === board[i - 1]!.id ? 'arrow-forward' : 'ellipsis-horizontal'} size={14} color={colors.mutedForeground} /> : null}
+                  <View testID={`video-board-${i}`} style={[styles.clip, { borderColor: v.id === prevClip?.id && continuing ? colors.accent : colors.glassLine, backgroundColor: colors.glass }]}>
+                    <Text style={{ color: colors.accent, fontSize: 11, fontWeight: W.bold }}>{copy.clip(i + 1)} · {copy.status[v.status]}</Text>
+                    <Text numberOfLines={2} style={{ color: colors.foreground, fontSize: 12.5, marginTop: 2 }}>{v.title ?? '—'}</Text>
+                  </View>
+                </React.Fragment>
+              ))}
+              <Ionicons name="arrow-forward" size={14} color={colors.mutedForeground} />
+              <View style={[styles.clip, { borderColor: colors.primaryLine, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' }]}>
+                <Ionicons name="add" size={18} color={colors.accent} />
+              </View>
+            </ScrollView>
+            <Text style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 4 }}>{copy.boardHint}</Text>
+            {prevClip?.continuity ? (
+              <View style={{ flexDirection: 'row', gap: 6, marginTop: 10 }}>
+                <Pressable testID="video-continue" accessibilityRole="radio" accessibilityState={{ checked: continueOn }} onPress={() => setContinueOn(true)}
+                  style={[styles.contOpt, { borderColor: continueOn ? colors.accent : colors.glassLine, backgroundColor: continueOn ? colors.primarySoft : colors.glass }]}>
+                  <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: W.semibold }}>🎬 {copy.cont}</Text>
+                  <Text style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 2, lineHeight: 16 }}>{copy.contSub(prevClip.title ?? prevClip.continuity.title)}</Text>
+                </Pressable>
+                <Pressable testID="video-continue-off" accessibilityRole="radio" accessibilityState={{ checked: !continueOn }} onPress={() => setContinueOn(false)}
+                  style={[styles.contOpt, { flex: 0.6, borderColor: !continueOn ? colors.accent : colors.glassLine, backgroundColor: !continueOn ? colors.primarySoft : colors.glass }]}>
+                  <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: W.semibold }}>{copy.contOff}</Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </> : null}
 
           {!draft ? <>
             {label(copy.model)}
@@ -324,6 +388,9 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
               {busy === 'draft' ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={{ color: colors.primaryForeground, fontWeight: W.semibold, fontSize: 15 }}>{copy.prepare}</Text>}
             </Pressable>
           </> : <>
+            {continuing && prevClip?.continuity ? (
+              <Text testID="video-continue-note" style={{ color: colors.accent, fontSize: 12, fontWeight: W.semibold, marginTop: 10 }}>🎬 {copy.contNote(board.length + 1, prevClip.title ?? prevClip.continuity.title)}</Text>
+            ) : null}
             {draft.scene ? <>
               {label(copy.scene)}
               <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: W.semibold }}>{draft.scene.title}</Text>
@@ -455,6 +522,8 @@ export function VideoBubble({ video }: { video: ChatVideo }) {
 }
 
 const styles = StyleSheet.create({
+  clip: { width: 112, minHeight: 56, borderWidth: 1, borderRadius: 12, padding: 8 },
+  contOpt: { flex: 1, borderWidth: 1.5, borderRadius: 12, padding: 10 },
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '88%', borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, paddingHorizontal: 16, paddingTop: 14, width: '100%', maxWidth: 560, alignSelf: 'center' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },

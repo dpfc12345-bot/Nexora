@@ -55,6 +55,10 @@ export type ChatVideo = {
   title?: string;
   /** 이 영상에 나온 인물 (다음 영상에서 같은 사람은 같은 모습으로) */
   cast?: { name: string; who: 'character' | 'user' | 'other'; appearance: string }[];
+  /** 스토리보드 연속성: 이 영상의 장소·시간·빛과 마지막 장면 (다음 영상이 여기서 이어진다) */
+  continuity?: { title: string; setting: string; time: string; lighting: string; ending: string };
+  /** 이어 찍은 영상이면 앞 영상 ID */
+  after?: string;
 };
 
 export type ChatThread = {

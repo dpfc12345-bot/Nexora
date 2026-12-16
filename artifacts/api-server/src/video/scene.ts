@@ -1,4 +1,4 @@
-import { videoSceneSchema, type VideoScene } from '@nexora/shared';
+import { videoSceneSchema, type VideoContinuity, type VideoScene } from '@nexora/shared';
 import type { LlmAdapter } from '../ai/types';
 import type { CharacterPersona } from '../conversation/types';
 import { POSSIBLE_MINOR, REFERENCE_LOOK, exampleCuts, referenceLook, sceneWriterSystemPrompt, shotCountFor } from '@nexora/prompt-rules';
@@ -25,6 +25,8 @@ export interface SceneInput {
   cast?: CastMember[];
   /** 앱 언어 (대화에서 언어를 알 수 없을 때만) */
   locale?: string;
+  /** 스토리보드 이어 찍기: 바로 앞 영상 */
+  previous?: VideoContinuity;
   /** 대표 이미지를 참조 이미지로 보낸다 → 캐릭터 외모는 글로 지어내지 않고 이미지를 따르게 한다 */
   referenceImage?: boolean;
 }
@@ -112,6 +114,7 @@ export function buildSceneMessages(input: SceneInput) {
     language: chatLanguage(input.messages, input.locale),
     focus: input.focus,
     cast: input.cast,
+    previous: input.previous,
   });
   const user = `${input.memory ? `Earlier in the chat (summary): ${input.memory}\n\n` : ''}Chat (oldest first):\n${transcript(input)}`;
   return [

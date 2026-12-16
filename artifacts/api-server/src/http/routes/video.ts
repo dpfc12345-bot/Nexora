@@ -116,6 +116,7 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
         ...(body.locale ? { locale: body.locale } : {}),
         ...(body.durationSec ? { durationSec: body.durationSec } : {}),
         ...(body.cast?.length ? { cast: body.cast } : {}),
+        ...(body.previous ? { previous: body.previous } : {}),
         referenceImage: !!referenceFor(req, registered),
       }, abort.signal);
       return res.json(draft);

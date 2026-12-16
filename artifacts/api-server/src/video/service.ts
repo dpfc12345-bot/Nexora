@@ -1,4 +1,4 @@
-import type { VideoAspectRatio, VideoResolution, VideoDraftResponse, VideoFormatResponse, VideoIdeasResponse, VideoModelId, VideoModelInfo, VideoScene } from '@nexora/shared';
+import type { VideoContinuity, VideoAspectRatio, VideoResolution, VideoDraftResponse, VideoFormatResponse, VideoIdeasResponse, VideoModelId, VideoModelInfo, VideoScene } from '@nexora/shared';
 import type { LlmAdapter } from '../ai/types';
 import type { CharacterPersona } from '../conversation/types';
 import { extractScene, type CastMember } from './scene';
@@ -32,6 +32,8 @@ export interface DraftInput {
   locale?: string;
   /** 대표 이미지를 참조 이미지로 쓰는 캐릭터인지 */
   referenceImage?: boolean;
+  /** 스토리보드 이어 찍기: 바로 앞 영상 */
+  previous?: VideoContinuity;
 }
 
 export interface JobInput {
