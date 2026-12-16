@@ -29,7 +29,7 @@ export function toPublicCard(row: CreatorRow, sheet: CustomCharacter): CreatorPu
     ...(sheet.portrait ? { portrait: sheet.portrait } : {}),
     ...((first?.opening || sheet.openingLine) ? { opening: first?.opening || sheet.openingLine } : {}),
     ...(sheet.openingLine ? { openingLine: sheet.openingLine } : {}),
-    ...(sheet.scenarios?.length ? { stories: sheet.scenarios.map((s) => ({ id: s.id, title: s.title, ...(s.opening ? { opening: s.opening } : {}), ...(s.coverUrl ? { coverUrl: s.coverUrl } : {}) })) } : {}),
+    ...(sheet.scenarios?.length ? { stories: sheet.scenarios.map((s) => ({ id: s.id, title: s.title, ...(s.opening ? { opening: s.opening } : {}), ...(s.coverUrl ? { coverUrl: s.coverUrl } : {}), ...(s.branches?.length ? { branches: s.branches } : {}) })) } : {}),
     ...(sheet.episodic ? { episodic: true } : {}),
     rating: row.rating as CreatorRating,
     allowVideo: row.allowVideo,

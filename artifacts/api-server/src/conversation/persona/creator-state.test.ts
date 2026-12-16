@@ -85,3 +85,40 @@ describe('episodes and cast', () => {
     expect(cast).toContain('서이준 stays the main character');
   });
 });
+
+describe('story branches and game choices', () => {
+  const stories = [
+    { id: 'meet', branches: [{ when: { key: 'affection', op: 'gte' as const, value: 50 }, to: 'date' }, { to: 'rain' }] },
+    { id: 'rain' },
+    { id: 'date', branches: [{ when: { key: 'affection', op: 'gte' as const, value: 80 }, to: 'love' }] },
+    { id: 'love' },
+  ];
+
+  it('picks the first branch whose condition holds, falls back to "otherwise", and ends when nothing matches', async () => {
+    const { nextStoryId, unlockedStoryIds } = await import('@nexora/shared');
+    expect(nextStoryId(stories, 'meet', { affection: 60 })).toBe('date');
+    expect(nextStoryId(stories, 'meet', { affection: 10 })).toBe('rain');
+    expect(nextStoryId(stories, 'rain', {})).toBe('date'); // 갈래 없음 → 목록의 다음 화
+    expect(nextStoryId(stories, 'date', { affection: 70 })).toBeUndefined(); // 맞는 갈래 없음 → 엔딩
+    expect(nextStoryId(stories, 'date', { affection: 90 })).toBe('love');
+    expect(nextStoryId(stories, 'love', {})).toBeUndefined();
+    expect([...unlockedStoryIds(stories, [], {})]).toEqual(['meet']);
+    expect([...unlockedStoryIds(stories, ['meet'], { affection: 60 })].sort()).toEqual(['date', 'meet']);
+  });
+
+  it('separates trailing ▷ choice lines and asks for them only when the creator turns choices on', async () => {
+    const { CHOICES_RULE, splitChoiceLines, styleDirectives } = await import('@nexora/prompt-rules');
+    expect(splitChoiceLines('*비가 온다.*\n[서이준] : "들어와."\n▷ 커피를 주문한다\n▷ 피아노 쪽을 본다')).toEqual({ body: '*비가 온다.*\n[서이준] : "들어와."', choices: '▷ 커피를 주문한다\n▷ 피아노 쪽을 본다' });
+    expect(splitChoiceLines('▷ 혼자만 있는 줄')).toEqual({ body: '▷ 혼자만 있는 줄', choices: '' });
+    expect(styleDirectives({ choices: true }, '서이준')).toContain(CHOICES_RULE);
+    expect(styleDirectives({}, '서이준')).not.toContain(CHOICES_RULE);
+  });
+
+  it('keeps the choice lines after the reply check', async () => {
+    const { createConversationOrchestrator } = await import('../orchestrator');
+    const llm = { name: 'fake', model: 'fake', supportsStreaming: false, chat: async () => ({ content: '좋아, 들어와.\n▷ 커피를 주문한다\n▷ 피아노에 대해 묻는다?\n▷ 그냥 앉는다', usage: undefined }) };
+    const chat = createConversationOrchestrator(llm as never, { contentLevel: 'standard' });
+    const out = await chat.chat([{ role: 'user', content: '안녕하세요' }], { mode: 'caring', appLocale: 'ko' });
+    expect(out.content.split('\n').filter((l) => l.startsWith('▷'))).toHaveLength(3);
+  });
+});

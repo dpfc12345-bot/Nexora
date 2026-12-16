@@ -24,20 +24,22 @@ import {
   type QaChatMessage,
   type QaChatRequest,
   type QaChatResponse,
+  type CreatorBranch,
 } from '@nexora/shared';
 import { ApiError, apiRequest, queryClient } from '@/lib/query-client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLocale, type AppLocale } from '@/contexts/LocaleContext';
 import { hasSpeakerLabel } from '@/lib/narration';
 
-export type ChatTurn = QaChatMessage & { id: string; createdAt: number };
+/** choices: 게임형 캐릭터가 답장 끝에 붙인 선택지 (화면에 버튼으로, LLM 에는 보내지 않는다) */
+export type ChatTurn = QaChatMessage & { id: string; createdAt: number; choices?: string[] };
 export type ChatStatus = 'idle' | 'pending' | 'error' | 'cancelled';
 export type ChatCharacterSnapshot = Pick<AiCharacter, 'id' | 'name' | 'portrait' | 'occupation' | 'age'> &
   Partial<Pick<AiCharacter, 'gender' | 'openingLine' | 'ko' | 'ja' | 'zh' | 'ar' | 'imageUrl'>> & {
     /** 스튜디오에서 직접 만든 캐릭터 설정 (서버가 이걸로 캐릭터를 연기한다) */
     custom?: CustomCharacter;
     /** 다른 사람이 만들어 공개한 캐릭터: 설정은 서버에 있고, 앱은 이야기 목록·첫 장면만 안다 */
-    creator?: { stories?: { id: string; title: string; opening?: string; coverUrl?: string }[]; episodic?: boolean; openingLine?: string; status?: { key: string; label: string; initial: number; min: number; max: number }[] };
+    creator?: { stories?: { id: string; title: string; opening?: string; coverUrl?: string; branches?: CreatorBranch[] }[]; episodic?: boolean; openingLine?: string; status?: { key: string; label: string; initial: number; min: number; max: number }[] };
   };
 
 /** 채팅 중에 만든 영상 (대화 메시지와 별도로 보관하고, 화면에서 시간 순으로 끼워 보여 준다. LLM 에는 보내지 않는다) */
@@ -142,6 +144,16 @@ export function toApiMessages(turns: Pick<ChatTurn, 'role' | 'content'>[], limit
  * 답장을 말풍선으로 나눈다 (실제 메신저처럼). 줄바꿈이 있으면 줄마다,
  * 없으면 세 문장 이상인 긴 답장만 반으로. 최대 3개.
  */
+/** 답장 끝의 '▷ ' 줄들을 선택지로 떼어 낸다 (최대 3개, 본문이 비면 그대로 둔다) */
+export function splitChoices(reply: string): { body: string; choices: string[] } {
+  const lines = reply.trimEnd().split('\n');
+  const choices: string[] = [];
+  while (lines.length && /^\s*▷\s*/.test(lines[lines.length - 1]!)) choices.unshift(lines.pop()!.replace(/^\s*▷\s*/, '').trim());
+  const body = lines.join('\n').trim();
+  const picked = choices.filter(Boolean).slice(0, 3).map((c) => c.slice(0, 80));
+  return body && picked.length ? { body, choices: picked } : { body: reply.trim(), choices: [] };
+}
+
 export function splitReply(reply: string): string[] {
   // 웹소설 형식(서술 + [이름] : "대사")은 한 장면이라 말풍선 하나로
   if (hasSpeakerLabel(reply)) return [reply.trim()];
@@ -366,11 +378,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       // 말풍선을 하나씩, 사이사이 '입력 중'을 보여 주며 띄운다 (마지막 말풍선에서 대기 상태 해제)
       // 상태창: 답장이 온 뒤에만 새 값으로 (실패하면 이전 값 그대로 → 다시 보내도 같은 결과)
       if (res.creatorState) { const next = res.creatorState; patch(owner, characterId, (t) => ({ ...t, creatorState: next })); }
-      const bubbles = splitReply(reply);
+      const { body: replyBody, choices } = splitChoices(reply);
+      const bubbles = splitReply(replyBody);
       const added: ChatTurn[] = [];
       for (let i = 0; i < bubbles.length; i++) {
         if (i > 0 && !controller.signal.aborted) await sleep(typingDelay(bubbles[i]!));
-        const turn: ChatTurn = { id: newId(), role: 'assistant', content: bubbles[i]!, createdAt: Date.now() };
+        const turn: ChatTurn = { id: newId(), role: 'assistant', content: bubbles[i]!, createdAt: Date.now(), ...(i === bubbles.length - 1 && choices.length ? { choices } : {}) };
         added.push(turn);
         const done = i === bubbles.length - 1;
         patch(owner, characterId, (t) => ({

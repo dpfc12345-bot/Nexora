@@ -61,6 +61,8 @@ export const creatorStyleSchema = z.object({
   narration: z.enum(['chat', 'story']).optional(),
   pov: z.enum(['first', 'third']).optional(),
   emoji: z.boolean().optional(),
+  /** 게임형: 답장 끝에 내가 고를 수 있는 선택지 2~3개를 붙인다 (앱이 버튼으로 보여 줌) */
+  choices: z.boolean().optional(),
 }).strict();
 
 /** 한 캐릭터에 여러 서사 (예: 비서와 CEO / 계약 결혼 / 10년 만의 재회) */
@@ -75,6 +77,16 @@ export const creatorEpisodeEndSchema = z.discriminatedUnion('kind', [
 ]);
 export type CreatorEpisodeEnd = z.infer<typeof creatorEpisodeEndSchema>;
 
+/**
+ * 분기 (노드형 스토리): 이 화가 끝난 뒤 어느 화로 갈지. 위에서부터 조건이 맞는 첫 갈래로 간다 (조건 없음 = 그 외 모두).
+ * 갈래가 하나도 없으면 목록의 다음 화, 갈래는 있는데 맞는 것이 없으면 여기서 끝(엔딩).
+ */
+export const creatorBranchSchema = z.object({
+  when: z.object({ key: slug, op: z.enum(['gte', 'lte']), value: z.number().int().min(-9999).max(9999) }).strict().optional(),
+  to: slug,
+}).strict();
+export type CreatorBranch = z.infer<typeof creatorBranchSchema>;
+
 export const creatorScenarioSchema = z.object({
   id: slug,
   title: oneLine(40).pipe(z.string().min(1)),
@@ -85,6 +97,8 @@ export const creatorScenarioSchema = z.object({
   ending: oneLine(160).optional(),
   /** 에피소드 모드: 이 조건이 맞으면 이번 화가 끝나고 다음 화가 열린다 */
   endWhen: creatorEpisodeEndSchema.optional(),
+  /** 다음 화 갈래 (에피소드 방식) */
+  branches: z.array(creatorBranchSchema).max(3).optional(),
   /** 이야기 커버 이미지 (AI 생성) */
   coverUrl: imageUrlSchema.optional(),
   coverPrompt: oneLine(500).optional(),
@@ -302,4 +316,33 @@ export type QaChatStreamEvent =
 
 export interface ApiErrorBody {
   error: { code: string; message: string };
+}
+
+/**
+ * 에피소드 방식에서 이 화 다음에 열릴 화 (앱·서버 공통 규칙).
+ * 갈래가 없으면 목록의 다음 화, 있으면 조건이 맞는 첫 갈래, 맞는 갈래가 없으면 undefined (엔딩).
+ */
+export function nextStoryId(
+  stories: { id: string; branches?: CreatorBranch[] }[],
+  currentId: string,
+  vars: Record<string, number> = {},
+): string | undefined {
+  const i = stories.findIndex((s) => s.id === currentId);
+  if (i < 0) return undefined;
+  const branches = stories[i]!.branches ?? [];
+  if (!branches.length) return stories[i + 1]?.id;
+  const holds = (w: NonNullable<CreatorBranch['when']>) => { const v = vars[w.key] ?? 0; return w.op === 'gte' ? v >= w.value : v <= w.value; };
+  const hit = branches.find((b) => !b.when || holds(b.when));
+  return hit && stories.some((s) => s.id === hit.to) ? hit.to : undefined;
+}
+
+/** 지금 열려 있는 화: 첫 화 + 끝난 화 + 끝난 화에서 이어지는 다음 화 */
+export function unlockedStoryIds(stories: { id: string; branches?: CreatorBranch[] }[], done: string[], vars: Record<string, number> = {}): Set<string> {
+  const open = new Set<string>(stories[0] ? [stories[0].id] : []);
+  for (const id of done) {
+    open.add(id);
+    const next = nextStoryId(stories, id, vars);
+    if (next) open.add(next);
+  }
+  return open;
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CUSTOM_CHARACTER_PREFIX, creatorStateSchema, customCharacterSchema, qaChatMessageSchema, type CreatorState, type CustomCharacter } from './qa-chat';
+import { CUSTOM_CHARACTER_PREFIX, creatorStateSchema, customCharacterSchema, qaChatMessageSchema, type CreatorBranch, type CreatorState, type CustomCharacter } from './qa-chat';
 
 /**
  * Creator Studio: 사용자가 만든 캐릭터의 서버 저장 계약 (앱 ↔ API ↔ 어드민).
@@ -153,7 +153,7 @@ export interface CreatorPublicCard {
   opening?: string;
   /** 이야기에 첫 장면이 없을 때 쓰는 기본 오프닝 대사 */
   openingLine?: string;
-  stories?: { id: string; title: string; opening?: string; coverUrl?: string }[];
+  stories?: { id: string; title: string; opening?: string; coverUrl?: string; branches?: CreatorBranch[] }[];
   /** 에피소드 방식: 이야기가 1화부터 순서대로 열린다 */
   episodic?: boolean;
   rating: CreatorRating;

@@ -10,8 +10,9 @@ import { STUDIO_COPY } from '@/components/studio-copy';
 import { STUDIO_COPY_X } from '@/components/studio-copy-x';
 import { Button, useDir } from '@/components/studio-ui';
 import { StudioBlocked, aiPreview } from '@/lib/studio';
+import { splitChoices } from '@/contexts/ChatContext';
 
-type Msg = { role: 'user' | 'assistant'; content: string };
+type Msg = { role: 'user' | 'assistant'; content: string; choices?: string[] };
 /** 한 번의 미리보기에서 보낼 수 있는 내 메시지 수 (AI 작가 하루 사용량을 아끼려고) */
 const MAX_USER_TURNS = 15;
 
@@ -63,18 +64,19 @@ export function PreviewChat({ open, onClose, sheet, onOpenChat }: { open: boolea
   const userTurns = messages.filter((m) => m.role === 'user').length;
   const full = userTurns >= MAX_USER_TURNS;
 
-  const send = async () => {
-    const text = input.trim();
+  const send = async (picked?: string) => {
+    const text = (picked ?? input).trim();
     if (!data || !text || busy || full || ended) return;
     const next: Msg[] = [...messages, { role: 'user', content: text }];
     setMessages(next); setInput(''); setBusy(true); setError(null);
     abort.current = new AbortController();
     try {
       const out = await aiPreview({
-        data, locale, messages: next.slice(-CREATOR_PREVIEW_MAX_MESSAGES),
+        data, locale, messages: next.slice(-CREATOR_PREVIEW_MAX_MESSAGES).map(({ role, content }) => ({ role, content })),
         ...(storyId ? { scenarioId: storyId } : {}), ...(state ? { creatorState: state } : {}),
       }, abort.current.signal);
-      setMessages((p) => [...p, { role: 'assistant', content: out.reply }]);
+      const { body, choices } = splitChoices(out.reply);
+      setMessages((p) => [...p, { role: 'assistant', content: body, ...(choices.length ? { choices } : {}) }]);
       if (out.creatorState) setState(out.creatorState);
       if (out.ended) setEnded(true);
     } catch (e) {
@@ -146,6 +148,16 @@ export function PreviewChat({ open, onClose, sheet, onOpenChat }: { open: boolea
                     <Text testID={m.role === 'assistant' ? 'studio-preview-reply' : undefined} style={{ color: m.role === 'user' ? colors.primaryForeground : colors.foreground, fontSize: 14, lineHeight: 21 }}>{m.content}</Text>
                   </View>
                 ))}
+                {!busy && !ended && !full && messages[messages.length - 1]?.choices?.length ? (
+                  <View testID="studio-preview-choices" style={{ gap: 6, alignItems: 'flex-end' }}>
+                    {messages[messages.length - 1]!.choices!.map((ch, i) => (
+                      <Pressable key={`${i}-${ch}`} testID={`studio-preview-choice-${i}`} accessibilityRole="button" onPress={() => void send(ch)}
+                        style={[styles.choice, { borderColor: colors.primaryLine, backgroundColor: colors.card }]}>
+                        <Text style={{ color: colors.foreground, fontSize: 13.5 }}><Text style={{ color: colors.accent, fontWeight: W.bold }}>▷ </Text>{ch}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
                 {busy ? <ActivityIndicator color={colors.primary} style={{ alignSelf: 'flex-start', marginStart: 8 }} /> : null}
                 {ended ? <Text testID="studio-preview-ended" style={{ color: colors.accent, fontSize: 13, fontWeight: W.bold, textAlign: 'center', marginTop: 6 }}>{x.ended}</Text> : null}
                 {full ? <Text style={{ color: colors.mutedForeground, fontSize: 12.5, textAlign: 'center', marginTop: 6 }}>{x.full}</Text> : null}
@@ -175,6 +187,7 @@ const styles = StyleSheet.create({
   sheet: { height: '88%', borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, padding: 16, width: '100%', maxWidth: 560, alignSelf: 'center' },
   icon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   track: { height: 6, borderRadius: 3, marginTop: 4, overflow: 'hidden' },
+  choice: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8, maxWidth: '90%' },
   bubble: { maxWidth: '86%', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 9 },
   input: { flex: 1, borderWidth: 1, borderRadius: 22, paddingHorizontal: 14, height: 44, fontSize: 14.5 },
   send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },

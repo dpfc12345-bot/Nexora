@@ -2,7 +2,7 @@ import { DEFAULT_COMPANION_MODE, type CompanionMode, type QaChatTurnMeta } from 
 import { AI_HONESTY_LINE, CHARACTER_SECRET_LINE, UNDERLYING_TECH_ANSWER } from '@nexora/prompt-rules';
 import type { ChatResult, LlmAdapter } from '../ai/types';
 import { analyzeTurn } from '@nexora/prompt-rules';
-import { fixInstruction, reviewReply, stripChinese, type Violation } from '@nexora/prompt-rules';
+import { fixInstruction, reviewReply, splitChoiceLines, stripChinese, type Violation } from '@nexora/prompt-rules';
 import { planResponse } from '@nexora/prompt-rules';
 import { getModeCard } from './persona/registry';
 import { composeSystemPrompt, isStoryChat } from '@nexora/prompt-rules';
@@ -81,7 +81,11 @@ export function createConversationOrchestrator(llm: LlmAdapter, config: Orchestr
       messages: [{ role: 'system' as const, content: systemPrompt }, ...conversation],
     });
 
-    const first = await llm.chat(request(system), opts.signal);
+    // 게임형 선택지(▷ 줄)는 검사에서 빼고 본문만 본 뒤 다시 붙인다 (목록·질문·길이 규칙에 걸려 지워지지 않게)
+    const withChoices = (body: string, choices: string) => (choices ? `${body}\n\n${choices}` : body);
+    const firstRaw = await llm.chat(request(system), opts.signal);
+    const firstSplit = splitChoiceLines(firstRaw.content);
+    const first = { ...firstRaw, content: firstSplit.body };
     const review = reviewReply(first.content, analysis, plan);
     const meta: QaChatTurnMeta = {
       intent: analysis.primary,
@@ -89,11 +93,13 @@ export function createConversationOrchestrator(llm: LlmAdapter, config: Orchestr
       violations: review.violations,
       repair: review.trimmed !== first.content.trim() ? 'trimmed' : 'none',
     };
-    if (!review.needsRegeneration) return { ...first, content: stripChinese(review.trimmed, analysis.lang), mode, meta };
+    if (!review.needsRegeneration) return { ...first, content: withChoices(stripChinese(review.trimmed, analysis.lang), firstSplit.choices), mode, meta };
 
     console.warn(`[conversation] critic: ${review.violations.join(', ')} → regenerating`);
     const revision = `${system}\n\n# Revision\nYour previous draft for this turn was:\n"""${first.content.slice(0, 1500)}"""\n${fixInstruction(review.violations)}\nReply with the rewritten message only.`;
-    const retry = await llm.chat(request(revision), opts.signal);
+    const retryRaw = await llm.chat(request(revision), opts.signal);
+    const retrySplit = splitChoiceLines(retryRaw.content);
+    const retry = { ...retryRaw, content: retrySplit.body };
     const review2 = reviewReply(retry.content, analysis, plan);
 
     const hard: Violation[] = ['vendor_claim', 'human_claim'];
@@ -117,7 +123,7 @@ export function createConversationOrchestrator(llm: LlmAdapter, config: Orchestr
     return {
       ...(useRetry ? retry : first),
       // 재생성 후에도 중국어가 남으면 마지막으로 지운다
-      content: stripChinese(useRetry ? review2.trimmed : review.trimmed, analysis.lang),
+      content: withChoices(stripChinese(useRetry ? review2.trimmed : review.trimmed, analysis.lang), useRetry ? retrySplit.choices : firstSplit.choices),
       mode,
       meta: { ...meta, repair: 'regenerated' },
     };

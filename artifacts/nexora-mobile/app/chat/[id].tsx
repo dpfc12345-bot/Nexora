@@ -5,7 +5,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Ionicons } from '@expo/vector-icons';
-import { QA_CHAT_LIMITS, localizeCharacter } from '@nexora/shared';
+import { QA_CHAT_LIMITS, localizeCharacter, nextStoryId, unlockedStoryIds, type CreatorBranch } from '@nexora/shared';
 import { useCharacterQuery, usePublicCreatorQuery } from '@/lib/api-hooks';
 import { useChat } from '@/contexts/ChatContext';
 import { isMyCharacterId, mySnapshot, publicSnapshot, useMyCharacters } from '@/contexts/MyCharactersContext';
@@ -169,13 +169,17 @@ export default function ChatScreen() {
   const turns = thread?.turns ?? [];
   // Professional 상태창: 숨기지 않은 변수만 (값은 서버가 답장마다 계산)
   const statusBars = (myChar?.variables?.filter((v) => !v.hidden) ?? thread?.character.creator?.status ?? publicCard?.status ?? []).slice(0, 4);
-  const stories: { id: string; title: string; coverUrl?: string }[] = myChar?.scenarios ?? thread?.character.creator?.stories ?? publicCard?.stories ?? [];
+  const stories: { id: string; title: string; coverUrl?: string; branches?: CreatorBranch[] }[] = myChar?.scenarios ?? thread?.character.creator?.stories ?? publicCard?.stories ?? [];
   // 에피소드 방식: 앞 화가 끝나야(서버가 done 에 넣음) 다음 화가 열린다
   const episodic = !!(myChar ? myChar.episodic : thread?.character.creator?.episodic ?? publicCard?.episodic);
   const doneEpisodes = thread?.creatorState?.done ?? [];
   const currentStory = thread?.scenarioId ?? stories[0]?.id;
-  const storyUnlocked = (i: number) => !episodic || i === 0 || doneEpisodes.includes(stories[i - 1]!.id);
-  const nextStory = episodic && currentStory && doneEpisodes.includes(currentStory) ? stories[stories.findIndex((s) => s.id === currentStory) + 1] : undefined;
+  // 분기(노드형): 끝난 화의 갈래 조건(상태창 값)에 따라 다음 화가 정해진다
+  const stateVars = thread?.creatorState?.vars ?? {};
+  const openStories = unlockedStoryIds(stories, doneEpisodes, stateVars);
+  const storyUnlocked = (i: number) => !episodic || openStories.has(stories[i]!.id);
+  const nextId = episodic && currentStory && doneEpisodes.includes(currentStory) ? nextStoryId(stories, currentStory, stateVars) : undefined;
+  const nextStory = nextId ? stories.find((s) => s.id === nextId) : undefined;
   const ex = STUDIO_COPY_X[locale];
   const guest = chat.isGuest;
   const trial = chat.guestTrial;
@@ -335,6 +339,17 @@ export default function ChatScreen() {
           contentContainerStyle={styles.thread}
           ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
           ListHeaderComponent={<View>
+            {id && !pending && turns[turns.length - 1]?.role === 'assistant' && turns[turns.length - 1]?.choices?.length ? (
+              <View testID="chat-choices" style={{ gap: 6, marginTop: 6, paddingEnd: 64 }}>
+                {turns[turns.length - 1]!.choices!.map((ch, i) => (
+                  <Pressable key={`${i}-${ch}`} testID={`chat-choice-${i}`} accessibilityRole="button" disabled={!trialReady} onPress={() => submit(ch)}
+                    style={({ pressed }) => [row, styles.choice, { borderColor: colors.primaryLine, backgroundColor: pressed ? colors.primarySoft : colors.card }]}>
+                    <Text style={{ color: colors.accent, fontWeight: W.bold, fontSize: 13 }}>▷</Text>
+                    <Text style={{ flex: 1, color: colors.foreground, fontSize: 14, textAlign: ta }}>{ch}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
             {id && nextStory && !pending ? (
               <View testID="chat-next-episode" style={[styles.nextEp, { backgroundColor: colors.card, borderColor: colors.primaryLine }]}>
                 <Text style={{ color: colors.foreground, fontSize: 13.5, fontWeight: W.semibold, textAlign: ta }}>{ex.ep.endedNote}</Text>
@@ -436,6 +451,7 @@ export default function ChatScreen() {
 type ListItem = { key: string; at: number; turn?: ChatTurn; video?: ChatVideo };
 
 const styles = StyleSheet.create({
+  choice: { alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, alignSelf: 'flex-end', maxWidth: '88%' },
   storyCard: { width: 132, height: 92, borderRadius: 14, borderWidth: 1.5, overflow: 'hidden' },
   storyLock: { position: 'absolute', top: 6, right: 6, width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
   nextEp: { borderWidth: 1, borderRadius: 16, padding: 12, marginTop: 8, gap: 10 },

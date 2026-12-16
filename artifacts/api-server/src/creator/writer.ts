@@ -87,7 +87,7 @@ export function sanitizeSheet(raw: Record<string, unknown>, base?: Partial<Custo
         ...(str(d.opening, 400) ? { opening: str(d.opening, 400) } : {}),
         ...(str(d.ending, 160) ? { ending: str(d.ending, 160) } : {}),
         // AI 가 글만 고친다: 이미 있던 이야기의 커버·끝나는 조건은 그대로
-        ...pick(base?.scenarios?.find((b) => b.id === id), ['endWhen', 'coverUrl', 'coverPrompt']),
+        ...pick(base?.scenarios?.find((b) => b.id === id), ['endWhen', 'branches', 'coverUrl', 'coverPrompt']),
       });
       if (!parsed.success) return [];
       seen.add(id);

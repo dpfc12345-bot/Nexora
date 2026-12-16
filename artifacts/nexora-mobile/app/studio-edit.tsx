@@ -8,6 +8,8 @@ import {
   CREATOR_TRAITS,
   customCharacterSchema,
   worldCopy,
+  nextStoryId,
+  type CreatorBranch,
   type CreatorCast,
   type CreatorCharacterVersion,
   type CreatorEpisodeEnd,
@@ -360,11 +362,14 @@ function AdvancedPane(props: PaneProps & { x: StudioCopyX; ageText: string; setA
         <Choice label={c.style.length} value={style.length ?? 'medium'} onChange={(v) => setStyle({ length: v })} testID="studio-style-length" options={[{ value: 'short', label: c.style.short }, { value: 'medium', label: c.style.medium }, { value: 'long', label: c.style.long }]} />
         {(style.narration ?? 'story') === 'story' ? <Choice label={c.style.pov} value={style.pov ?? 'third'} onChange={(v) => setStyle({ pov: v })} testID="studio-style-pov" options={[{ value: 'third', label: c.style.third }, { value: 'first', label: c.style.first }]} /> : null}
         <Choice label={c.style.emoji} value={style.emoji ?? false} onChange={(v) => setStyle({ emoji: v })} testID="studio-style-emoji" options={[{ value: true, label: c.style.on }, { value: false, label: c.style.off }]} />
+        <Choice label={x.choices.label} value={style.choices ?? false} onChange={(v) => setStyle({ choices: v || undefined })} testID="studio-style-choices" options={[{ value: false, label: c.style.off }, { value: true, label: c.style.on }]} />
+        <Text style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 4, textAlign: ta }}>{x.choices.hint}</Text>
       </Section>
       <Section title={c.sections.stories} sub={c.story.hint} testID="studio-sec-stories">
         <Choice label={x.ep.mode} value={sheet.episodic ?? false} onChange={(v) => set('episodic', v || undefined)} testID="studio-episodic"
           options={[{ value: false, label: c.style.off }, { value: true, label: c.style.on }]} />
         <Text style={{ color: colors.mutedForeground, fontSize: 11.5, lineHeight: 16, marginTop: 4, textAlign: ta }}>{x.ep.modeHint}</Text>
+        {sheet.episodic && scenarios.length > 1 ? <StoryFlow x={x} stories={scenarios} vars={vars} /> : null}
         {scenarios.map((s, i) => (
           <View key={s.id} style={[styles.item, { borderColor: colors.glassLine }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -379,6 +384,7 @@ function AdvancedPane(props: PaneProps & { x: StudioCopyX; ageText: string; setA
             <Field label={c.story.opening} hint={c.openingHint} value={s.opening ?? ''} onChange={(v) => setScenario(i, { opening: v })} max={400} multiline />
             <Field label={c.story.ending} value={s.ending ?? ''} onChange={(v) => setScenario(i, { ending: v })} max={160} />
             {sheet.episodic ? <EndWhenEditor x={x} vars={vars} value={s.endWhen} onChange={(v) => setScenario(i, { endWhen: v })} testID={`studio-story-end-${i}`} /> : null}
+            {sheet.episodic && scenarios.length > 1 ? <BranchEditor x={x} vars={vars} stories={scenarios} self={s.id} value={s.branches ?? []} onChange={(v) => setScenario(i, { branches: v.length ? v : undefined })} testID={`studio-story-branch-${i}`} /> : null}
             <Label>{x.cover.title}</Label>
             <AiLookMaker gender={sheet.gender ?? 'FEMALE'} imageOnly testPrefix={`studio-cover-${i}`} placeholder={x.cover.ph} prompt={s.coverPrompt ?? ''} onPromptChange={(v) => setScenario(i, { coverPrompt: v })} imageUrl={s.coverUrl} onImage={(u) => setScenario(i, { coverUrl: u })} />
           </View>
@@ -428,6 +434,74 @@ function EndWhenEditor({ x, vars, value, onChange, testID }: { x: StudioCopyX; v
           </View>
         </>
       ) : null}
+    </View>
+  );
+}
+
+/** 이야기 흐름(노드): 각 화에서 어느 화로 가는지 한눈에 */
+function StoryFlow({ x, stories, vars }: { x: StudioCopyX; stories: CreatorScenario[]; vars: CreatorVariable[] }) {
+  const colors = useColors();
+  const { row, ta } = useDir();
+  const label = (id: string) => { const i = stories.findIndex((s) => s.id === id); return i < 0 ? '?' : `${x.ep.episode(i + 1)} ${stories[i]!.title || ''}`.trim(); };
+  const cond = (b: CreatorBranch) => (b.when ? `${vars.find((v) => v.key === b.when!.key)?.label || b.when.key} ${b.when.op === 'gte' ? '≥' : '≤'} ${b.when.value}` : x.ep.always);
+  return (
+    <View testID="studio-story-flow" style={[styles.item, { borderColor: colors.primaryLine, gap: 8 }]}>
+      <Text style={{ color: colors.foreground, fontSize: 13.5, fontWeight: W.bold, textAlign: ta }}>{x.ep.flow}</Text>
+      {stories.map((s, i) => {
+        const branches = s.branches ?? [];
+        const linear = nextStoryId(stories, s.id, {});
+        return (
+          <View key={s.id} style={{ gap: 3 }}>
+            <View style={[row, { alignItems: 'center', gap: 6 }]}>
+              <View style={[styles.node, { backgroundColor: colors.primary }]}><Text style={{ color: colors.primaryForeground, fontSize: 11, fontWeight: W.bold }}>{i + 1}</Text></View>
+              <Text numberOfLines={1} style={{ flex: 1, color: colors.foreground, fontSize: 13, fontWeight: W.semibold, textAlign: ta }}>{s.title || x.ep.episode(i + 1)}</Text>
+            </View>
+            {branches.length ? branches.map((b, j) => (
+              <Text key={j} style={{ color: colors.secondaryForeground, fontSize: 12, marginStart: 28, textAlign: ta }}>↳ {cond(b)} → {label(b.to)}</Text>
+            )) : (
+              <Text style={{ color: colors.mutedForeground, fontSize: 12, marginStart: 28, textAlign: ta }}>↳ {linear ? `${x.ep.linear} → ${label(linear)}` : `🏁 ${x.ep.ending}`}</Text>
+            )}
+            {branches.length && !branches.some((b) => !b.when) ? <Text style={{ color: colors.mutedForeground, fontSize: 12, marginStart: 28, textAlign: ta }}>↳ {x.ep.always} → 🏁 {x.ep.ending}</Text> : null}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** 다음 화 갈래: [조건: 그 외 | 변수 ≥/≤ 값] → [다음 화] (최대 3개) */
+function BranchEditor({ x, vars, stories, self, value, onChange, testID }: { x: StudioCopyX; vars: CreatorVariable[]; stories: CreatorScenario[]; self: string; value: CreatorBranch[]; onChange: (v: CreatorBranch[]) => void; testID: string }) {
+  const colors = useColors();
+  const { row, ta } = useDir();
+  const num = (v: string) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.max(-9999, Math.min(9999, n)) : 0; };
+  const targets = stories.filter((s) => s.id !== self);
+  const set = (i: number, b: CreatorBranch) => onChange(value.map((y, j) => (j === i ? b : y)));
+  return (
+    <View testID={testID} style={{ marginTop: 10 }}>
+      <Label>{x.ep.branches}</Label>
+      <Text style={{ color: colors.mutedForeground, fontSize: 11.5, lineHeight: 16, textAlign: ta }}>{x.ep.branchHint}</Text>
+      {value.map((b, i) => (
+        <View key={i} style={[styles.branch, { borderColor: colors.glassLine }]}>
+          <View style={[row, { flexWrap: 'wrap', gap: 6 }]}>
+            <Chip label={x.ep.always} selected={!b.when} onPress={() => set(i, { to: b.to })} />
+            {vars.map((v) => <Chip key={v.key} label={v.label || v.key} selected={b.when?.key === v.key} onPress={() => set(i, { ...b, when: { key: v.key, op: b.when?.op ?? 'gte', value: b.when?.value ?? 50 } })} />)}
+          </View>
+          {b.when ? (
+            <View style={[row, { gap: 8, alignItems: 'flex-end' }]}>
+              <View style={{ flex: 1 }}><Choice label="" value={b.when.op} onChange={(op) => set(i, { ...b, when: { ...b.when!, op } })} options={[{ value: 'gte', label: '≥' }, { value: 'lte', label: '≤' }]} /></View>
+              <View style={{ flex: 1 }}><Field value={String(b.when.value)} onChange={(v) => set(i, { ...b, when: { ...b.when!, value: num(v) } })} max={5} numeric /></View>
+            </View>
+          ) : null}
+          <Text style={{ color: colors.mutedForeground, fontSize: 12, marginTop: 8, textAlign: ta }}>→ {x.ep.to}</Text>
+          <View style={[row, { flexWrap: 'wrap', gap: 6, marginTop: 4 }]}>
+            {targets.map((t) => <Chip key={t.id} label={`${x.ep.episode(stories.indexOf(t) + 1)} ${t.title}`.trim()} selected={b.to === t.id} onPress={() => set(i, { ...b, to: t.id })} />)}
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel={x.cast.remove} onPress={() => onChange(value.filter((_, j) => j !== i))} hitSlop={6} style={{ alignSelf: 'flex-end', marginTop: 6 }}>
+            <Ionicons name="trash-outline" size={16} color={colors.mutedForeground} />
+          </Pressable>
+        </View>
+      ))}
+      {value.length < 3 && targets.length ? <Button kind="ghost" icon="git-branch-outline" label={x.ep.addBranch} testID={`${testID}-add`} onPress={() => onChange([...value, { to: targets[0]!.id }])} style={{ marginTop: 8, height: 38 }} /> : null}
     </View>
   );
 }
@@ -567,5 +641,7 @@ const styles = StyleSheet.create({
   bar: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopWidth: 1, paddingHorizontal: 16, paddingTop: 10, gap: 10, maxWidth: 560, width: '100%', alignSelf: 'center' },
   preview: { borderWidth: 1, borderRadius: 18, padding: 14 },
   item: { borderWidth: 1, borderRadius: 14, padding: 12, marginTop: 10 },
+  node: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  branch: { borderWidth: 1, borderRadius: 12, padding: 10, marginTop: 8 },
   version: { borderWidth: 1, borderRadius: 12, padding: 10, alignItems: 'center', gap: 10 },
 });

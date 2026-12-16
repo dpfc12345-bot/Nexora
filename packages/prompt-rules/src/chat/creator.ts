@@ -18,6 +18,8 @@ export interface CreatorStyle {
   narration?: 'chat' | 'story';
   pov?: 'first' | 'third';
   emoji?: boolean;
+  /** 게임형 선택지 */
+  choices?: boolean;
 }
 
 export interface CreatorProfile {
@@ -99,8 +101,21 @@ export function styleDirectives(style: CreatorStyle | undefined, name: string): 
     ...(style.pov === 'first' && style.narration !== 'chat' ? [`- Write the narration in the first person from ${name}'s side ("I …") instead of the third person.`] : []),
     ...(style.emoji === true ? ['- You may use an emoji now and then.'] : []),
     ...(style.emoji === false ? ['- Never use emoji.'] : []),
+    ...(style.choices ? [CHOICES_RULE] : []),
   ];
 }
+
+/** 게임형 선택지 표시. 앱이 이 기호로 시작하는 마지막 줄들을 버튼으로 바꾼다 */
+export const CHOICE_MARK = '▷';
+/** 답장 끝의 선택지 줄(▷)을 떼어 낸다. 검사(critic)는 본문만 보고, 선택지는 그대로 다시 붙인다 */
+export function splitChoiceLines(text: string): { body: string; choices: string } {
+  const lines = text.trimEnd().split('\n');
+  const tail: string[] = [];
+  while (lines.length && lines[lines.length - 1]!.trim().startsWith(CHOICE_MARK)) tail.unshift(lines.pop()!.trim());
+  const body = lines.join('\n').trim();
+  return body && tail.length ? { body, choices: tail.slice(0, 3).join('\n') } : { body: text, choices: '' };
+}
+export const CHOICES_RULE = `- End every reply with 2 or 3 short options for what the user could say or do next, each on its own line starting with "${CHOICE_MARK} " (in the user's language, written from the user's side, under 40 characters, no numbers). Put nothing after them.`;
 
 /** 캐릭터 시트의 추가 항목 → 설명 줄 */
 export function profileLines(p: CreatorProfile, name: string): string[] {
