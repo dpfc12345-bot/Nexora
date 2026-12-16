@@ -157,6 +157,14 @@ describe('video prompts', () => {
   });
 });
 
+describe('small props keep their real size', () => {
+  it('every model prompt and the scene writer ask for real-world object sizes', () => {
+    for (const m of ['seedance', 'wan', 'vivix'] as const) expect(formatVideoPrompt(m, scene).prompt).toMatch(/real-world size/);
+    const sys = buildSceneMessages({ character: yuna, messages: [{ role: 'user', content: 'hi' }] })[0]!.content;
+    expect(sys).toMatch(/real-world size in words/);
+  });
+});
+
 describe('no grotesque motion unless asked', () => {
   it('forbids tongues and licking by default, for every model', () => {
     for (const m of ['seedance', 'wan', 'vivix'] as const) {

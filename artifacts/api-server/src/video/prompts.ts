@@ -1,6 +1,6 @@
 import type { VideoModelId, VideoScene, VideoShot } from '@nexora/shared';
 import {
-  VIDEO_CLOSING, MINOR_VIDEO, STYLE_LEAD, WAN_NEGATIVE_PROMPT, castLock, dialogueNote, mentionsRealPerson, people, spokenLine, tastefulNote, wanNegativePrompt,
+  VIDEO_CLOSING, MINOR_VIDEO, STYLE_LEAD, WAN_NEGATIVE_PROMPT, castLock, dialogueNote, mentionsRealPerson, people, spokenLine, tastefulNote, wanNegativePrompt, PROP_SCALE,
 } from '@nexora/prompt-rules';
 
 /**
@@ -42,6 +42,7 @@ function seedancePrompt(scene: VideoScene): string {
     ...scene.shots.map((s) => shotLine(scene, s)),
     dialogueNote(scene),
     tastefulNote(scene),
+    PROP_SCALE,
     VIDEO_CLOSING.seedance,
   ].filter(Boolean).join('\n');
 }
@@ -59,6 +60,7 @@ function wanPrompt(scene: VideoScene): string {
     ...scene.shots.map((s) => shotLine(scene, s)),
     dialogueNote(scene),
     tastefulNote(scene),
+    PROP_SCALE,
     VIDEO_CLOSING.wan,
   ].filter(Boolean).join('\n');
 }
@@ -79,6 +81,7 @@ function vivixPrompt(scene: VideoScene): string {
     ...shots,
     dialogueNote(scene),
     tastefulNote(scene),
+    PROP_SCALE,
     VIDEO_CLOSING.vivix,
   ].filter(Boolean).join('\n');
 }

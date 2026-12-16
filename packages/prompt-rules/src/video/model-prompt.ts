@@ -57,6 +57,13 @@ export const tastefulNote = (scene: SceneLike) => (asksForGrotesque(scene) ? '' 
 export const wanNegativePrompt = (scene: SceneLike) =>
   asksForGrotesque(scene) ? WAN_NEGATIVE_PROMPT : `${WAN_NEGATIVE_PROMPT}, ${WAN_TASTEFUL_NEGATIVE}`;
 
+/**
+ * 소품 크기: 손에 드는 작은 물건은 실제 크기로.
+ * 막는 문제: 립스틱이 손전등·텀블러만 하게 커지는 등, 영상 모델이 소품을 실제보다 크게 그림.
+ */
+export const PROP_SCALE =
+  'Every object keeps its real-world size and proportions: small handheld items (a lipstick, a ring, a key, a phone, a cup) are small and fit inside the hand, never oversized.';
+
 export const characterName =(scene: SceneLike) => scene.characters.find((c) => c.who === 'character')?.name ?? scene.characters[0]!.name;
 const partnerLabel = (p: { who: string; name: string }) => (p.who === 'user' ? 'the partner' : p.name);
 

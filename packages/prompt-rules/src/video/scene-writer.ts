@@ -80,6 +80,7 @@ export function shotRules(characterName: string, durationSec: number, language: 
     ...(durationSec >= 10 ? [`A ${durationSec}-second video can cover a short run of consecutive moments from the chat (e.g. the approach, the confession, the reaction) — all in the same place.`] : []),
     `Shots cover 0 to ${durationSec} with no gaps: each shot starts where the previous ended, the last ends at ${durationSec}. Each shot is 2–5 seconds.`,
     'Each shot: ONE or two simple visible actions that fit its length; start with who does it; include facial expression or body language.',
+    'Give every small object its real-world size in words (e.g. "a small lipstick tube, about finger length", "a tiny silver key") so the video model does not draw it oversized.',
     'Each shot may have its own camera (shot size + movement). Vary them: e.g. wide → medium → close-up.',
     'Keep the same people from start to end: no one turns into someone else, no one appears twice. Every shot names who is in it.',
     'When both people are in frame (a hug, a kiss), use a medium two-shot from the side where both faces and both outfits stay visible and clearly different. Close-ups show only ONE person\'s face.',
