@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -16,6 +16,7 @@ import { Avatar, Chip, Portrait, StatePanel, W } from '@/components/NexoraUI';
 import { mediaUri } from '@/lib/media';
 import { useContent } from '@/contexts/ContentContext';
 import { MessageText } from '@/components/MessageText';
+import { TypingText } from '@/components/TypingText';
 import { VideoBubble, VideoSheet, useVideoPolling, videoOpenLabel } from '@/components/ChatVideo';
 import { VideoFab } from '@/components/VideoPlayer';
 import type { ChatTurn, ChatVideo } from '@/contexts/ChatContext';
@@ -39,6 +40,8 @@ export default function ChatScreen() {
   const [draft, setDraft] = useState('');
   const [infoOpen, setInfoOpen] = useState(false);
   const [videoOpen, setVideoOpen] = useState(false);
+  // 화면을 연 뒤에 도착한 답장만 타이핑 효과로 (이전 기록은 바로 표시)
+  const openedAt = useRef(Date.now());
   const ko = locale === 'ko';
   const ta = isRTL ? 'right' as const : 'left' as const;
   const row = isRTL ? styles.rowRTL : styles.row;
@@ -299,7 +302,11 @@ export default function ChatScreen() {
             return (
               <View testID={`chat-turn-${turn.id}`} style={[styles.bubbleRow, { justifyContent: alignEnd ? 'flex-end' : 'flex-start' }]}>
                 <View style={[styles.bubble, mine ? { backgroundColor: colors.primary } : { backgroundColor: colors.secondary }, alignEnd ? styles.tailEnd : styles.tailStart]}>
-                  <MessageText text={turn.content} style={styles.bubbleText} color={mine ? colors.primaryForeground : colors.foreground} actionColor={mine ? 'rgba(255,255,255,0.78)' : colors.mutedForeground} />
+                  {mine ? (
+                    <MessageText text={turn.content} style={styles.bubbleText} color={colors.primaryForeground} actionColor="rgba(255,255,255,0.78)" />
+                  ) : (
+                    <TypingText id={turn.id} animate={turn.createdAt >= openedAt.current - 1000} text={turn.content} style={styles.bubbleText} color={colors.foreground} actionColor={colors.mutedForeground} />
+                  )}
                 </View>
               </View>
             );
