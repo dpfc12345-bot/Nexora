@@ -1,6 +1,6 @@
-import { CUSTOM_CHARACTER_PREFIX, localizeCharacter, worldCopy, type CustomCharacter } from '@nexora/shared';
+import { CUSTOM_CHARACTER_PREFIX, localizeCharacter, worldCopy, type CreatorState, type CustomCharacter } from '@nexora/shared';
 import { findCharacter, findWorld as findCharacterWorld } from '../../content/state';
-import { pickLore, profileLines, scenarioLines, styleDirectives, traitDirectives } from '@nexora/prompt-rules';
+import { advanceCreatorState, pickLore, profileLines, scenarioLines, stateLines, styleDirectives, traitDirectives } from '@nexora/prompt-rules';
 import type { CharacterPersona } from '../types';
 
 /** 이번 턴 정보: 키워드북은 최근 대화에 키워드가 나올 때만, 서사는 채팅방에서 고른 것 */
@@ -8,6 +8,19 @@ export interface PersonaContext {
   /** 사용자 마지막 말 + 직전 답장 */
   recentText?: string;
   scenarioId?: string;
+  /** 상태창·이번 답장의 이벤트 (creatorTurn 이 만든 줄) */
+  state?: string[];
+}
+
+/**
+ * Professional 상태창: 이번 사용자 메시지로 값을 계산하고 프롬프트 줄을 만든다 (변수·이벤트가 없으면 undefined).
+ * 새 값은 답장과 함께 앱으로 돌려준다.
+ */
+export function creatorTurn(custom: CustomCharacter | undefined, prev: CreatorState | undefined, messages: { role: string; content: string }[]): { state: CreatorState; lines: string[] } | undefined {
+  if (!custom || (!custom.variables?.length && !custom.events?.length)) return undefined;
+  const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+  const { state, due } = advanceCreatorState(custom.variables, custom.events, prev, lastUser);
+  return { state, lines: stateLines(custom.variables, state, due, custom.name) };
 }
 
 /** 대화 목록 → 키워드북 검사용 최근 글 */
@@ -98,6 +111,7 @@ function customPersona(id: string, c: CustomCharacter, locale?: string, context?
       directives: [...traitDirectives(c.traits), ...styleDirectives(c.style, c.name)],
       scenario: scenarioLines(scenario),
       lore: pickLore(c.keywordBook, context?.recentText ?? ''),
+      ...(context?.state?.length ? { state: context.state } : {}),
       ...(c.style?.narration ? { narration: c.style.narration } : {}),
     },
     ...(world ? { world: { name: world.name, genre: world.genre, setting: world.setting, premise: world.premise, rules: world.rules } } : {}),

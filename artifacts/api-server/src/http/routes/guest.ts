@@ -5,7 +5,7 @@ import { readCookie, sessionTokenHash } from '../../auth/session';
 import type { GuestDependencies } from '../../guest/dependencies';
 import type { TrialRecord } from '../../guest/store';
 import { findCharacter, guestTrialCap, publishedCharacters } from '../../content/state';
-import { characterPersona, recentTextOf } from '../../conversation/persona/character';
+import { characterPersona, creatorTurn, recentTextOf } from '../../conversation/persona/character';
 import { publishedSheet } from '../../creator/published';
 import { rateLimitPerMinute, sendError } from '../middleware';
 import type { MemoryService } from '../../memory/service';
@@ -103,7 +103,9 @@ export function guestRouter({ store, session, chat }: GuestDependencies, memory?
     const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? (body.customCharacter ?? publishedSheet(body.characterId)) : undefined;
     const character = custom ? { id: body.characterId, gender: custom.gender } : findCharacter(body.characterId);
     if (!character) return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Character not found.');
-    const persona = characterPersona(character.id, body.locale, custom, { recentText: recentTextOf(body.messages), ...(body.scenarioId ? { scenarioId: body.scenarioId } : {}) });
+    const creator = creatorTurn(custom, body.creatorState, body.messages);
+    const persona = characterPersona(character.id, body.locale, custom, { recentText: recentTextOf(body.messages), ...(body.scenarioId ? { scenarioId: body.scenarioId } : {}), ...(creator ? { state: creator.lines } : {}) });
+    const withState = creator ? { creatorState: creator.state } : {};
     if (body.messages.at(-1)?.role !== 'user') {
       return sendError(res, 400, 'INVALID_TRIAL_MESSAGE', 'The last message must be yours. System messages are not accepted.');
     }
@@ -117,7 +119,7 @@ export function guestRouter({ store, session, chat }: GuestDependencies, memory?
       if (reservation.request.requestHash !== requestHash) return sendError(res, 409, 'TRIAL_REQUEST_CONFLICT', 'Use the original request when retrying.');
       if (!reservation.request.reply) return sendError(res, 409, 'TRIAL_REQUEST_PENDING', 'This reply is still being prepared. Please retry shortly.');
       trial = await resolve(req) ?? trial;
-      return res.json({ reply: reservation.request.reply, trial: summary(trial) });
+      return res.json({ reply: reservation.request.reply, trial: summary(trial), ...withState });
     }
     const turn = memory
       ? memoryTurn(memory, {
@@ -148,7 +150,7 @@ export function guestRouter({ store, session, chat }: GuestDependencies, memory?
       await store.complete(reservation.request.id, result.content);
       turn?.learnAfter(result.content);
       trial = await resolve(req) ?? trial;
-      return res.json({ reply: result.content, trial: summary(trial) });
+      return res.json({ reply: result.content, trial: summary(trial), ...withState });
     } catch {
       await store.release(reservation.request.id, trial.id);
       if (!res.destroyed) return sendError(res, 502, 'TRIAL_REPLY_UNAVAILABLE', 'The preview reply could not be completed. Retry without using another reply.');

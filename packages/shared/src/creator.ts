@@ -154,6 +154,8 @@ export interface CreatorPublicCard {
   rating: CreatorRating;
   allowVideo: boolean;
   allowRemix: boolean;
+  /** 상태창에 보이는 변수 (이름·범위만. 숨긴 변수와 증감 규칙은 보내지 않는다) */
+  status?: { key: string; label: string; initial: number; min: number; max: number }[];
   /** showPrompt 가 켜진 경우만 */
   sheet?: CustomCharacter;
   publishedAt: string;

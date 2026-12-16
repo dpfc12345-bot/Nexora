@@ -1,9 +1,9 @@
-import { chatMemoryRequestSchema, qaChatRequestSchema, type QaChatResponse, type QaChatStreamEvent } from '@nexora/shared';
+import { CUSTOM_CHARACTER_PREFIX, chatMemoryRequestSchema, qaChatRequestSchema, type QaChatResponse, type QaChatStreamEvent } from '@nexora/shared';
 import { Router, type Response } from 'express';
 import { LlmError } from '../../ai';
 import type { ConversationOrchestrator } from '../../conversation/orchestrator';
 import { rateLimitPerMinute, sendError } from '../middleware';
-import { characterPersona, recentTextOf } from '../../conversation/persona/character';
+import { characterPersona, creatorTurn, recentTextOf } from '../../conversation/persona/character';
 import { publishedSheet } from '../../creator/published';
 import type { AuthDependencies } from '../../auth/dependencies';
 import { resolveSession } from '../../auth/session';
@@ -91,9 +91,11 @@ export function qaChatRouter(chat: ConversationOrchestrator, ratePerMinute: numb
         parsed.error.issues[0]?.message ?? 'Invalid request',
       );
     }
-    const { messages, stream, mode, companionGender, userGender, arabicDialect, locale, characterId, customCharacter, memory, timing, scenarioId } =
+    const { messages, stream, mode, companionGender, userGender, arabicDialect, locale, characterId, customCharacter, memory, timing, scenarioId, creatorState } =
       parsed.data;
-    const character = characterPersona(characterId, locale, customCharacter ?? (characterId ? publishedSheet(characterId) : undefined), { recentText: recentTextOf(messages), ...(scenarioId ? { scenarioId } : {}) });
+    const sheet = customCharacter ?? (characterId ? publishedSheet(characterId) : undefined);
+    const creator = characterId?.startsWith(CUSTOM_CHARACTER_PREFIX) ? creatorTurn(sheet, creatorState, messages) : undefined;
+    const character = characterPersona(characterId, locale, sheet, { recentText: recentTextOf(messages), ...(scenarioId ? { scenarioId } : {}), ...(creator ? { state: creator.lines } : {}) });
     // 장기 기억: 로그인 유저 × 캐릭터 대화일 때만. 실패해도 대화는 그대로 진행한다.
     const memoryUser =
       memoryDeps && characterId
@@ -139,6 +141,7 @@ export function qaChatRouter(chat: ConversationOrchestrator, ratePerMinute: numb
           mode: result.mode,
           latencyMs: Math.round(performance.now() - started),
           meta: result.meta,
+          ...(creator ? { creatorState: creator.state } : {}),
         };
         learnAfter(result.content);
         return res.json(body);

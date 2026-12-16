@@ -80,7 +80,7 @@ export function publicSnapshot(card: CreatorPublicCard): ChatCharacterSnapshot {
   return {
     id: card.id, name: card.name, portrait: (card.portrait ?? '') as ChatCharacterSnapshot['portrait'], occupation: card.occupation, age: card.age, gender: card.gender,
     ...(card.imageUrl ? { imageUrl: card.imageUrl } : {}),
-    creator: { ...(card.stories ? { stories: card.stories } : {}), ...(card.openingLine ? { openingLine: card.openingLine } : {}) },
+    creator: { ...(card.stories ? { stories: card.stories } : {}), ...(card.openingLine ? { openingLine: card.openingLine } : {}), ...(card.status ? { status: card.status } : {}) },
   };
 }
 

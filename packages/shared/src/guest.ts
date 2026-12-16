@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { chatContextFields, customCharacterSchema, qaChatRequestSchema } from './qa-chat';
+import { chatContextFields, creatorStateSchema, customCharacterSchema, qaChatRequestSchema } from './qa-chat';
 
 /** Preview allocation, shared across characters, not a paid entitlement. */
 export const GUEST_TRIAL_LIMIT = 30;
@@ -23,5 +23,6 @@ export const guestChatRequestSchema = z.object({
 export const guestChatResponseSchema = z.object({
   reply: z.string().min(1),
   trial: guestTrialSchema,
+  creatorState: creatorStateSchema.optional(),
 });
 export type GuestChatResponse = z.infer<typeof guestChatResponseSchema>;

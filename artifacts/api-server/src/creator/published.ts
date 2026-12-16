@@ -33,6 +33,7 @@ export function toPublicCard(row: CreatorRow, sheet: CustomCharacter): CreatorPu
     rating: row.rating as CreatorRating,
     allowVideo: row.allowVideo,
     allowRemix: row.allowRemix,
+    ...(sheet.variables?.some((v) => !v.hidden) ? { status: sheet.variables.filter((v) => !v.hidden).map(({ key, label, initial, min, max }) => ({ key, label, initial, min, max })) } : {}),
     ...(row.showPrompt ? { sheet } : {}),
     publishedAt: (row.reviewedAt ?? row.updatedAt).toISOString(),
   };

@@ -164,6 +164,8 @@ export default function ChatScreen() {
   const name = ko ? (snapshot.ko?.name ?? snapshot.name) : locale === 'ja' ? (snapshot.ja?.name ?? snapshot.name) : locale === 'zh' ? (snapshot.zh?.name ?? snapshot.name) : locale === 'ar' ? (snapshot.ar?.name ?? snapshot.name) : snapshot.name;
   const occupation = ko ? (snapshot.ko?.occupation ?? snapshot.occupation) : locale === 'ja' ? (snapshot.ja?.occupation ?? snapshot.occupation) : locale === 'zh' ? (snapshot.zh?.occupation ?? snapshot.occupation) : locale === 'ar' ? (snapshot.ar?.occupation ?? snapshot.occupation) : snapshot.occupation;
   const turns = thread?.turns ?? [];
+  // Professional 상태창: 숨기지 않은 변수만 (값은 서버가 답장마다 계산)
+  const statusBars = (myChar?.variables?.filter((v) => !v.hidden) ?? thread?.character.creator?.status ?? publicCard?.status ?? []).slice(0, 4);
   const stories: { id: string; title: string }[] = myChar?.scenarios ?? thread?.character.creator?.stories ?? publicCard?.stories ?? [];
   const guest = chat.isGuest;
   const trial = chat.guestTrial;
@@ -246,6 +248,25 @@ export default function ChatScreen() {
             <Ionicons name={infoOpen ? 'information-circle' : 'information-circle-outline'} size={23} color={colors.primary} />
           </Pressable>
         </View>
+        {statusBars.length > 0 ? (
+          <View testID="chat-status-panel" style={[row, styles.statusPanel]}>
+            {statusBars.map((v) => {
+              const value = thread?.creatorState?.vars[v.key] ?? v.initial;
+              const ratio = v.max > v.min ? Math.min(1, Math.max(0, (value - v.min) / (v.max - v.min))) : 0;
+              return (
+                <View key={v.key} testID={`chat-status-${v.key}`} accessibilityLabel={`${v.label} ${value}`} style={{ flex: 1, minWidth: 80, maxWidth: 180 }}>
+                  <View style={[row, { justifyContent: 'space-between' }]}>
+                    <Text numberOfLines={1} style={{ color: colors.secondaryForeground, fontSize: 11, fontWeight: W.semibold }}>{v.label}</Text>
+                    <Text style={{ color: colors.accent, fontSize: 11, fontWeight: W.bold }}>{value}</Text>
+                  </View>
+                  <View style={[styles.statusTrack, { backgroundColor: colors.glass }]}>
+                    <View style={{ width: `${Math.round(ratio * 100)}%`, height: '100%', borderRadius: 3, backgroundColor: colors.primary }} />
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        ) : null}
         {infoOpen && (
           <View testID="chat-info-panel" style={[styles.infoPanel, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
             {(guest ? [...copy.limits.slice(0, 2), ...(guestTrialUnlimited ? copy.guestLimits.slice(1) : copy.guestLimits)] : copy.limits).map((l) => (
@@ -381,6 +402,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row' },
   rowRTL: { flexDirection: 'row-reverse' },
   headerWrap: { borderBottomWidth: StyleSheet.hairlineWidth },
+  statusPanel: { gap: 12, paddingHorizontal: 16, paddingBottom: 8, flexWrap: 'wrap' },
+  statusTrack: { height: 5, borderRadius: 3, marginTop: 3, overflow: 'hidden' },
   header: { minHeight: 56, paddingHorizontal: 4, alignItems: 'center', gap: 2 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   headerId: { flex: 1, alignItems: 'center', gap: 10, minWidth: 0 },

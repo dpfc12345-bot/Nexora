@@ -15,6 +15,7 @@ import {
   CHAT_MEMORY_LIMITS,
   chatMemoryResponseSchema,
   GUEST_TRIAL_LIMIT,
+  type CreatorState,
   type CustomCharacter,
   guestChatResponseSchema,
   type GuestTrial,
@@ -36,7 +37,7 @@ export type ChatCharacterSnapshot = Pick<AiCharacter, 'id' | 'name' | 'portrait'
     /** 스튜디오에서 직접 만든 캐릭터 설정 (서버가 이걸로 캐릭터를 연기한다) */
     custom?: CustomCharacter;
     /** 다른 사람이 만들어 공개한 캐릭터: 설정은 서버에 있고, 앱은 이야기 목록·첫 장면만 안다 */
-    creator?: { stories?: { id: string; title: string; opening?: string }[]; openingLine?: string };
+    creator?: { stories?: { id: string; title: string; opening?: string }[]; openingLine?: string; status?: { key: string; label: string; initial: number; min: number; max: number }[] };
   };
 
 /** 채팅 중에 만든 영상 (대화 메시지와 별도로 보관하고, 화면에서 시간 순으로 끼워 보여 준다. LLM 에는 보내지 않는다) */
@@ -69,6 +70,8 @@ export type ChatThread = {
   videos?: ChatVideo[];
   /** 내가 만든 캐릭터: 고른 이야기(시나리오) ID. 없으면 첫 이야기 */
   scenarioId?: string;
+  /** Creator Studio 상태창 값 (서버가 답장마다 계산해 돌려준다) */
+  creatorState?: CreatorState;
 };
 
 type ChatContextValue = {
@@ -304,7 +307,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     const zh = requestedLocale === 'zh';
     const custom = storeRef.current.threads[characterId]?.character.custom;
     const memory = storeRef.current.threads[characterId]?.memory;
-    const scenarioId = custom || storeRef.current.threads[characterId]?.character.creator ? storeRef.current.threads[characterId]?.scenarioId : undefined;
+    const creatorChat = !!custom || !!storeRef.current.threads[characterId]?.character.creator;
+    const scenarioId = creatorChat ? storeRef.current.threads[characterId]?.scenarioId : undefined;
+    const creatorState = creatorChat ? storeRef.current.threads[characterId]?.creatorState : undefined;
     // 시간 감각: 직전 메시지 이후 지난 시간 + 사용자 현지 시각
     const now = new Date();
     const last = turns[turns.length - 1];
@@ -323,16 +328,17 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       ...(custom ? { customCharacter: custom } : {}),
       ...(memory ? { memory } : {}),
       ...(scenarioId ? { scenarioId } : {}),
+      ...(creatorState ? { creatorState } : {}),
       timing,
     };
     try {
-      let res: Pick<QaChatResponse, 'reply'>;
+      let res: Pick<QaChatResponse, 'reply' | 'creatorState'>;
       if (owner === 'guest') {
         await queryClient.fetchQuery<GuestTrial>({ queryKey: guestTrialQueryKey, staleTime: 0 });
         if (controller.signal.aborted) return;
         const send = () => apiRequest('v1/guest/chat', {
           method: 'POST',
-          body: JSON.stringify({ characterId, requestId, messages: body.messages, locale: body.locale, ...(custom ? { customCharacter: custom } : {}), ...(memory ? { memory } : {}), ...(scenarioId ? { scenarioId } : {}), timing }),
+          body: JSON.stringify({ characterId, requestId, messages: body.messages, locale: body.locale, ...(custom ? { customCharacter: custom } : {}), ...(memory ? { memory } : {}), ...(scenarioId ? { scenarioId } : {}), ...(creatorState ? { creatorState } : {}), timing }),
           signal: controller.signal,
         });
         // 같은 요청이 아직 처리 중(서버 재시작 등으로 남은 예약)이면 잠시 뒤 자동으로 다시 시도한다
@@ -358,6 +364,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       const reply = typeof res?.reply === 'string' ? res.reply.trim() : '';
       if (!reply) throw new Error(ar ? 'وصل رد فارغ من خدمة المعاينة.' : ja ? 'プレビューサービスから空の返信が届きました。' : zh ? '预览服务返回了空回复。' : 'The preview service returned an empty reply.');
       // 말풍선을 하나씩, 사이사이 '입력 중'을 보여 주며 띄운다 (마지막 말풍선에서 대기 상태 해제)
+      // 상태창: 답장이 온 뒤에만 새 값으로 (실패하면 이전 값 그대로 → 다시 보내도 같은 결과)
+      if (res.creatorState) { const next = res.creatorState; patch(owner, characterId, (t) => ({ ...t, creatorState: next })); }
       const bubbles = splitReply(reply);
       const added: ChatTurn[] = [];
       for (let i = 0; i < bubbles.length; i++) {
@@ -453,7 +461,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       if (t.turns.some((x) => x.role === 'user') || t.scenarioId === scenarioId) return t;
       const opening = openingFor(t.character, localeRef.current, scenarioId);
       const turns: ChatTurn[] = opening ? [{ id: newId(), role: 'assistant', content: opening, createdAt: Date.now() }] : [];
-      return { ...t, scenarioId, turns, memory: undefined, memoryUpto: undefined, updatedAt: Date.now() };
+      return { ...t, scenarioId, turns, memory: undefined, memoryUpto: undefined, creatorState: undefined, updatedAt: Date.now() };
     });
   }, [patch, userId]);
 

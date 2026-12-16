@@ -20,6 +20,7 @@ Nexora의 프롬프트 규칙 모음. 채팅(캐릭터 말투·나레이션·진
 | `src/video/types.ts` | 규칙이 읽는 최소 장면 모양 (`SceneLike`) |
 | `src/creator/writer.ts` | Creator Studio AI 제작 도우미 (사내 LLM): 한 문장 → 캐릭터 시트 전체(`sheetWriterMessages`), 자연어 수정은 바뀐 항목만(`sheetEditorMessages`), AI 작가 인터뷰는 질문 하나씩(`interviewerMessages`). 모든 제작 프롬프트에 `CREATOR_SAFETY_RULES`(19세 이상, 실존 인물 금지). 서버는 결과를 다시 스키마·미성년·실존 인물 검사한다 (api-server `creator/writer.ts`) |
 | `src/chat/creator.ts` | Creator Studio 캐릭터 시트 → 프롬프트: 성향 슬라이더(`traitDirectives`, 0~33 낮음·67~100 높음만 문장으로, 숫자는 넣지 않음), 말투 설정(`styleDirectives`), 추가 항목(`profileLines`, 비밀은 신뢰가 쌓이기 전 말하지 않음), 서사(`scenarioLines`), 키워드북(`pickLore`, 최근 대화에 키워드가 나올 때만 최대 4개·1,200자) |
+| `src/chat/creator-state.ts` | Professional 상태창·조건부 이벤트: 값은 서버가 계산(`advanceCreatorState` — 사용자 메시지의 키워드마다 증감, 최소~최대로 자름, 한 번짜리 이벤트는 한 번만, 반복 이벤트는 조건을 넘어설 때만, 한 답장에 최대 2개). 프롬프트(`stateLines`)에는 지금 값과 이번 답장에서 일어날 일만 넣고, 숫자·'상태'라는 말은 답장에 쓰지 않게 한다 |
 | `src/chat/composer.ts` | 채팅 시스템 프롬프트 조립 (`composeSystemPrompt`): 캐릭터 정체성·말투·언어·관계·기억·시간 감각 |
 | `src/chat/analyzer.ts` | 사용자 메시지 분석 (`analyzeTurn`): 언어, 의도, 감정, 관계, 진도(advance)·친밀 장면(intimate), 미성년·위기 신호 |
 | `src/chat/planner.ts` | 이번 답장 계획 (`planResponse`, `planToDirectives`): 길이 리듬, 질문 여부, 밀당·천천히 받아주기·친밀 장면 이끌기 같은 행동 |

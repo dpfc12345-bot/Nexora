@@ -176,9 +176,22 @@ const memoryText = (max: number) =>
   z.string().max(max * 3).transform((s) =>
     s.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, max));
 /** 기억 메모 + 시간 감각 (답장 요청에 함께 보낸다) */
+/**
+ * Professional 상태창: 대화방마다 앱이 들고 있다가 보내고, 서버가 계산한 새 값을 답장과 함께 돌려준다.
+ * 답장이 실패하면 앱은 이전 값을 그대로 다시 보낸다 (같은 메시지는 같은 결과).
+ */
+export const creatorStateSchema = z.object({
+  vars: z.record(slug, z.number().int().min(-9999).max(9999)).refine((o) => Object.keys(o).length <= 8, 'Too many variables'),
+  /** 이미 일어난 한 번짜리 이벤트 */
+  fired: z.array(slug).max(20),
+}).strict();
+export type CreatorState = z.infer<typeof creatorStateSchema>;
+
 export const chatContextFields = {
   /** Creator Studio: 이 채팅방에서 고른 서사 (캐릭터 시트 scenarios[].id) */
   scenarioId: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,23}$/).optional(),
+  /** Creator Studio: 상태창 값 (변수·이벤트가 있는 캐릭터만) */
+  creatorState: creatorStateSchema.optional(),
   memory: memoryText(CHAT_MEMORY_LIMITS.maxChars).optional(),
   timing: z.object({
     /** 이 대화의 직전 메시지 이후 지난 시간(분) */
@@ -240,6 +253,8 @@ export interface QaChatResponse {
   mode: CompanionMode;
   latencyMs: number;
   meta: QaChatTurnMeta;
+  /** 이번 사용자 메시지를 반영한 상태창 값 (변수·이벤트가 있는 캐릭터만) */
+  creatorState?: CreatorState;
 }
 
 /** 스트리밍(SSE) 이벤트: event: delta | done | error */
