@@ -18,7 +18,7 @@ export type StudioCopy = {
   save: string; saved: string; saving: string; test: string; del: string; delQ: string; cancel: string; need: string;
   syncedNote: string; localNote: string;
   // Beginner
-  aiEdit: string; aiEditPh: string; aiEditRun: string; aiEditing: string; aiEditDone: string; aiEditExamples: string[]; lookChanged: string;
+  aiEdit: string; aiEditSub: string; aiEditPh: string; aiEditRun: string; aiEditing: string; aiEditDone: string; aiEditExamples: string[]; lookChanged: string;
   basics: string; look: string; name: string; age: string; gender: string; job: string; personality: string; bio: string; opening: string; openingHint: string; world: string; none: string;
   // Advanced
   sections: { identity: string; looks: string; character: string; past: string; voice: string; tendency: string; output: string; stories: string; listing: string; publishing: string };
@@ -56,7 +56,7 @@ const ko: StudioCopy = {
   save: '저장', saved: '저장했어요', saving: '저장 중…', test: '대화 테스트', del: '삭제', delQ: '이 캐릭터를 삭제할까요?', cancel: '취소',
   need: '이름, 나이(19세 이상), 성격은 꼭 필요해요.',
   syncedNote: '내 계정에 저장돼요. 모드를 바꿔도 내용은 그대로예요.', localNote: '지금은 이 기기에 저장되고, 연결되면 서버에 올라가요.',
-  aiEdit: 'AI에게 수정 요청', aiEditPh: '예: 조금 더 다정하게, 배경을 뉴욕으로', aiEditRun: '수정하기', aiEditing: 'AI가 고치는 중…', aiEditDone: '반영했어요',
+  aiEdit: 'AI에게 수정 요청', aiEditSub: '위 내용을 먼저 적어 보고, 아쉬운 부분을 말로 부탁하세요. AI가 그 부분만 고쳐요.', aiEditPh: '예: 조금 더 다정하게, 배경을 뉴욕으로', aiEditRun: '수정하기', aiEditing: 'AI가 고치는 중…', aiEditDone: '반영했어요',
   aiEditExamples: ['조금 더 다정하게', '말투를 반말로', '배경을 뉴욕으로', '유머 감각 추가'],
   lookChanged: '외모 설명이 바뀌었어요. 대표 이미지를 다시 만들어 주세요.',
   basics: '기본 정보', look: '외모', name: '이름', age: '나이', gender: '성별', job: '직업', personality: '성격', bio: '소개 · 지금 상황',
@@ -106,7 +106,7 @@ const en: StudioCopy = {
   save: 'Save', saved: 'Saved', saving: 'Saving…', test: 'Test chat', del: 'Delete', delQ: 'Delete this character?', cancel: 'Cancel',
   need: 'Name, age (19+) and personality are required.',
   syncedNote: 'Saved to your account. Switching modes keeps everything.', localNote: 'Saved on this device for now; it uploads when you’re connected.',
-  aiEdit: 'Ask the AI to change it', aiEditPh: 'e.g. a bit warmer, move the story to New York', aiEditRun: 'Apply', aiEditing: 'The AI is editing…', aiEditDone: 'Applied',
+  aiEdit: 'Ask the AI to change it', aiEditSub: 'Fill in the fields above first, then describe what you’d like changed. The AI edits just that.', aiEditPh: 'e.g. a bit warmer, move the story to New York', aiEditRun: 'Apply', aiEditing: 'The AI is editing…', aiEditDone: 'Applied',
   aiEditExamples: ['A bit warmer', 'More casual speech', 'Set it in New York', 'Add a sense of humor'],
   lookChanged: 'The appearance changed. Please make the profile image again.',
   basics: 'Basics', look: 'Look', name: 'Name', age: 'Age', gender: 'Gender', job: 'Occupation', personality: 'Personality', bio: 'About · current situation',
@@ -155,7 +155,7 @@ const ja: StudioCopy = {
   modeHas: { beginner: 'プレビューカード・AIに修正依頼・外見・基本情報(名前・年齢・性格・最初のセリフ)', advanced: 'かんたんの全項目+外見・衣装・性格・好み・過去・秘密・関係・口調・会話傾向・出力スタイル・複数ストーリー・登録情報', professional: '詳細の全項目+キーワードブック・ステータス変数・条件イベント・バージョン履歴と復元・キャラクターカード書き出し' },
   save: '保存', saved: '保存しました', saving: '保存中…', test: '会話テスト', del: '削除', delQ: 'このキャラクターを削除しますか？', cancel: 'キャンセル',
   need: '名前、年齢（19歳以上）、性格は必須です。', syncedNote: 'アカウントに保存されます。モードを変えても内容はそのままです。', localNote: '今はこの端末に保存され、接続するとアップロードされます。',
-  aiEdit: 'AIに修正を頼む', aiEditPh: '例：もう少し優しく、舞台をニューヨークに', aiEditRun: '修正する', aiEditing: 'AIが修正中…', aiEditDone: '反映しました',
+  aiEdit: 'AIに修正を頼む', aiEditSub: 'まず上の項目を書いてから、物足りない部分を言葉で頼んでください。AIがその部分だけ直します。', aiEditPh: '例：もう少し優しく、舞台をニューヨークに', aiEditRun: '修正する', aiEditing: 'AIが修正中…', aiEditDone: '反映しました',
   aiEditExamples: ['もう少し優しく', 'タメ口にする', '舞台をニューヨークに', 'ユーモアを追加'], lookChanged: '見た目の説明が変わりました。プロフィール画像を作り直してください。',
   basics: '基本情報', look: '見た目', name: '名前', age: '年齢', gender: '性別', job: '職業', personality: '性格', bio: '紹介・今の状況', opening: '最初のセリフ', openingHint: '*描写* の後に [名前] : "セリフ" の形式だとWeb小説風になります', world: '世界観', none: 'なし（現実）',
   sections: { identity: '基本情報', looks: '見た目・服装', character: '性格・好み', past: '過去・秘密', voice: '関係・口調', tendency: '会話の傾向', output: '出力スタイル', stories: '物語（複数）', listing: '登録情報', publishing: '公開・権利' },
@@ -190,7 +190,7 @@ const zh: StudioCopy = {
   modeHas: { beginner: '预览卡片 · 让AI修改 · 外貌 · 基本信息(姓名、年龄、性格、第一句台词)', advanced: '简易模式全部内容 + 外貌服装 · 性格喜好 · 过去秘密 · 关系语气 · 对话倾向 · 输出风格 · 多个故事 · 登记信息', professional: '详细模式全部内容 + 关键词设定集 · 状态变量 · 条件事件 · 版本记录与恢复 · 导出角色卡' },
   save: '保存', saved: '已保存', saving: '保存中…', test: '测试对话', del: '删除', delQ: '要删除这个角色吗？', cancel: '取消',
   need: '名字、年龄（19 岁以上）和性格为必填项。', syncedNote: '保存在你的账号中。切换模式内容不变。', localNote: '目前保存在此设备上，连接后会上传。',
-  aiEdit: '让 AI 修改', aiEditPh: '例：更温柔一点，把背景改到纽约', aiEditRun: '修改', aiEditing: 'AI 正在修改…', aiEditDone: '已应用',
+  aiEdit: '让 AI 修改', aiEditSub: '先填写上面的内容，再用一句话说出想改的地方。AI 只修改那一部分。', aiEditPh: '例：更温柔一点，把背景改到纽约', aiEditRun: '修改', aiEditing: 'AI 正在修改…', aiEditDone: '已应用',
   aiEditExamples: ['更温柔一点', '说话更随意', '背景改到纽约', '加点幽默感'], lookChanged: '外貌描述已改变，请重新生成头像。',
   basics: '基本信息', look: '外貌', name: '名字', age: '年龄', gender: '性别', job: '职业', personality: '性格', bio: '简介 · 当前处境', opening: '开场白', openingHint: '*叙述* 后接 [名字] : "台词" 会像网络小说一样显示', world: '世界观', none: '无（现实）',
   sections: { identity: '基本信息', looks: '外貌 · 服装', character: '性格 · 喜好', past: '过去 · 秘密', voice: '关系 · 说话方式', tendency: '对话倾向', output: '输出风格', stories: '故事（多个）', listing: '登记信息', publishing: '公开 · 权利' },
@@ -225,7 +225,7 @@ const ar: StudioCopy = {
   modeHas: { beginner: 'بطاقة معاينة · اطلب من الذكاء الاصطناعي التعديل · المظهر · المعلومات الأساسية', advanced: 'كل ما في الوضع السهل + المظهر والملابس · الشخصية · الماضي والأسرار · العلاقة وأسلوب الكلام · نمط المحادثة · أسلوب الإخراج · قصص متعددة · معلومات النشر', professional: 'كل ما في الوضع المفصل + كتاب المعارف · متغيرات الحالة · الأحداث المشروطة · سجل الإصدارات والاستعادة · تصدير بطاقة الشخصية' },
   save: 'حفظ', saved: 'تم الحفظ', saving: 'جارٍ الحفظ…', test: 'تجربة المحادثة', del: 'حذف', delQ: 'حذف هذه الشخصية؟', cancel: 'إلغاء',
   need: 'الاسم والعمر (19+) والشخصية مطلوبة.', syncedNote: 'محفوظة في حسابك. تغيير الوضع لا يغيّر المحتوى.', localNote: 'محفوظة على هذا الجهاز الآن، وتُرفع عند الاتصال.',
-  aiEdit: 'اطلب من الذكاء الاصطناعي التعديل', aiEditPh: 'مثال: أكثر دفئًا، انقل القصة إلى نيويورك', aiEditRun: 'تطبيق', aiEditing: 'جارٍ التعديل…', aiEditDone: 'تم التطبيق',
+  aiEdit: 'اطلب من الذكاء الاصطناعي التعديل', aiEditSub: 'املأ الحقول أعلاه أولًا، ثم صف ما تريد تغييره. سيعدّل الذكاء الاصطناعي ذلك الجزء فقط.', aiEditPh: 'مثال: أكثر دفئًا، انقل القصة إلى نيويورك', aiEditRun: 'تطبيق', aiEditing: 'جارٍ التعديل…', aiEditDone: 'تم التطبيق',
   aiEditExamples: ['أكثر دفئًا', 'كلام أقل رسمية', 'اجعل المكان نيويورك', 'أضف حس الفكاهة'], lookChanged: 'تغيّر وصف المظهر. أعد إنشاء صورة الملف.',
   basics: 'الأساسيات', look: 'المظهر', name: 'الاسم', age: 'العمر', gender: 'الجنس', job: 'المهنة', personality: 'الشخصية', bio: 'نبذة · الوضع الحالي', opening: 'أول جملة', openingHint: '*سرد* ثم [الاسم] : "كلام" يظهر كرواية', world: 'العالم', none: 'بلا (الواقع)',
   sections: { identity: 'الهوية', looks: 'المظهر · الملابس', character: 'الشخصية · الأذواق', past: 'الماضي · السر', voice: 'العلاقة · الصوت', tendency: 'ميول المحادثة', output: 'أسلوب الرد', stories: 'القصص', listing: 'معلومات العرض', publishing: 'المشاركة · الحقوق' },

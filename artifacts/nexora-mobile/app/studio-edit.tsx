@@ -76,6 +76,9 @@ function cleanSheet(d: SheetDraft): Record<string, unknown> {
     }
     out[k] = v;
   }
+  // 직업·소개는 비워 둬도 된다 (스키마상 빈 글 허용): 빈 칸 때문에 저장이 막히지 않게
+  if (out.occupation === undefined) out.occupation = '';
+  if (out.bio === undefined) out.bio = '';
   return out;
 }
 
@@ -146,6 +149,12 @@ function Editor() {
     } finally { setSaving(false); }
   };
 
+  /** 저장 버튼: 저장한 뒤 스튜디오 '내가 만든 캐릭터'로 가서 저장됐다고 알려 준다 (계속 수정·대화하기는 거기서) */
+  const saveAndLeave = async () => {
+    const id = await save();
+    if (id) router.dismissTo(`/studio?saved=${encodeURIComponent(id)}`);
+  };
+
   const previewSheet = () => { const r = customCharacterSchema.safeParse(cleanSheet({ ...sheet, mode, age: Number(ageText) })); return r.success ? r.data : null; };
 
   const testChat = async () => {
@@ -193,7 +202,7 @@ function Editor() {
       </KeyboardAwareScrollViewCompat>
       <View style={[row, styles.bar, { paddingBottom: insets.bottom + 10, backgroundColor: colors.background, borderColor: colors.glassLine }]}>
         <Button testID="studio-preview-open" kind="ghost" icon="chatbubble-ellipses-outline" label={x.preview.open} onPress={() => setPreviewOpen(true)} disabled={saving} style={{ flex: 1 }} />
-        <Button testID="studio-save" icon={notice ? 'checkmark' : undefined} label={saving ? c.saving : notice ?? c.save} busy={saving} disabled={!dirty && !!savedId} onPress={() => void save()} style={{ flex: 1 }} />
+        <Button testID="studio-save" icon={notice ? 'checkmark' : undefined} label={saving ? c.saving : notice ?? c.save} busy={saving} disabled={!dirty && !!savedId} onPress={() => void saveAndLeave()} style={{ flex: 1 }} />
       </View>
       <PreviewChat open={previewOpen} onClose={() => setPreviewOpen(false)} sheet={previewSheet} onOpenChat={() => { setPreviewOpen(false); void testChat(); }} />
     </View>
@@ -332,6 +341,14 @@ function BeginnerPane(props: PaneProps & { aiWriter: boolean; setSheet: (s: Shee
     <View style={{ gap: 12, marginTop: 14 }}>
       {sheet.name ? <HeroCard sheet={sheet} ageText={ageText} /> : null}
 
+
+      <Section title={c.look} defaultOpen={!sheet.imageUrl} testID="studio-sec-look" icon="color-palette" tint="#ff8fb0">
+        <AiLookMaker gender={sheet.gender ?? 'FEMALE'} prompt={sheet.lookPrompt ?? ''} onPromptChange={(v) => set('lookPrompt', v)} imageUrl={sheet.imageUrl} onImage={(u) => set('imageUrl', u)} />
+      </Section>
+      <Section title={c.basics} defaultOpen={!sheet.name} testID="studio-sec-basics" icon="person" tint="#5cc8ff">
+        <BasicFields {...props} />
+      </Section>
+
       {props.aiWriter ? <View testID="studio-ai-edit-card" style={[styles.preview, styles.aiCard, { backgroundColor: colors.card, borderColor: colors.primaryLine }]}>
         <LinearGradient pointerEvents="none" colors={['rgba(124,58,237,0.22)', 'rgba(242,84,127,0.06)', 'rgba(0,0,0,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
         <Ionicons pointerEvents="none" name="color-wand" size={110} color="#c084fc" style={styles.aiCardArt} />
@@ -341,6 +358,7 @@ function BeginnerPane(props: PaneProps & { aiWriter: boolean; setSheet: (s: Shee
           </LinearGradient>
           <Text style={{ flex: 1, color: colors.foreground, fontSize: 15, fontWeight: W.bold, textAlign: ta }}>{c.aiEdit}</Text>
         </View>
+        <Text style={{ color: colors.mutedForeground, fontSize: 12, lineHeight: 17, marginTop: 6, textAlign: ta }}>{c.aiEditSub}</Text>
         <Field value={request} onChange={setRequest} max={200} placeholder={c.aiEditPh} testID="studio-ai-edit" />
         <View style={[row, { alignItems: 'center', gap: 5, marginTop: 8 }]}>
           <Ionicons name="bulb-outline" size={14} color={colors.accent} />
@@ -354,13 +372,6 @@ function BeginnerPane(props: PaneProps & { aiWriter: boolean; setSheet: (s: Shee
         {result?.look ? <Text style={{ color: colors.destructive, fontSize: 12.5, marginTop: 4, textAlign: ta }}>{c.lookChanged}</Text> : null}
         {error ? <Text accessibilityRole="alert" style={{ color: colors.destructive, fontSize: 13, marginTop: 8, textAlign: ta }}>{error}</Text> : null}
       </View> : null}
-
-      <Section title={c.look} defaultOpen={!sheet.imageUrl} testID="studio-sec-look" icon="color-palette" tint="#ff8fb0">
-        <AiLookMaker gender={sheet.gender ?? 'FEMALE'} prompt={sheet.lookPrompt ?? ''} onPromptChange={(v) => set('lookPrompt', v)} imageUrl={sheet.imageUrl} onImage={(u) => set('imageUrl', u)} />
-      </Section>
-      <Section title={c.basics} defaultOpen={!sheet.name} testID="studio-sec-basics" icon="person" tint="#5cc8ff">
-        <BasicFields {...props} />
-      </Section>
     </View>
   );
 }
@@ -775,7 +786,7 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: 8, height: 48, alignItems: 'center', width: '100%', maxWidth: 560, alignSelf: 'center' },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   wrap: { paddingHorizontal: 16, paddingTop: 6, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopWidth: 1, paddingHorizontal: 16, paddingTop: 10, gap: 10, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopWidth: 1, paddingHorizontal: 16, paddingTop: 10, gap: 10, maxWidth: 560, width: '100%', marginHorizontal: 'auto' },
   preview: { borderWidth: 1, borderRadius: 18, padding: 14 },
   aiCard: { overflow: 'hidden' },
   aiCardArt: { position: 'absolute', right: -14, top: -12, opacity: 0.1, transform: [{ rotate: '-14deg' }] },
