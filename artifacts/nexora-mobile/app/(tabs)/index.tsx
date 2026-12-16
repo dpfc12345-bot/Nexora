@@ -26,11 +26,15 @@ import { MatchOverlay } from '@/components/MatchOverlay';
 import { Avatar, Brand, Chip, Portrait, Shade, Skeleton, StatePanel, W, portraitSource } from '@/components/NexoraUI';
 import { characterVideoSrc, useVideoAvailable } from '@/components/CharacterVideo';
 import { langProps } from '@/lib/text-lang';
+import { useLayout } from '@/hooks/useLayout';
 
 const ALL = '__all__';
 const GAP = 12;
 const PAD = 16;
 const MAX = 640;
+/** PC 웹 본문 최대 폭·카드 최소 폭 */
+const WIDE_MAX = 1280;
+const WIDE_CARD = 230;
 const TOP_INTERESTS = 14;
 
 const tap = () => { if (Platform.OS !== 'web') void Haptics.selectionAsync().catch(() => undefined); };
@@ -76,7 +80,12 @@ function DiscoverInner({ enabled }: { enabled: boolean }) {
   const ko = locale === 'ko';
   const ta = isRTL ? 'right' as const : 'left' as const;
   const row = isRTL ? styles.rowRTL : styles.row;
-  const cardW = (Math.min(width, MAX) - PAD * 2 - GAP) / 2;
+  // PC 웹은 본문이 넓어 3~5열, 모바일은 2열
+  const { wide, contentWidth } = useLayout();
+  const listMax = wide ? WIDE_MAX : MAX;
+  const avail = Math.min(wide ? contentWidth : width, listMax) - PAD * 2;
+  const cols = wide ? Math.max(3, Math.min(5, Math.floor((avail + GAP) / (WIDE_CARD + GAP)))) : 2;
+  const cardW = (avail - GAP * (cols - 1)) / cols;
   const copy = pick(locale, { ar: {
     eyebrow: 'الليلة في JUSTU', hero: 'محادثة جديدة.\nإحساس بالألفة.', heroBody: 'اقرأ ملفاتهم، ثم ابدأ محادثة. كل الشخصيات خيالية ومُنشأة بالذكاء الاصطناعي.',
     search: 'ابحث بالاسم أو المهنة أو الاهتمام', all: 'الكل', gAll: 'الكل', gF: 'نساء', gM: 'رجال', gLabel: 'تصفية حسب جنس الشخصية', continue: 'تابع المحادثة', chat: 'محادثة', profile: 'الملف', video: 'فيديو', play: 'تشغيل الفيديو',
@@ -244,7 +253,7 @@ function DiscoverInner({ enabled }: { enabled: boolean }) {
   // 가입 버튼은 Account 탭에만 둔다. 첫 화면에서는 바로 카드부터 보여 준다.
   const topBar = (
     <View style={[styles.topRow, row]}>
-      <Brand compact />
+      {wide ? <View style={{ width: 28 }} /> : <Brand compact />}
       <AudienceToggle compact={width < 400} />
       {content.features.swipe ? modeToggle : null}
     </View>
@@ -480,17 +489,17 @@ function DiscoverInner({ enabled }: { enabled: boolean }) {
     <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: topInset }}>
       <StatusBar style="light" />
       <FlatList
-        key="grid"
+        key={`grid-${cols}`}
         data={body ? [] : visible}
         keyExtractor={(c) => c.id}
-        numColumns={2}
+        numColumns={cols}
         columnWrapperStyle={[{ gap: GAP }, isRTL && { flexDirection: 'row-reverse' }]}
         ListHeaderComponent={header}
         ListEmptyComponent={body ? <View>{body}</View> : undefined}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, { maxWidth: listMax }]}
         ItemSeparatorComponent={() => <View style={{ height: GAP }} />}
         renderItem={({ item, index }) => (
           <CharacterCard

@@ -8,6 +8,8 @@ import { useContent } from '@/contexts/ContentContext';
 import { pick, useLocale } from '@/contexts/LocaleContext';
 import { useColors } from '@/hooks/useColors';
 import { W } from '@/components/NexoraUI';
+import { SideNav } from '@/components/SideNav';
+import { useLayout } from '@/hooks/useLayout';
 
 export default function TabsLayout() {
   const { threads } = useChat();
@@ -16,13 +18,17 @@ export default function TabsLayout() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const ar = locale === 'ar';
+  // PC 웹: 아래 탭 대신 왼쪽(아랍어는 오른쪽) 메뉴
+  const { wide } = useLayout();
 
   const webBottom = Platform.OS === 'web' ? Math.max(insets.bottom, 6) : insets.bottom;
   const activeChats = threads.length;
   return (
     <Tabs
+      tabBar={wide ? (props) => <SideNav {...props} /> : undefined}
       screenOptions={{
         headerShown: false,
+        tabBarPosition: wide ? (ar ? 'right' : 'left') : 'bottom',
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.mutedForeground,
         tabBarStyle: {
