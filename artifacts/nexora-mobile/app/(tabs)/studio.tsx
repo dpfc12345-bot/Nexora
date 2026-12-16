@@ -52,11 +52,11 @@ function StudioInner() {
   const blue = audience.mode === 'FOR_HIM';
 
   const copy = pick(locale, {
-    ko: { mine: '내가 만든 캐릭터', mineSub: '나만 볼 수 있어요', create: '새로 만들기', edit: '수정', private: '비공개', title: '스튜디오', studio: 'JUSTU 스튜디오', bio: 'JUSTU가 직접 만든 오리지널 세계관과 캐릭터예요.', works: '작품', chars: '캐릭터', worlds: '오리지널 세계관', worldsSub: '이야기 속으로 들어가 보세요', ranking: '스튜디오 캐릭터', rankingSub: '내 취향 순', error: '스튜디오를 불러오지 못했어요', retry: '다시 시도', open: '세계관 열기', profile: '프로필' },
-    ja: { mine: 'マイキャラクター', mineSub: '自分だけに表示されます', create: '新規作成', edit: '編集', private: '非公開', title: 'スタジオ', studio: 'JUSTU スタジオ', bio: 'JUSTUが手がけたオリジナルの世界観とキャラクター。', works: '作品', chars: 'キャラクター', worlds: 'オリジナル世界観', worldsSub: '物語の中へ飛び込もう', ranking: 'スタジオのキャラクター', rankingSub: 'あなた好み順', error: 'スタジオを読み込めませんでした', retry: '再試行', open: '世界観を開く', profile: 'プロフィール' },
-    zh: { mine: '我创建的角色', mineSub: '仅自己可见', create: '新建', edit: '编辑', private: '私密', title: '工作室', studio: 'JUSTU 工作室', bio: '由 JUSTU 亲自打造的原创世界观和角色。', works: '作品', chars: '角色', worlds: '原创世界观', worldsSub: '走进故事里吧', ranking: '工作室角色', rankingSub: '按你的喜好排序', error: '工作室加载失败', retry: '重试', open: '打开世界观', profile: '资料' },
-    ar: { mine: 'شخصياتي', mineSub: 'مرئية لك فقط', create: 'أنشئ جديدة', edit: 'تعديل', private: 'خاص', title: 'الاستوديو', studio: 'استوديو JUSTU', bio: 'عوالم وشخصيات أصلية صنعها فريق JUSTU.', works: 'أعمال', chars: 'شخصيات', worlds: 'عوالم أصلية', worldsSub: 'ادخل إلى القصة', ranking: 'شخصيات الاستوديو', rankingSub: 'حسب تفضيلك', error: 'تعذّر تحميل الاستوديو', retry: 'إعادة المحاولة', open: 'افتح العالم', profile: 'الملف' },
-    en: { mine: 'My characters', mineSub: 'Only you can see these', create: 'Create new', edit: 'Edit', private: 'Private', title: 'Studio', studio: 'JUSTU Studio', bio: 'Original worlds and characters made by JUSTU.', works: 'Works', chars: 'Characters', worlds: 'Original worlds', worldsSub: 'Step into the story', ranking: 'Studio characters', rankingSub: 'Picked for you', error: 'Studio could not load', retry: 'Try again', open: 'Open world', profile: 'Profile' },
+    ko: { mine: '내가 만든 캐릭터', mineSub: '공개 신청 전까지는 나만 볼 수 있어요', create: '새로 만들기', edit: '수정', private: '비공개', status: { PRIVATE: '비공개', PENDING: '심사 중', PUBLISHED: '공개', REJECTED: '반려' }, unsynced: '업로드 대기', title: '스튜디오', studio: 'JUSTU 스튜디오', bio: 'JUSTU가 직접 만든 오리지널 세계관과 캐릭터예요.', works: '작품', chars: '캐릭터', worlds: '오리지널 세계관', worldsSub: '이야기 속으로 들어가 보세요', ranking: '스튜디오 캐릭터', rankingSub: '내 취향 순', error: '스튜디오를 불러오지 못했어요', retry: '다시 시도', open: '세계관 열기', profile: '프로필' },
+    ja: { mine: 'マイキャラクター', mineSub: '公開申請するまで自分だけに表示されます', create: '新規作成', edit: '編集', private: '非公開', status: { PRIVATE: '非公開', PENDING: '審査中', PUBLISHED: '公開', REJECTED: '差し戻し' }, unsynced: 'アップロード待ち', title: 'スタジオ', studio: 'JUSTU スタジオ', bio: 'JUSTUが手がけたオリジナルの世界観とキャラクター。', works: '作品', chars: 'キャラクター', worlds: 'オリジナル世界観', worldsSub: '物語の中へ飛び込もう', ranking: 'スタジオのキャラクター', rankingSub: 'あなた好み順', error: 'スタジオを読み込めませんでした', retry: '再試行', open: '世界観を開く', profile: 'プロフィール' },
+    zh: { mine: '我创建的角色', mineSub: '申请公开前仅自己可见', create: '新建', edit: '编辑', private: '私密', status: { PRIVATE: '私密', PENDING: '审核中', PUBLISHED: '已公开', REJECTED: '已驳回' }, unsynced: '等待上传', title: '工作室', studio: 'JUSTU 工作室', bio: '由 JUSTU 亲自打造的原创世界观和角色。', works: '作品', chars: '角色', worlds: '原创世界观', worldsSub: '走进故事里吧', ranking: '工作室角色', rankingSub: '按你的喜好排序', error: '工作室加载失败', retry: '重试', open: '打开世界观', profile: '资料' },
+    ar: { mine: 'شخصياتي', mineSub: 'مرئية لك فقط حتى تطلب النشر', create: 'أنشئ جديدة', edit: 'تعديل', private: 'خاص', status: { PRIVATE: 'خاص', PENDING: 'قيد المراجعة', PUBLISHED: 'منشورة', REJECTED: 'مرفوضة' }, unsynced: 'بانتظار الرفع', title: 'الاستوديو', studio: 'استوديو JUSTU', bio: 'عوالم وشخصيات أصلية صنعها فريق JUSTU.', works: 'أعمال', chars: 'شخصيات', worlds: 'عوالم أصلية', worldsSub: 'ادخل إلى القصة', ranking: 'شخصيات الاستوديو', rankingSub: 'حسب تفضيلك', error: 'تعذّر تحميل الاستوديو', retry: 'إعادة المحاولة', open: 'افتح العالم', profile: 'الملف' },
+    en: { mine: 'My characters', mineSub: 'Only you can see these until you publish', create: 'Create new', edit: 'Edit', private: 'Private', status: { PRIVATE: 'Private', PENDING: 'In review', PUBLISHED: 'Public', REJECTED: 'Rejected' }, unsynced: 'Not uploaded', title: 'Studio', studio: 'JUSTU Studio', bio: 'Original worlds and characters made by JUSTU.', works: 'Works', chars: 'Characters', worlds: 'Original worlds', worldsSub: 'Step into the story', ranking: 'Studio characters', rankingSub: 'Picked for you', error: 'Studio could not load', retry: 'Try again', open: 'Open world', profile: 'Profile' },
   });
 
   const characters = useMemo(() => charactersForAudience(discovery.data ?? [], audience.mode), [discovery.data, audience.mode]);
@@ -88,7 +88,7 @@ function StudioInner() {
         ))}
       </View>
 
-      {/* 내가 만들기: 직접 만든 캐릭터 (이 기기에 저장, 나만 보기) */}
+      {/* 내가 만든 캐릭터: 계정(서버)에 저장, 공개 신청 전까지는 나만 보기 */}
       <View style={[row, styles.sectionHead]}>
         <Text style={[styles.section, { color: colors.foreground }]}>{copy.mine}</Text>
         <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{copy.mineSub}</Text>
@@ -107,13 +107,16 @@ function StudioInner() {
               <Portrait portrait={m.portrait ?? ''} name={m.name} uri={mediaUri(m.imageUrl)} />
               <Shade />
             </Pressable>
-            <Pressable testID={`studio-edit-${m.id}`} accessibilityRole="button" accessibilityLabel={copy.edit} hitSlop={6} onPress={() => router.push(`/studio-create?id=${encodeURIComponent(m.id)}`)}
+            <Pressable testID={`studio-edit-${m.id}`} accessibilityRole="button" accessibilityLabel={copy.edit} hitSlop={6} onPress={() => router.push(`/studio-edit?id=${encodeURIComponent(m.id)}`)}
               style={[styles.editBtn, { backgroundColor: colors.imageBadge, borderColor: colors.glassLine }, isRTL ? { left: 6 } : { right: 6 }]}>
               <Ionicons name="pencil" size={13} color={colors.onImage} />
             </Pressable>
+            <View testID={`studio-status-${m.id}`} pointerEvents="none" style={[styles.badge, { backgroundColor: m.status === 'PUBLISHED' ? colors.primary : m.status === 'REJECTED' ? colors.destructive : colors.imageBadge, borderColor: colors.glassLine }, isRTL ? { right: 6 } : { left: 6 }]}>
+              <Text style={{ color: colors.onImage, fontSize: 10, fontWeight: W.bold }}>{m.dirty ? copy.unsynced : (copy.status as Record<string, string>)[m.status ?? 'PRIVATE'] ?? copy.private}</Text>
+            </View>
             <View pointerEvents="none" style={{ position: 'absolute', left: 8, right: 8, bottom: 8 }}>
               <Text numberOfLines={1} style={{ color: colors.onImage, fontSize: 13.5, fontWeight: W.bold, textAlign: ta }}>{m.name}</Text>
-              <Text numberOfLines={1} style={{ color: colors.onImageMuted, fontSize: 11, textAlign: ta }}>{m.occupation || copy.private}</Text>
+              <Text numberOfLines={1} style={{ color: colors.onImageMuted, fontSize: 11, textAlign: ta }}>{m.status === 'REJECTED' && m.reviewNote ? m.reviewNote : m.occupation || copy.private}</Text>
             </View>
           </View>
         ))}
@@ -229,6 +232,7 @@ const styles = StyleSheet.create({
   mineCard: { width: 108, height: 144, borderRadius: 16, overflow: 'hidden' },
   createCard: { borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', padding: 8 },
   plus: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  badge: { position: 'absolute', top: 7, borderWidth: 1, borderRadius: 9, paddingHorizontal: 6, paddingVertical: 2 },
   editBtn: { position: 'absolute', top: 6, width: 26, height: 26, borderRadius: 13, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   rank: { position: 'absolute', top: 6, color: '#fff', fontSize: 34, fontWeight: W.bold, fontStyle: 'italic', textShadowColor: 'rgba(0,0,0,0.55)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },
   cardInfo: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 11 },

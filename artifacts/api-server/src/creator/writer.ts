@@ -129,6 +129,10 @@ export function sheetBlockReason(c: CustomCharacter): CreatorBlockedReason | und
   return undefined;
 }
 
+/** 실패 이유만 남긴다 (사용자 글·생성된 내용은 로그에 쓰지 않는다) */
+const warn = (stage: string, why: string) => console.warn(`[creator] ${stage} failed: ${why}`);
+const issuesOf = (e: { issues: { path: PropertyKey[]; code: string }[] }) => e.issues.slice(0, 5).map((i) => `${i.path.map(String).join('.') || '(root)'}:${i.code}`).join(', ');
+
 export interface CreatorWriterDeps { llm: LlmAdapter }
 
 export function createCreatorWriter({ llm }: CreatorWriterDeps) {
@@ -136,13 +140,20 @@ export function createCreatorWriter({ llm }: CreatorWriterDeps) {
   const realPersonGate = async (text: string, signal?: AbortSignal): Promise<CreatorBlockedReason | undefined> => {
     try {
       return (await checkRealPerson(llm, text, [], signal)) === 'real_person' ? 'real_person' : undefined;
-    } catch {
+    } catch (e) {
+      warn('real-person check', e instanceof Error ? e.name : 'error');
       return 'failed';
     }
   };
 
-  return {
+  const writer = {
     async generate(input: CreatorGenerateRequest, signal?: AbortSignal): Promise<CreatorGenerateResponse> {
+      const first = await writer.generateOnce(input, signal);
+      // 형식이 깨진 답(JSON 아님·필수 항목 누락)은 한 번만 다시 쓴다. 안전 판정(minor/real_person)은 다시 시도하지 않는다.
+      return 'blocked' in first && first.blocked === 'failed' && !signal?.aborted ? writer.generateOnce(input, signal) : first;
+    },
+
+    async generateOnce(input: CreatorGenerateRequest, signal?: AbortSignal): Promise<CreatorGenerateResponse> {
       const said = [input.idea, ...(input.interview ?? []).filter((m) => m.role === 'user').map((m) => m.content)].join('\n');
       const pre = inputBlockReason(said) ?? (await realPersonGate(said, signal));
       if (pre) return { blocked: pre };
@@ -157,11 +168,11 @@ export function createCreatorWriter({ llm }: CreatorWriterDeps) {
       const json = readJsonObject(result.content);
       const blocked = blockedOf(json);
       if (blocked) return { blocked };
-      if (!json) return { blocked: 'failed' };
+      if (!json) { warn('generate', 'not json'); return { blocked: 'failed' }; }
       const candidate = sanitizeSheet(json, { gender: input.gender ?? 'FEMALE', age: 25, mode: 'beginner', style: { narration: 'story' } });
       if (typeof candidate.age === 'number' && candidate.age < 19) return { blocked: 'minor' };
       const parsed = customCharacterSchema.safeParse(candidate);
-      if (!parsed.success) return { blocked: 'failed' };
+      if (!parsed.success) { warn('generate', issuesOf(parsed.error)); return { blocked: 'failed' }; }
       const after = sheetBlockReason(parsed.data);
       return after ? { blocked: after } : { data: parsed.data };
     },
@@ -175,12 +186,12 @@ export function createCreatorWriter({ llm }: CreatorWriterDeps) {
       const blocked = blockedOf(json);
       if (blocked) return { blocked };
       const changes = json?.changes && typeof json.changes === 'object' ? (json.changes as Record<string, unknown>) : null;
-      if (!changes) return { blocked: 'failed' };
+      if (!changes) { warn('edit', 'no changes object'); return { blocked: 'failed' }; }
       const allowed = Object.fromEntries(Object.entries(changes).filter(([k]) => (AI_EDITABLE as readonly string[]).includes(k)));
       const candidate = sanitizeSheet(allowed, sheet);
       if (typeof candidate.age === 'number' && candidate.age < 19) return { blocked: 'minor' };
       const parsed = customCharacterSchema.safeParse(candidate);
-      if (!parsed.success) return { blocked: 'failed' };
+      if (!parsed.success) { warn('edit', issuesOf(parsed.error)); return { blocked: 'failed' }; }
       const after = sheetBlockReason(parsed.data);
       if (after) return { blocked: after };
       const before = sheet as Record<string, unknown>;
@@ -202,6 +213,7 @@ export function createCreatorWriter({ llm }: CreatorWriterDeps) {
       return { reply, ready: json?.ready === true };
     },
   };
+  return writer;
 }
 
 export type CreatorWriter = ReturnType<typeof createCreatorWriter>;

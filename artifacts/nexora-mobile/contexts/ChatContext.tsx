@@ -65,6 +65,8 @@ export type ChatThread = {
   /** memory 가 turns[0 .. memoryUpto) 까지 담고 있다 */
   memoryUpto?: number;
   videos?: ChatVideo[];
+  /** 내가 만든 캐릭터: 고른 이야기(시나리오) ID. 없으면 첫 이야기 */
+  scenarioId?: string;
 };
 
 type ChatContextValue = {
@@ -76,6 +78,8 @@ type ChatContextValue = {
   cancel: (characterId: string) => void;
   /** 영상 추가·갱신 (같은 ID 면 덮어쓴다) */
   upsertVideo: (characterId: string, video: ChatVideo) => void;
+  /** 대화를 시작하기 전(사용자 메시지 없음)에만: 이야기를 고르면 오프닝 대사도 그 이야기 것으로 바뀐다 */
+  chooseScenario: (characterId: string, scenarioId: string) => void;
   isGuest: boolean;
   guestTrial: GuestTrial | null;
   guestTrialLoading: boolean;
@@ -109,8 +113,12 @@ export function memoryRange(turnCount: number, upto = 0): { start: number; end: 
  * (user/assistant 가 번갈아 와야 하는 LLM 템플릿 대비). 최근 limit 개만.
  */
 /** 앱 언어에 맞는 오프닝 대사 (그 언어 대사가 없으면 없음) */
-function openingFor(c: ChatCharacterSnapshot, locale: string): string | undefined {
-  if (c.custom) return c.custom.openingLine;
+function openingFor(c: ChatCharacterSnapshot, locale: string, scenarioId?: string): string | undefined {
+  if (c.custom) {
+    // 서버(customPersona)와 같은 규칙: 고른 이야기 → 첫 이야기, 그 이야기의 첫 장면이 오프닝 대사보다 우선
+    const scenario = c.custom.scenarios?.find((s) => s.id === scenarioId) ?? c.custom.scenarios?.[0];
+    return scenario?.opening || c.custom.openingLine;
+  }
   return locale === 'ko' ? c.ko?.openingLine : locale === 'ja' ? c.ja?.openingLine : locale === 'zh' ? c.zh?.openingLine : locale === 'ar' ? c.ar?.openingLine : locale === 'en' ? c.openingLine : undefined;
 }
 
@@ -293,6 +301,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     const zh = requestedLocale === 'zh';
     const custom = storeRef.current.threads[characterId]?.character.custom;
     const memory = storeRef.current.threads[characterId]?.memory;
+    const scenarioId = custom ? storeRef.current.threads[characterId]?.scenarioId : undefined;
     // 시간 감각: 직전 메시지 이후 지난 시간 + 사용자 현지 시각
     const now = new Date();
     const last = turns[turns.length - 1];
@@ -310,6 +319,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       companionGender: storeRef.current.threads[characterId]?.character.gender === 'MALE' ? 'male' : 'female',
       ...(custom ? { customCharacter: custom } : {}),
       ...(memory ? { memory } : {}),
+      ...(scenarioId ? { scenarioId } : {}),
       timing,
     };
     try {
@@ -319,7 +329,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         if (controller.signal.aborted) return;
         const send = () => apiRequest('v1/guest/chat', {
           method: 'POST',
-          body: JSON.stringify({ characterId, requestId, messages: body.messages, locale: body.locale, ...(custom ? { customCharacter: custom } : {}), ...(memory ? { memory } : {}), timing }),
+          body: JSON.stringify({ characterId, requestId, messages: body.messages, locale: body.locale, ...(custom ? { customCharacter: custom } : {}), ...(memory ? { memory } : {}), ...(scenarioId ? { scenarioId } : {}), timing }),
           signal: controller.signal,
         });
         // 같은 요청이 아직 처리 중(서버 재시작 등으로 남은 예약)이면 잠시 뒤 자동으로 다시 시도한다
@@ -395,10 +405,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         ...(character.custom ? { custom: character.custom } : {}),
       };
       // 오프닝 대사: 영어/한국어 화면에서 해당 언어로 (아랍어 대사는 아직 없음).
-      const opening = openingFor(character, localeRef.current);
+      const opening = openingFor(character, localeRef.current, existing?.scenarioId);
       if (existing) {
         // 대화를 시작한 뒤에 오프닝 대사가 생긴 캐릭터: 첫 메시지로 맨 위에 넣는다 (캐릭터가 먼저 말을 건다).
-        if (opening && !openingFor(existing.character, localeRef.current) && existing.turns[0]?.role !== 'assistant') {
+        if (opening && !openingFor(existing.character, localeRef.current, existing.scenarioId) && existing.turns[0]?.role !== 'assistant') {
           const first = existing.turns[0]?.createdAt ?? Date.now();
           return { owner: userId, threads: { ...prev.threads, [character.id]: { ...existing, character: snapshot, turns: [{ id: newId(), role: 'assistant', content: opening, createdAt: first - 1 }, ...existing.turns] } } };
         }
@@ -433,6 +443,16 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     void request(userId, characterId, thread.turns, thread.guestRequestId, thread.requestLocale);
   }, [patch, request, userId]);
 
+  const chooseScenario = useCallback((characterId: string, scenarioId: string) => {
+    if (!userId) return;
+    patch(userId, characterId, (t) => {
+      if (t.turns.some((x) => x.role === 'user') || t.scenarioId === scenarioId) return t;
+      const opening = openingFor(t.character, localeRef.current, scenarioId);
+      const turns: ChatTurn[] = opening ? [{ id: newId(), role: 'assistant', content: opening, createdAt: Date.now() }] : [];
+      return { ...t, scenarioId, turns, memory: undefined, memoryUpto: undefined, updatedAt: Date.now() };
+    });
+  }, [patch, userId]);
+
   const cancel = useCallback((characterId: string) => {
     controllers.current[characterId]?.abort();
     delete controllers.current[characterId];
@@ -454,7 +474,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     return {
       threads: Object.values(visible).filter((t) => t.turns.length > 0).sort((a, b) => b.updatedAt - a.updatedAt),
       getThread: (id) => visible[id],
-      ensureThread, send, retry, cancel, upsertVideo,
+      ensureThread, send, retry, cancel, upsertVideo, chooseScenario,
       isGuest,
       guestTrial: trialQuery.data ?? null,
       guestTrialLoading: trialQuery.isPending,
@@ -462,7 +482,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       trialExhausted: isGuest && trialQuery.data?.remaining === 0,
       refreshGuestTrial: async () => { await trialQuery.refetch(); },
     };
-  }, [store, userId, ensureThread, send, retry, cancel, upsertVideo, isGuest, trialQuery.data, trialQuery.isPending, trialQuery.error, trialQuery.refetch]);
+  }, [store, userId, ensureThread, send, retry, cancel, upsertVideo, chooseScenario, isGuest, trialQuery.data, trialQuery.isPending, trialQuery.error, trialQuery.refetch]);
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }

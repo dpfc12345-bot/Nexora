@@ -20,6 +20,7 @@ import { TypingText } from '@/components/TypingText';
 import { VideoBubble, VideoSheet, useVideoPolling, videoOpenLabel } from '@/components/ChatVideo';
 import { VideoFab } from '@/components/VideoPlayer';
 import type { ChatTurn, ChatVideo } from '@/contexts/ChatContext';
+import { STUDIO_COPY } from '@/components/studio-copy';
 
 export default function ChatScreen() {
   const params = useLocalSearchParams<{ id: string }>();
@@ -192,6 +193,16 @@ export default function ChatScreen() {
       </> : null}
         </View>
       </View>
+      {id && myChar && (myChar.scenarios?.length ?? 0) >= 2 && !turns.some((t) => t.role === 'user') ? (
+        <View testID="chat-story-picker" style={{ marginTop: 14, gap: 7 }}>
+          <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: W.semibold, textAlign: ta }}>{STUDIO_COPY[locale].pickStory}</Text>
+          <View style={[row, { flexWrap: 'wrap', gap: 8 }]}>
+            {myChar.scenarios!.map((s) => (
+              <Chip key={s.id} testID={`chat-story-${s.id}`} label={s.title} selected={(thread?.scenarioId ?? myChar.scenarios![0]!.id) === s.id} onPress={() => chat.chooseScenario(id, s.id)} />
+            ))}
+          </View>
+        </View>
+      ) : null}
       {turns.length === 0 && (
         <View style={{ marginTop: 14, gap: 7 }}>
           <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: W.semibold, textAlign: ta }}>{copy.ask}</Text>
@@ -214,7 +225,7 @@ export default function ChatScreen() {
           <Pressable testID="chat-back" accessibilityRole="button" accessibilityLabel={copy.back} onPress={goBack} style={styles.iconBtn}>
             <Ionicons name={isRTL ? 'chevron-forward' : 'chevron-back'} size={24} color={colors.foreground} />
           </Pressable>
-          <Pressable testID="chat-open-profile" accessibilityRole="button" accessibilityLabel={`${copy.profile}, ${name}`} onPress={() => router.push(isMyCharacterId(snapshot.id) ? `/studio-create?id=${encodeURIComponent(snapshot.id)}` : `/profile/${snapshot.id}`)} style={[styles.headerId, row]}>
+          <Pressable testID="chat-open-profile" accessibilityRole="button" accessibilityLabel={`${copy.profile}, ${name}`} onPress={() => router.push(isMyCharacterId(snapshot.id) ? `/studio-edit?id=${encodeURIComponent(snapshot.id)}` : `/profile/${snapshot.id}`)} style={[styles.headerId, row]}>
             <Avatar portrait={snapshot.portrait} name={name} size={36} ring={pending} uri={mediaUri(myChar?.imageUrl ?? snapshot.imageUrl)} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text numberOfLines={1} style={{ color: colors.foreground, fontWeight: W.semibold, fontSize: 16, textAlign: ta }}>{name}</Text>
