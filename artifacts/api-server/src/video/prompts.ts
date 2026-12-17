@@ -100,6 +100,13 @@ export function formatVideoPrompt(model: VideoModelId, scene: VideoScene): { pro
     case 'minimax':
       // MiniMax 도 Vivix 처럼 자연스러운 문장 프롬프트를 잘 따른다
       return { prompt: vivixPrompt(scene, VIDEO_CLOSING.minimax) };
+    case 'pruna':
+    case 'vidu':
+    case 'pixverse':
+    case 'magi':
+    case 'kling':
+      // 새 업체들도 같은 자연어 장면 프롬프트를 쓴다 (규칙은 모든 업체 공통)
+      return { prompt: vivixPrompt(scene, VIDEO_CLOSING[model]) };
   }
 }
 

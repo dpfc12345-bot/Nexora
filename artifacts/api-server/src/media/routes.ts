@@ -5,6 +5,7 @@ import { getAuthenticatedUser, requireSession } from '../auth/session';
 import { rateLimitPerMinute, sendError } from '../http/middleware';
 import { mockMediaSvg, type MediaProvider } from './provider';
 import { toMediaGeneration, type CreditStore } from './store';
+import { promptBlockReason } from '../video/prompts';
 
 export interface MediaDependencies {
   credits: CreditStore;
@@ -65,6 +66,9 @@ export function mediaRouter(auth: AuthDependencies, deps: MediaDependencies): Ro
     // 업체 미연결: 크레딧을 건드리지 않고 거절
     if (deps.provider.name === 'none') return sendError(res, 503, 'MEDIA_PROVIDER_NOT_CONNECTED', 'AI generation is not connected yet.');
     const body = parsed.data;
+    // 미성년·실존 인물(딥페이크) 외모는 업체에 보내기 전에, 크레딧을 건드리지 않고 거절
+    const blocked = promptBlockReason(body.prompt);
+    if (blocked) return sendError(res, 400, blocked === 'minor' ? 'MEDIA_MINOR_BLOCKED' : 'MEDIA_REAL_PERSON_BLOCKED', blocked === 'minor' ? 'Characters must be adults.' : 'Real people or lookalikes cannot be generated.');
     const user = getAuthenticatedUser(res.locals);
     const cost = deps.costs[body.kind];
     const reservation = await deps.credits.reserve(user.id, {

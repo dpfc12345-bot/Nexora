@@ -1,4 +1,8 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import type { MediaKind } from '@nexora/shared';
+import { lookImagePrompt } from '@nexora/prompt-rules';
 
 /**
  * 외부 이미지·영상 생성 업체 어댑터.
@@ -34,9 +38,61 @@ export class UnconfiguredMediaProvider implements MediaProvider {
   async generate(): Promise<{ url: string }> { throw new Error('No media provider is configured'); }
 }
 
-export function createMediaProvider(env: { MEDIA_PROVIDER?: 'none' | 'mock' }): MediaProvider {
+/**
+ * Grok Imagine (xAI) 이미지 생성. 2026-12-17 문서 확인 (docs.grok.com → images/generation)
+ *   POST https://api.x.ai/v1/images/generations   Authorization: Bearer <키>   (동기, 1장 $0.04)
+ * 결과 주소는 임시라 b64_json 으로 받아 바로 우리 저장소(/v1/files/…)에 저장한다.
+ * 이미지 전용 (영상 외모 생성은 거절 → 크레딧 환불).
+ */
+export class XaiImageProvider implements MediaProvider {
+  readonly name = 'xai';
+  private readonly base: string;
+  private readonly fetch: typeof fetch;
+  constructor(private readonly opts: { apiKey: string; model: string; uploadsDir: string; baseUrl?: string; fetchImpl?: typeof fetch }) {
+    this.base = (opts.baseUrl ?? 'https://api.x.ai/v1').replace(/\/+$/, '');
+    this.fetch = opts.fetchImpl ?? fetch;
+  }
+  async generate(input: MediaGenerateInput, signal?: AbortSignal): Promise<{ url: string }> {
+    if (input.kind !== 'image') throw new Error('xai: only images are supported');
+    const res = await this.fetch(`${this.base}/images/generations`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${this.opts.apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: this.opts.model,
+        prompt: lookImagePrompt(input),
+        n: 1,
+        aspect_ratio: '3:4',
+        response_format: 'b64_json',
+        user: input.id,
+      }),
+      signal: signal ?? AbortSignal.timeout(120_000),
+    });
+    type Body = { data?: { b64_json?: string; mime_type?: string }[] };
+    const body = (await res.json().catch(() => null)) as Body | null;
+    // 업체 메시지는 로그에 남기지 않는다 (프롬프트가 들어 있을 수 있다)
+    if (!res.ok) throw new Error(`xai images/generations failed: HTTP ${res.status}`);
+    const item = body?.data?.[0];
+    if (!item?.b64_json) throw new Error('xai: no image (maybe filtered by moderation)');
+    const ext = item.mime_type === 'image/png' ? 'png' : item.mime_type === 'image/webp' ? 'webp' : 'jpg';
+    const name = `look-${randomUUID().replace(/-/g, '')}.${ext}`;
+    await mkdir(this.opts.uploadsDir, { recursive: true });
+    await writeFile(path.join(this.opts.uploadsDir, name), Buffer.from(item.b64_json, 'base64'));
+    return { url: `/v1/files/${name}` };
+  }
+}
+
+export function createMediaProvider(
+  env: { MEDIA_PROVIDER?: 'none' | 'mock' | 'xai'; XAI_API_KEY?: string; XAI_IMAGE_MODEL?: string; XAI_BASE_URL?: string },
+  deps: { uploadsDir?: string } = {},
+): MediaProvider {
   switch (env.MEDIA_PROVIDER ?? 'none') {
     case 'mock': return new MockMediaProvider();
+    case 'xai':
+      if (!env.XAI_API_KEY || !deps.uploadsDir) return new UnconfiguredMediaProvider();
+      return new XaiImageProvider({
+        apiKey: env.XAI_API_KEY, model: env.XAI_IMAGE_MODEL ?? 'grok-imagine-image-2.0', uploadsDir: deps.uploadsDir,
+        ...(env.XAI_BASE_URL ? { baseUrl: env.XAI_BASE_URL } : {}),
+      });
     case 'none':
     default: return new UnconfiguredMediaProvider();
   }

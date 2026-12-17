@@ -20,6 +20,7 @@ import { createMemoryService } from './memory/service';
 import { createVideoProvider } from './video/provider';
 import { createVideoJobStore } from './video/store';
 import { createVideoService } from './video/service';
+import { saveVideoFile } from './video/result-file';
 import { createCreatorStore } from './creator/store';
 import { startPublishedCache } from './creator/published';
 
@@ -59,6 +60,8 @@ const video = createVideoService({
   store: createVideoJobStore(prisma),
   dailyLimit: env.VIDEO_DAILY_LIMIT,
   unlimited: env.VIDEO_UNLIMITED,
+  // 업체 결과 주소는 금방 막히므로 완성된 영상은 우리 저장소(/v1/files/…)로 받아 둔다
+  saveResult: (jobId, res) => saveVideoFile(uploadsDir, jobId, res),
 });
 if (env.VIDEO_UNLIMITED) console.warn(`[video] daily limit OFF (VIDEO_UNLIMITED=true, provider ${env.VIDEO_PROVIDER})`);
 
@@ -73,7 +76,7 @@ const app = createApp({
   people: createPeopleStore(prisma),
   media: {
     credits: createCreditStore(prisma),
-    provider: createMediaProvider(env),
+    provider: createMediaProvider(env, { uploadsDir }),
     // 단가는 어드민 > 설정에서 바꾼다 (요청마다 현재 값을 읽는다)
     costs: {
       get image() { return appSettings().operations.mediaImageCredits; },

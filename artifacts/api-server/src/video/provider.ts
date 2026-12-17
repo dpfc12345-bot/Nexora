@@ -1,6 +1,10 @@
 import { VIDEO_ASPECT_RATIOS, VIDEO_DURATIONS, type VideoAspectRatio, type VideoModelId, type VideoModelInfo, type VideoResolution } from '@nexora/shared';
 import { VivixVideoProvider } from './vivix';
 import { MinimaxVideoProvider, minimaxModelInfo } from './minimax';
+import {
+  KlingVideoProvider, MagiVideoProvider, PixverseVideoProvider, PrunaVideoProvider, ViduVideoProvider, WanVideoProvider,
+  klingModelInfo, magiModelInfo, pixverseModelInfo, prunaModelInfo, viduModelInfo, wanModelInfo,
+} from './vendors';
 
 /**
  * 외부 영상 생성 업체 어댑터 (Vivix, MiniMax 등).
@@ -46,6 +50,8 @@ export interface VideoProvider {
   status(job: VideoJobRef, signal?: AbortSignal): Promise<VideoProviderStatus>;
   /** 이 모델을 실제로 만드는 업체 이름 (작업에 기록). 업체가 하나면 name 과 같다 */
   nameFor?(model: VideoModelId): string;
+  /** 결과 파일 받기 (받을 때 인증이 필요한 업체만. 없으면 그냥 주소로 받는다) */
+  download?(url: string, job: VideoJobRef, signal?: AbortSignal): Promise<Response>;
 }
 
 /**
@@ -75,7 +81,10 @@ export function vivixModelInfo(providerModel: string, defaultResolution: VideoRe
   };
 }
 
-const BASE_MODELS: Omit<VideoModelInfo, 'providerModel'>[] = [vivixModelInfo('vivix-w1.2'), minimaxModelInfo('MiniMax-H3-Lite')];
+const BASE_MODELS: Omit<VideoModelInfo, 'providerModel'>[] = [
+  vivixModelInfo('vivix-w1.2'), minimaxModelInfo('MiniMax-H3-Lite'),
+  prunaModelInfo(), viduModelInfo(), pixverseModelInfo(), magiModelInfo(), klingModelInfo(), wanModelInfo(),
+];
 
 /** 비용 0. 몇 초 뒤 '완료'되고, 이 API 가 그린 움직이는 테스트 그림(SVG)을 결과로 준다. */
 export class MockVideoProvider implements VideoProvider {
@@ -125,13 +134,25 @@ export class MultiVideoProvider implements VideoProvider {
   submit(input: VideoSubmitInput, signal?: AbortSignal) {
     return this.byModel(input.model).submit(input, signal);
   }
+  private byJob(job: VideoJobRef): VideoProvider {
+    return this.providers.find((x) => x.name === job.provider) ?? this.providers[0]!;
+  }
   status(job: VideoJobRef, signal?: AbortSignal) {
-    const p = this.providers.find((x) => x.name === job.provider) ?? this.providers[0]!;
-    return p.status(job, signal);
+    return this.byJob(job).status(job, signal);
+  }
+  download(url: string, job: VideoJobRef, signal?: AbortSignal): Promise<Response> {
+    const p = this.byJob(job);
+    return p.download ? p.download(url, job, signal) : fetch(url, { signal: signal ?? AbortSignal.timeout(120_000) });
   }
 }
 
-export type VideoProviderName = 'none' | 'mock' | 'vivix' | 'minimax';
+export type VideoProviderName = 'none' | 'mock' | 'vivix' | 'minimax' | 'pruna' | 'vidu' | 'pixverse' | 'magi' | 'kling' | 'wan';
+
+type VendorEnv = { key?: string; model?: string; resolution?: VideoResolution; audio?: boolean; base?: string };
+const vendorOpts = (v: VendorEnv & { key: string }) => ({
+  apiKey: v.key, model: v.model ?? '', audio: v.audio ?? true,
+  ...(v.resolution ? { resolution: v.resolution } : {}), ...(v.base ? { baseUrl: v.base } : {}),
+});
 
 export function createVideoProvider(env: {
   VIDEO_PROVIDER?: VideoProviderName;
@@ -143,7 +164,9 @@ export function createVideoProvider(env: {
   MINIMAX_RESOLUTION?: '480p' | '768p' | '1440p';
   MINIMAX_AUDIO?: boolean;
   MINIMAX_BASE_URL?: string;
-}): VideoProvider {
+} & Partial<Record<`${'PRUNA' | 'VIDU' | 'PIXVERSE' | 'SAND' | 'KLING' | 'WAN'}_${'MODEL' | 'BASE_URL'}` | 'PRUNA_API_KEY' | 'VIDU_API_KEY' | 'PIXVERSE_API_KEY' | 'SAND_API_KEY' | 'KLING_API_KEY' | 'SANDBASE_API_KEY', string>>
+  & Partial<Record<`${'PRUNA' | 'VIDU' | 'PIXVERSE' | 'SAND' | 'KLING' | 'WAN'}_RESOLUTION`, VideoResolution>>
+  & Partial<Record<`${'PRUNA' | 'VIDU' | 'PIXVERSE' | 'SAND' | 'KLING' | 'WAN'}_AUDIO`, boolean>>): VideoProvider {
   const primary = env.VIDEO_PROVIDER ?? 'mock';
   if (primary === 'mock') return new MockVideoProvider();
   if (primary === 'none') return new UnconfiguredVideoProvider();
@@ -157,8 +180,19 @@ export function createVideoProvider(env: {
       audio: env.MINIMAX_AUDIO ?? false, ...(env.MINIMAX_BASE_URL ? { baseUrl: env.MINIMAX_BASE_URL } : {}),
     })
     : undefined;
-  const candidates: (VideoProvider | undefined)[] = primary === 'minimax' ? [minimax, vivix] : [vivix, minimax];
-  const ordered = candidates.filter((p): p is VideoProvider => !!p);
+  const make = <T extends VideoProvider>(key: string | undefined, rest: VendorEnv, Ctor: new (o: ReturnType<typeof vendorOpts>) => T) =>
+    key ? new Ctor(vendorOpts({ ...rest, key })) : undefined;
+  const all: (VideoProvider | undefined)[] = [
+    vivix, minimax,
+    make(env.PRUNA_API_KEY, { model: env.PRUNA_MODEL ?? 'p-video-2', resolution: env.PRUNA_RESOLUTION, audio: env.PRUNA_AUDIO, base: env.PRUNA_BASE_URL }, PrunaVideoProvider),
+    make(env.VIDU_API_KEY, { model: env.VIDU_MODEL ?? 'viduq3-turbo', resolution: env.VIDU_RESOLUTION, audio: env.VIDU_AUDIO, base: env.VIDU_BASE_URL }, ViduVideoProvider),
+    make(env.PIXVERSE_API_KEY, { model: env.PIXVERSE_MODEL ?? 'v6', resolution: env.PIXVERSE_RESOLUTION, audio: env.PIXVERSE_AUDIO, base: env.PIXVERSE_BASE_URL }, PixverseVideoProvider),
+    make(env.SAND_API_KEY, { model: env.SAND_MODEL ?? 'magi-2', resolution: env.SAND_RESOLUTION, audio: env.SAND_AUDIO, base: env.SAND_BASE_URL }, MagiVideoProvider),
+    make(env.KLING_API_KEY, { model: env.KLING_MODEL ?? 'kling-3.0', resolution: env.KLING_RESOLUTION, audio: env.KLING_AUDIO, base: env.KLING_BASE_URL }, KlingVideoProvider),
+    make(env.SANDBASE_API_KEY, { model: env.WAN_MODEL ?? 'alibaba/wan/3.0/text-to-video', resolution: env.WAN_RESOLUTION, audio: env.WAN_AUDIO, base: env.WAN_BASE_URL }, WanVideoProvider),
+  ];
+  const present = all.filter((p): p is VideoProvider => !!p);
+  const ordered = [...present.filter((p) => p.name === primary), ...present.filter((p) => p.name !== primary)];
   // 고른 업체의 키가 없으면 다른 업체로 몰래 바꾸지 않는다
   if (!ordered.length || ordered[0]!.name !== primary) return new UnconfiguredVideoProvider();
   return ordered.length === 1 ? ordered[0]! : new MultiVideoProvider(ordered);

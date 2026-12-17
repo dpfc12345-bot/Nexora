@@ -5,7 +5,7 @@ import { extractScene, type CastMember } from './scene';
 import { suggestIdeas, type IdeasInput } from './ideas';
 import { formatVideoPrompt, promptBlockReason } from './prompts';
 import { checkRealPerson } from './realperson';
-import type { VideoProvider } from './provider';
+import type { VideoJobRef, VideoProvider } from './provider';
 import { TERMINAL_STATUSES, isOwnedBy, type VideoJobRow, type VideoJobStore, type VideoOwner } from './store';
 
 export interface VideoServiceDeps {
@@ -16,6 +16,8 @@ export interface VideoServiceDeps {
   dailyLimit: number;
   /** true 면 하루 제한 없음 (테스트 기간용) */
   unlimited?: boolean;
+  /** 완성된 영상을 우리 저장소에 받아 두고 그 주소를 돌려준다 (없으면 업체 주소를 그대로 쓴다) */
+  saveResult?: (jobId: string, res: Response) => Promise<string>;
 }
 
 export interface DraftInput {
@@ -65,7 +67,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** 업체가 이 시간 안에 끝내지 못하면 실패로 본다 */
 const JOB_TIMEOUT_MS = 15 * 60 * 1000;
 
-export function createVideoService({ llm, provider, store, dailyLimit, unlimited = false }: VideoServiceDeps) {
+export function createVideoService({ llm, provider, store, dailyLimit, unlimited = false, saveResult }: VideoServiceDeps) {
   const modelInfo = (id: VideoModelId): VideoModelInfo | undefined => provider.models().find((m) => m.id === id);
 
   async function remainingToday(owner: VideoOwner): Promise<number> {
@@ -154,6 +156,21 @@ export function createVideoService({ llm, provider, store, dailyLimit, unlimited
     return { kind: 'ok', job };
   }
 
+  /**
+   * 업체 결과 주소는 금방 막히므로 우리 저장소로 받아 둔다. 받기에 실패하면 업체 주소를 그대로 쓴다
+   * (우리 서버 주소(/…)인 mock 결과는 받지 않는다).
+   */
+  async function keepResult(ref: VideoJobRef, url: string): Promise<string> {
+    if (!saveResult || url.startsWith('/')) return url;
+    try {
+      const res = provider.download ? await provider.download(url, ref) : await fetch(url, { signal: AbortSignal.timeout(120_000) });
+      return await saveResult(ref.id, res);
+    } catch (err) {
+      console.error(`[video] ${ref.provider ?? provider.name} result download failed: ${err instanceof Error ? err.message : 'unknown'}`);
+      return url;
+    }
+  }
+
   /** 작업 조회. 아직 진행 중이면 업체에 상태를 물어 갱신한다. */
   async function getJob(owner: VideoOwner, id: string, signal?: AbortSignal): Promise<VideoJobRow | null> {
     const job = await store.get(owner, id);
@@ -162,8 +179,9 @@ export function createVideoService({ llm, provider, store, dailyLimit, unlimited
       return store.update(job.id, { status: 'FAILED', error: 'The video took too long.' });
     }
     try {
-      const s = await provider.status({ id: job.id, providerJobId: job.providerJobId, createdAt: job.createdAt, aspectRatio: job.aspectRatio, provider: job.provider }, signal);
-      if (s.state === 'succeeded') return store.update(job.id, { status: 'SUCCEEDED', resultUrl: s.url });
+      const ref = { id: job.id, providerJobId: job.providerJobId, createdAt: job.createdAt, aspectRatio: job.aspectRatio, provider: job.provider };
+      const s = await provider.status(ref, signal);
+      if (s.state === 'succeeded') return store.update(job.id, { status: 'SUCCEEDED', resultUrl: await keepResult(ref, s.url) });
       if (s.state === 'failed') return store.update(job.id, { status: 'FAILED', error: s.error.slice(0, 300) });
     } catch (err) {
       console.error(`[video] ${job.provider} status failed: ${err instanceof Error ? err.message : 'unknown'}`);

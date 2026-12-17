@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { seedCatalog } from '../discovery/catalog';
 import { PORTRAIT_FILES, portraitPath } from './portraits';
 import { PORTRAIT_LOOKS } from './portrait-looks';
-import type { VideoScene } from '@nexora/shared';
+import { VIDEO_MODEL_IDS, type VideoScene } from '@nexora/shared';
 import type { LlmAdapter } from '../ai/types';
 import type { CharacterPersona } from '../conversation/types';
 import { applyCast, buildSceneMessages, chatLanguage, exampleCuts, normalizeShots, parseScene, REFERENCE_LOOK, withReferenceLook } from './scene';
@@ -162,7 +162,7 @@ describe('every model gets the same rules', () => {
   it('Seedance, Wan, Vivix and MiniMax prompts carry the same cast, look, tasteful, prop-size and no-text rules', async () => {
     const rules = await import('@nexora/prompt-rules');
     const s = withReferenceLook(scene, true, 'pink chin-length bob');
-    for (const m of ['seedance', 'wan', 'vivix', 'minimax'] as const) {
+    for (const m of VIDEO_MODEL_IDS) {
       const p = formatVideoPrompt(m, s).prompt;
       expect(p, m).toContain(rules.TASTEFUL_MOTION);
       expect(p, m).toContain(rules.PROP_SCALE);
@@ -412,7 +412,7 @@ describe('video service', () => {
   });
   it('rejects options the model does not support', async () => {
     expect((await make().createJob(owner, { ...job('req_eeeeeeeeeeee'), durationSec: 20 })).kind).toBe('unsupported');
-    expect((await make().createJob(owner, { ...job('req_eeeeeeeeeeef'), model: 'wan' })).kind).toBe('unsupported');
+    expect((await make().createJob(owner, { ...job('req_eeeeeeeeeeef'), model: 'seedance' })).kind).toBe('unsupported');
     const hd = await make().createJob(owner, { ...job('req_eeeeeeeeeeeg'), durationSec: 7, resolution: '1440p' });
     expect(hd.kind === 'ok' && [hd.job.durationSec, hd.job.resolution]).toEqual([7, '1440p']);
     const def = await make().createJob(owner, job('req_eeeeeeeeeeeh'));
@@ -539,8 +539,10 @@ describe('several video providers together', () => {
     expect(createVideoProvider({ VIDEO_PROVIDER: 'minimax', VIVIX_API_KEY: 'a' }).name).toBe('none');
     expect(createVideoProvider({ VIDEO_PROVIDER: 'vivix', MINIMAX_API_KEY: 'b' }).name).toBe('none');
   });
-  it('mock shows both models at no cost', () => {
-    expect(createVideoProvider({ VIDEO_PROVIDER: 'mock', MINIMAX_API_KEY: 'b' }).models().map((m) => [m.id, m.providerModel])).toEqual([['vivix', 'mock'], ['minimax', 'mock']]);
+  it('mock shows every vendor at no cost', () => {
+    expect(createVideoProvider({ VIDEO_PROVIDER: 'mock', MINIMAX_API_KEY: 'b' }).models().map((m) => [m.id, m.providerModel])).toEqual(
+      ['vivix', 'minimax', 'pruna', 'vidu', 'pixverse', 'magi', 'kling', 'wan'].map((id) => [id, 'mock']),
+    );
   });
   it('records which vendor made a job and asks that vendor for its status', async () => {
     const seen: string[] = [];
@@ -571,7 +573,7 @@ describe('a closed door stays closed', () => {
   };
   it('adds the rule only when the scene has a closed door, for every model', async () => {
     const rules = await import('@nexora/prompt-rules');
-    for (const m of ['seedance', 'wan', 'vivix', 'minimax'] as const) {
+    for (const m of VIDEO_MODEL_IDS) {
       expect(formatVideoPrompt(m, doorScene).prompt, m).toContain(rules.CLOSED_BARRIER_RULE);
       expect(formatVideoPrompt(m, scene).prompt, m).not.toContain('door (or window, gate)');
     }

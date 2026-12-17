@@ -81,15 +81,20 @@ export const apiEnvShape = {
   QA_ADMIN_TOKEN: z.string().min(24, '최소 24자 이상이어야 합니다.').optional(),
 
   // ── 스튜디오 AI 외모 생성 (이미지·영상) + 크레딧 과금 ──
-  /** 생성 업체 어댑터. none = 미연결(생성 불가, 과금 없음), mock = 개발용 테스트 이미지(비용 0) */
-  MEDIA_PROVIDER: z.enum(['none', 'mock']).default('none'),
+  /** 생성 업체 어댑터. none = 미연결(생성 불가, 과금 없음), mock = 개발용 테스트 이미지(비용 0), xai = Grok Imagine (이미지만, 유료) */
+  MEDIA_PROVIDER: z.enum(['none', 'mock', 'xai']).default('none'),
+  /** Grok Imagine (xAI) 이미지 생성 키 (console.x.ai). 값은 .env 에만 */
+  XAI_API_KEY: z.string().min(1).optional(),
+  /** grok-imagine-image-2.0 ($0.04/장) / grok-imagine-image ($0.02/장) */
+  XAI_IMAGE_MODEL: z.string().min(1).default('grok-imagine-image-2.0'),
+  XAI_BASE_URL: z.url().optional(),
   /** 생성 1회당 차감 크레딧 */
   MEDIA_IMAGE_CREDITS: z.coerce.number().int().min(0).default(10),
   MEDIA_VIDEO_CREDITS: z.coerce.number().int().min(0).default(50),
 
   // ── 채팅 → 영상 만들기 ──
   /** 영상 생성 업체 어댑터. none = 미연결(생성 불가), mock = 개발용 테스트 영상(비용 0) */
-  VIDEO_PROVIDER: z.enum(['none', 'mock', 'vivix', 'minimax']).default('mock'),
+  VIDEO_PROVIDER: z.enum(['none', 'mock', 'vivix', 'minimax', 'pruna', 'vidu', 'pixverse', 'magi', 'kling', 'wan']).default('mock'),
   /** 회원·게스트 1명당 24시간 최대 생성 수 */
   VIDEO_DAILY_LIMIT: z.coerce.number().int().min(0).default(10),
   /** 테스트 기간: 하루 생성 수 제한을 끈다 (영상마다 업체 비용이 나가므로 기본은 꺼짐) */
@@ -110,6 +115,44 @@ export const apiEnvShape = {
   MINIMAX_AUDIO: booleanString().default(false),
   /** 중국 본토 계정이면 https://api.minimax.cn (계정·키가 따로다). 비우면 https://api.minimax.io */
   MINIMAX_BASE_URL: z.url().optional(),
+
+  // ── 영상 업체 추가분 (키가 있으면 모델 목록에 같이 나온다. 모두 소리 켜짐이 기본) ──
+  /** Pruna P-Video (dashboard.pruna.ai) */
+  PRUNA_API_KEY: z.string().min(1).optional(),
+  PRUNA_MODEL: z.string().min(1).default('p-video-2'),
+  PRUNA_RESOLUTION: z.enum(['720p', '1080p']).default('720p'),
+  PRUNA_AUDIO: booleanString().default(true),
+  PRUNA_BASE_URL: z.url().optional(),
+  /** Vidu Q3 (platform.vidu.com) */
+  VIDU_API_KEY: z.string().min(1).optional(),
+  VIDU_MODEL: z.string().min(1).default('viduq3-turbo'),
+  VIDU_RESOLUTION: z.enum(['540p', '720p', '1080p']).default('720p'),
+  VIDU_AUDIO: booleanString().default(true),
+  VIDU_BASE_URL: z.url().optional(),
+  /** PixVerse (platform.pixverse.ai) */
+  PIXVERSE_API_KEY: z.string().min(1).optional(),
+  PIXVERSE_MODEL: z.string().min(1).default('v6'),
+  PIXVERSE_RESOLUTION: z.enum(['540p', '720p', '1080p']).default('720p'),
+  PIXVERSE_AUDIO: booleanString().default(true),
+  PIXVERSE_BASE_URL: z.url().optional(),
+  /** MAGI-2, Sand AI (platform.sand.ai). 1080p 만 */
+  SAND_API_KEY: z.string().min(1).optional(),
+  SAND_MODEL: z.string().min(1).default('magi-2'),
+  SAND_RESOLUTION: z.enum(['1080p']).default('1080p'),
+  SAND_AUDIO: booleanString().default(true),
+  SAND_BASE_URL: z.url().optional(),
+  /** Kling (kling.ai/dev/api-key). 모델 이름은 주소에 들어가는 이름 (kling-3.0, kling-3.0-turbo …) */
+  KLING_API_KEY: z.string().min(1).optional(),
+  KLING_MODEL: z.string().min(1).default('kling-3.0'),
+  KLING_RESOLUTION: z.enum(['720p', '1080p']).default('720p'),
+  KLING_AUDIO: booleanString().default(true),
+  KLING_BASE_URL: z.url().optional(),
+  /** Wan 3.0, SandBase (sandbase.ai) */
+  SANDBASE_API_KEY: z.string().min(1).optional(),
+  WAN_MODEL: z.string().min(1).default('alibaba/wan/3.0/text-to-video'),
+  WAN_RESOLUTION: z.enum(['480p', '720p', '1080p']).default('720p'),
+  WAN_AUDIO: booleanString().default(true),
+  WAN_BASE_URL: z.url().optional(),
 
   // ── 구글 로그인 (Google Cloud Console → OAuth 클라이언트 ID, 웹 애플리케이션) ──
   /** 세 값이 모두 있어야 켜진다. 비어 있으면 앱의 구글 버튼은 '준비 중'으로 보인다. */
@@ -159,6 +202,13 @@ export const apiEnvSchema = z.object(apiEnvShape).superRefine((env, ctx) => {
   }
   if (env.VIDEO_PROVIDER === 'minimax' && !env.MINIMAX_API_KEY) {
     ctx.addIssue({ code: 'custom', path: ['MINIMAX_API_KEY'], message: 'VIDEO_PROVIDER=minimax 이면 MINIMAX_API_KEY 가 필요합니다.' });
+  }
+  const videoKey = { pruna: env.PRUNA_API_KEY, vidu: env.VIDU_API_KEY, pixverse: env.PIXVERSE_API_KEY, magi: env.SAND_API_KEY, kling: env.KLING_API_KEY, wan: env.SANDBASE_API_KEY } as const;
+  if (env.VIDEO_PROVIDER in videoKey && !videoKey[env.VIDEO_PROVIDER as keyof typeof videoKey]) {
+    ctx.addIssue({ code: 'custom', path: ['VIDEO_PROVIDER'], message: `VIDEO_PROVIDER=${env.VIDEO_PROVIDER} 인데 그 업체 API 키가 비어 있습니다.` });
+  }
+  if (env.MEDIA_PROVIDER === 'xai' && !env.XAI_API_KEY) {
+    ctx.addIssue({ code: 'custom', path: ['XAI_API_KEY'], message: 'MEDIA_PROVIDER=xai 이면 XAI_API_KEY 가 필요합니다.' });
   }
   if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
     ctx.addIssue({

@@ -49,7 +49,7 @@ type Copy = {
 const KO: Copy = {
   open: '영상으로 만들기', title: '대화를 영상으로', model: '영상 모델', focus: '원하는 장면 (선택)', focusHint: '예: 비 오는 날 우산 같이 쓰는 장면',
   prepare: '장면 만들기', preparing: '대화를 장면으로 정리하는 중…', scene: '정리된 장면 (고칠 수 있어요)', sceneHint: '장면을 고친 뒤 아래 버튼을 누르면 프롬프트가 다시 만들어져요', applyScene: '장면 수정 반영', lineLabel: '대사', prompt: '프롬프트 (고칠 수 있어요)',
-  quality: '화질', qualityName: (q) => ({ '480p': '480p 절약', '720p': '720p 일반', '768p': '768p 일반', '1080p': '1080p 고화질', '1440p': '1440p 초고화질' })[q],
+  quality: '화질', qualityName: (q) => ({ '480p': '480p 절약', '540p': '540p 절약', '720p': '720p 일반', '768p': '768p 일반', '1080p': '1080p 고화질', '1440p': '1440p 초고화질' })[q],
   length: '길이', ratio: '비율', make: '영상 만들기', making: '시작하는 중…', back: '다시 고르기', close: '닫기',
   ideas: '이런 장면은 어때요?', ideasLoading: '대화를 살펴보고 장면을 고르는 중…', ideasRetry: '장면 추천을 불러오지 못했어요. 다시 시도',
   ideasMore: '다른 장면 추천받기', custom: '원하는 장면 직접 적기',
@@ -71,7 +71,7 @@ const KO: Copy = {
 const EN: Copy = {
   open: 'Make a video', title: 'Turn this chat into a video', model: 'Video model', focus: 'Scene you want', focusHint: 'e.g. sharing an umbrella in the rain',
   prepare: 'Prepare scene', preparing: 'Turning your chat into a scene…', scene: 'Scene (you can edit it)', sceneHint: 'After editing, tap the button below to rebuild the prompt', applyScene: 'Apply scene edits', lineLabel: 'Line', prompt: 'Prompt (you can edit it)',
-  quality: 'Quality', qualityName: (q) => ({ '480p': '480p', '720p': '720p', '768p': '768p', '1080p': '1080p HD', '1440p': '1440p 2K' })[q],
+  quality: 'Quality', qualityName: (q) => ({ '480p': '480p', '540p': '540p', '720p': '720p', '768p': '768p', '1080p': '1080p HD', '1440p': '1440p 2K' })[q],
   length: 'Length', ratio: 'Ratio', make: 'Make video', making: 'Starting…', back: 'Choose again', close: 'Close',
   ideas: 'How about one of these?', ideasLoading: 'Reading your chat for good scenes…', ideasRetry: 'Couldn’t load suggestions. Try again',
   ideasMore: 'Suggest other scenes', custom: 'Or describe your own scene',

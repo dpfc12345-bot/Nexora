@@ -33,6 +33,11 @@ export const VIDEO_CLOSING = {
   wan: `${COMMON_CLOSING} High detail, 24fps.`,
   vivix: COMMON_CLOSING,
   minimax: COMMON_CLOSING,
+  pruna: COMMON_CLOSING,
+  vidu: COMMON_CLOSING,
+  pixverse: COMMON_CLOSING,
+  magi: COMMON_CLOSING,
+  kling: COMMON_CLOSING,
 } as const;
 
 /**
