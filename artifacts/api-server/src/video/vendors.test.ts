@@ -65,6 +65,14 @@ describe('new video vendors (fake fetch, no real calls)', () => {
     expect(await v.status(ref('11'))).toEqual({ state: 'succeeded', url: 'https://cdn.vidu/a.mp4' });
   });
 
+  it('Vidu errors log the real reason, not just "400"', async () => {
+    const v = new ViduVideoProvider({ apiKey: 'k2', model: 'viduq3-turbo', fetchImpl: fakeFetch([], {
+      // 실제 응답 모양 (2026-12-17 확인)
+      '/text2video': { status: 400, body: { code: 400, reason: 'FieldInvalid', message: 'duration is invalid', metadata: { fields: 'duration' } } },
+    }) });
+    await expect(v.submit(input({ providerModel: 'viduq3-turbo' }))).rejects.toThrow(/FieldInvalid\(duration\)/);
+  });
+
   it('PixVerse: API-KEY + fresh trace id, ErrCode checked even on HTTP 200, moderation = declined', async () => {
     const calls: Call[] = [];
     const p = new PixverseVideoProvider({ apiKey: 'k3', model: 'v6', fetchImpl: fakeFetch(calls, {

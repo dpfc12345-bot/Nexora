@@ -63,7 +63,12 @@ abstract class JsonVendor implements VideoProvider {
   protected errorCode(body: unknown): string {
     const b = (body ?? {}) as Record<string, unknown>;
     const e = (b.error ?? {}) as Record<string, unknown>;
-    const c = e.code ?? b.code ?? b.reason ?? b.err_code ?? b.ErrCode ?? e.type ?? '';
+    // Vidu 는 code 에 HTTP 숫자(400)만, 진짜 이유는 reason(+metadata.fields)에 담는다 — 이유를 먼저 본다
+    if (typeof b.reason === 'string' && b.reason) {
+      const fields = ((b.metadata ?? {}) as Record<string, unknown>).fields;
+      return (typeof fields === 'string' && fields ? `${b.reason}(${fields})` : b.reason).slice(0, 60);
+    }
+    const c = e.code ?? b.code ?? b.err_code ?? b.ErrCode ?? e.type ?? '';
     return typeof c === 'string' || typeof c === 'number' ? String(c).slice(0, 60) : '';
   }
   protected async call<T>(url: string, init: RequestInit & { what: string }, signal?: AbortSignal): Promise<T> {
