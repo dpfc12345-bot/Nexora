@@ -160,11 +160,20 @@ export function createVideoService({ llm, provider, store, dailyLimit, unlimited
    * 업체 결과 주소는 금방 막히므로 우리 저장소로 받아 둔다. 받기에 실패하면 업체 주소를 그대로 쓴다
    * (우리 서버 주소(/…)인 mock 결과는 받지 않는다).
    */
-  async function keepResult(ref: VideoJobRef, url: string): Promise<string> {
-    if (!saveResult || url.startsWith('/')) return url;
+  /** 같은 작업을 여러 화면이 동시에 조회해도 결과 영상은 한 번만 받는다 */
+  const downloading = new Map<string, Promise<string>>();
+  function keepResult(ref: VideoJobRef, url: string): Promise<string> {
+    if (!saveResult || url.startsWith('/')) return Promise.resolve(url);
+    const running = downloading.get(ref.id);
+    if (running) return running;
+    const p = downloadResult(ref, url, saveResult).finally(() => downloading.delete(ref.id));
+    downloading.set(ref.id, p);
+    return p;
+  }
+  async function downloadResult(ref: VideoJobRef, url: string, save: NonNullable<typeof saveResult>): Promise<string> {
     try {
       const res = provider.download ? await provider.download(url, ref) : await fetch(url, { signal: AbortSignal.timeout(120_000) });
-      return await saveResult(ref.id, res);
+      return await save(ref.id, res);
     } catch (err) {
       console.error(`[video] ${ref.provider ?? provider.name} result download failed: ${err instanceof Error ? err.message : 'unknown'}`);
       return url;

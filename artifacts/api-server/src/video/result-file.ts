@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -21,7 +22,8 @@ export async function saveVideoFile(uploadsDir: string, jobId: string, res: Resp
   if (declared > MAX_VIDEO_BYTES) throw new Error('video too large');
   await mkdir(uploadsDir, { recursive: true });
   const name = videoFileName(jobId);
-  const tmp = path.join(uploadsDir, `${name}.part`);
+  // 받는 중인 임시 파일은 매번 다른 이름 — 같은 작업을 동시에 받아도 서로 지우거나 잠그지 않는다
+  const tmp = path.join(uploadsDir, `${name}.${randomUUID()}.part`);
   let seen = 0;
   const limit = new Transform({
     transform(chunk: Buffer, _enc, cb) {

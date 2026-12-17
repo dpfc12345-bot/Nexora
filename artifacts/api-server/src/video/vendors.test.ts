@@ -109,7 +109,8 @@ describe('new video vendors (fake fetch, no real calls)', () => {
   it('Wan 3.0 (SandBase): model id in body, audio on, vendor prompt rewrite off', async () => {
     const calls: Call[] = [];
     const w = new WanVideoProvider({ apiKey: 'k6', model: 'alibaba/wan/3.0/text-to-video', fetchImpl: fakeFetch(calls, {
-      '/run/r1': { body: { status: 'completed', output: [{ url: 'https://cdn.sandbase/a.mp4' }] } },
+      // 실제 응답 모양 (2026-12-17 확인): outputs[]
+      '/run/r1': { body: { id: 'r1', status: 'completed', outputs: [{ content_type: 'video/mp4', url: 'https://cdn.sandbase/a.mp4' }] } },
       '/run': { body: { id: 'r1', status: 'pending' } },
     }) });
     expect(await w.submit(input({ providerModel: 'alibaba/wan/3.0/text-to-video' }))).toEqual({ providerJobId: 'r1' });
@@ -137,6 +138,12 @@ describe('keeping results and Grok images in our storage', () => {
     expect(url).toBe('/v1/files/video-cmabc123.mp4');
     expect([...await readFile(path.join(dir, 'video-cmabc123.mp4'))]).toEqual([1, 2, 3]);
     await expect(saveVideoFile(dir, 'x', new Response('no', { status: 403 }))).rejects.toThrow(/403/);
+    // 같은 작업을 동시에 받아도 임시 파일이 서로 부딪히지 않는다
+    const both = await Promise.all([
+      saveVideoFile(dir, 'same', new Response(new Uint8Array([1]))),
+      saveVideoFile(dir, 'same', new Response(new Uint8Array([2]))),
+    ]);
+    expect(both).toEqual(['/v1/files/video-same.mp4', '/v1/files/video-same.mp4']);
   });
 
   it('Grok: adult fictional prompt, b64 saved locally, videos refused', async () => {

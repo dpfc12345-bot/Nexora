@@ -374,10 +374,13 @@ export class WanVideoProvider extends JsonVendor {
     return { providerJobId: data.id };
   }
   async status(job: VideoJobRef, signal?: AbortSignal): Promise<VideoProviderStatus> {
-    const s = await this.call<{ status?: string; output?: { url?: string }[] | { url?: string } }>(
+    type Out = { url?: string };
+    const s = await this.call<{ status?: string; outputs?: Out[] | Out; output?: Out[] | Out }>(
       `/run/${encodeURIComponent(job.providerJobId)}`, { what: 'status', method: 'GET' }, signal,
     );
-    const out = Array.isArray(s.output) ? s.output[0] : s.output;
+    // 실제 응답은 outputs[] (문서 예시는 output) — 둘 다 읽는다
+    const raw = s.outputs ?? s.output;
+    const out = Array.isArray(raw) ? raw[0] : raw;
     if (s.status === 'completed' && out?.url) return { state: 'succeeded', url: out.url };
     if (s.status === 'failed' || s.status === 'timeout') return { state: 'failed', error: VIDEO_FAILED };
     return { state: 'running' };

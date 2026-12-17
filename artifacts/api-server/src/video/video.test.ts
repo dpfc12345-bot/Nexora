@@ -560,6 +560,26 @@ describe('several video providers together', () => {
     expect((await svc.getJob(owner, r.job.id))?.resultUrl).toBe('https://minimax.example/v.mp4');
     expect(seen).toEqual(['submit:minimax', 'status:minimax']);
   });
+  it('downloads a finished video once even when several screens ask at the same time', async () => {
+    let downloads = 0;
+    const fake = {
+      name: 'vivix',
+      models: () => new MockVideoProvider(0).models().filter((m) => m.id === 'vivix'),
+      submit: async () => ({ providerJobId: 'p1' }),
+      status: async () => ({ state: 'succeeded' as const, url: 'https://vendor.example/v.mp4' }),
+      download: async () => { downloads++; await new Promise((r) => setTimeout(r, 20)); return new Response('x'); },
+    };
+    const svc = createVideoService({
+      llm: fakeLlm('', 'FICTIONAL'), provider: fake, store: createInMemoryVideoJobStore(), dailyLimit: 5,
+      saveResult: async (jobId) => `/v1/files/video-${jobId}.mp4`,
+    });
+    const owner = { kind: 'guest' as const, id: 't' };
+    const r = await svc.createJob(owner, { requestId: 'req_dddddddddddd', characterId: 'yuna', model: 'vivix', prompt: 'Yuna smiles at the camera.', durationSec: 6, aspectRatio: '9:16' });
+    if (r.kind !== 'ok') throw new Error(r.kind);
+    const urls = await Promise.all([svc.getJob(owner, r.job.id), svc.getJob(owner, r.job.id), svc.getJob(owner, r.job.id)]);
+    expect(urls.map((j) => j?.resultUrl)).toEqual(Array(3).fill(`/v1/files/video-${r.job.id}.mp4`));
+    expect(downloads).toBe(1);
+  });
 });
 
 describe('a closed door stays closed', () => {
