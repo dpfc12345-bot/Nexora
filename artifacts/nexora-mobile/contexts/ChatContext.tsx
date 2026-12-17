@@ -78,7 +78,15 @@ export type ChatThread = {
   scenarioId?: string;
   /** Creator Studio 상태창 값 (서버가 답장마다 계산해 돌려준다) */
   creatorState?: CreatorState;
+  /** 마지막으로 리셋한 시각. 그 전에 만든 영상은 '영상' 탭에만 남고 채팅·이어 찍기에는 쓰지 않는다 */
+  resetAt?: number;
 };
+
+/** 이 채팅(마지막 리셋 이후)에 속한 영상 */
+export function chatVideos(thread: Pick<ChatThread, 'videos' | 'resetAt'>): ChatVideo[] {
+  const from = thread.resetAt ?? 0;
+  return (thread.videos ?? []).filter((v) => v.createdAt >= from);
+}
 
 type ChatContextValue = {
   threads: ChatThread[];
@@ -91,6 +99,12 @@ type ChatContextValue = {
   upsertVideo: (characterId: string, video: ChatVideo) => void;
   /** 대화를 시작하기 전(사용자 메시지 없음)에만: 이야기를 고르면 오프닝 대사도 그 이야기 것으로 바뀐다 */
   chooseScenario: (characterId: string, scenarioId: string, opts?: { nextEpisode?: boolean }) => void;
+  /**
+   * 채팅 리셋: 대화·기억 요약·상태창·고른 이야기를 지우고 첫 인사부터 다시 시작한다.
+   * 서버에 쌓인 이 캐릭터와의 장기 기억도 지운다. 만든 영상은 '영상' 탭에 남는다.
+   * 서버 기억 삭제에 실패하면 false (대화는 이미 초기화됨).
+   */
+  resetThread: (characterId: string) => Promise<boolean>;
   isGuest: boolean;
   guestTrial: GuestTrial | null;
   guestTrialLoading: boolean;
@@ -305,7 +319,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         }),
       });
       const { memory } = chatMemoryResponseSchema.parse(payload);
-      patch(owner, characterId, (t) => ((t.memoryUpto ?? 0) !== upto ? t : { ...t, memory: memory || t.memory, memoryUpto: range.end }));
+      // 요약 중에 리셋했으면 옛 대화 요약을 되살리지 않는다
+      patch(owner, characterId, (t) => ((t.memoryUpto ?? 0) !== upto || t.resetAt !== thread.resetAt ? t : { ...t, memory: memory || t.memory, memoryUpto: range.end }));
     } catch {
       /* 다음 답장 뒤에 다시 시도 */
     } finally {
@@ -498,6 +513,30 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     if (userId) patch(userId, characterId, (t) => (t.status === 'pending' ? { ...t, status: 'cancelled', error: null } : t));
   }, [patch, userId]);
 
+  const resetThread = useCallback(async (characterId: string) => {
+    const owner = userId;
+    if (!owner || storeRef.current.owner !== owner || !storeRef.current.threads[characterId]) return false;
+    controllers.current[characterId]?.abort();
+    delete controllers.current[characterId];
+    patch(owner, characterId, (t) => {
+      const now = Date.now();
+      const opening = openingFor(t.character, localeRef.current);
+      return {
+        character: t.character,
+        turns: opening ? [{ id: newId(), role: 'assistant', content: opening, createdAt: now }] : [],
+        status: 'idle', error: null, updatedAt: now, resetAt: now,
+        ...(t.videos?.length ? { videos: t.videos } : {}),
+      };
+    });
+    try {
+      const q = `characterId=${encodeURIComponent(characterId)}`;
+      await apiRequest(owner === 'guest' ? `v1/guest/chat/memory?${q}` : `v1/me/memories?${q}`, { method: 'DELETE' });
+      return true;
+    } catch {
+      return false;
+    }
+  }, [patch, userId]);
+
   const upsertVideo = useCallback((characterId: string, video: ChatVideo) => {
     if (!userId) return;
     patch(userId, characterId, (t) => {
@@ -513,7 +552,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     return {
       threads: Object.values(visible).filter((t) => t.turns.length > 0).sort((a, b) => b.updatedAt - a.updatedAt),
       getThread: (id) => visible[id],
-      ensureThread, send, retry, cancel, upsertVideo, chooseScenario,
+      ensureThread, send, retry, cancel, upsertVideo, chooseScenario, resetThread,
       isGuest,
       guestTrial: trialQuery.data ?? null,
       guestTrialLoading: trialQuery.isPending,
@@ -521,7 +560,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       trialExhausted: isGuest && trialQuery.data?.remaining === 0,
       refreshGuestTrial: async () => { await trialQuery.refetch(); },
     };
-  }, [store, userId, ensureThread, send, retry, cancel, upsertVideo, chooseScenario, isGuest, trialQuery.data, trialQuery.isPending, trialQuery.error, trialQuery.refetch]);
+  }, [store, userId, ensureThread, send, retry, cancel, upsertVideo, chooseScenario, resetThread, isGuest, trialQuery.data, trialQuery.isPending, trialQuery.error, trialQuery.refetch]);
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }

@@ -83,6 +83,21 @@ export function guestRouter({ store, session, chat }: GuestDependencies, memory?
       if (!res.destroyed) return sendError(res, 502, 'MEMORY_UNAVAILABLE', 'Memory could not be updated right now.');
     } finally { clearTimeout(timeout); }
   });
+  /**
+   * 채팅 리셋: 이 게스트가 이 캐릭터와 쌓은 장기 기억을 지운다 (대화 기록 자체는 기기에만 있다).
+   *   DELETE /v1/guest/chat/memory?characterId=yuna
+   */
+  router.delete('/chat/memory', rateLimitPerMinute(10), async (req, res: Response) => {
+    if (['cross-site', 'same-site'].includes(req.get('sec-fetch-site') ?? '')) {
+      return sendError(res, 403, 'ORIGIN_REJECTED', 'Use the app’s same-origin API.');
+    }
+    const characterId = String(req.query.characterId ?? '');
+    if (!/^[A-Za-z0-9_:-]{1,64}$/.test(characterId)) return sendError(res, 400, 'INVALID_CHARACTER', 'Choose a character.');
+    const trial = await resolve(req);
+    if (!trial) return sendError(res, 401, 'TRIAL_SESSION_REQUIRED', 'Start a guest preview session first.');
+    const removed = memory ? await memory.store.removeAll({ kind: 'guest', id: trial.id }, characterId) : 0;
+    return res.json({ removed });
+  });
   router.post('/chat', rateLimitPerMinute(60), async (req, res: Response) => {
     if (!req.is('application/json')) return sendError(res, 415, 'JSON_REQUIRED', 'Send this request as JSON.');
     if (['cross-site', 'same-site'].includes(req.get('sec-fetch-site') ?? '')) {

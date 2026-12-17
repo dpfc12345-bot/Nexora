@@ -7,7 +7,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Ionicons } from '@expo/vector-icons';
 import { QA_CHAT_LIMITS, localizeCharacter, nextStoryId, unlockedStoryIds, type CreatorBranch } from '@nexora/shared';
 import { useCharacterQuery, usePublicCreatorQuery } from '@/lib/api-hooks';
-import { useChat } from '@/contexts/ChatContext';
+import { chatVideos, useChat } from '@/contexts/ChatContext';
 import { isMyCharacterId, mySnapshot, publicSnapshot, useMyCharacters } from '@/contexts/MyCharactersContext';
 import { pick, useLocale } from '@/contexts/LocaleContext';
 import { useColors } from '@/hooks/useColors';
@@ -47,6 +47,9 @@ export default function ChatScreen() {
   const [draft, setDraft] = useState('');
   const [infoOpen, setInfoOpen] = useState(false);
   const [videoOpen, setVideoOpen] = useState(false);
+  // 채팅 리셋: 한 번 더 확인받는다 (되돌릴 수 없음)
+  const [resetAsk, setResetAsk] = useState(false);
+  const [resetNote, setResetNote] = useState<'done' | 'memoryFailed' | null>(null);
   // 화면을 연 뒤에 도착한 답장만 타이핑 효과로 (이전 기록은 바로 표시)
   const openedAt = useRef(Date.now());
   const ko = locale === 'ko';
@@ -66,6 +69,7 @@ export default function ChatScreen() {
     guestLimits: [`معاينة الضيف: حتى ${chat.guestTrial?.limit ?? guestTrialLimit} ردود إجمالًا عبر كل الشخصيات خلال 24 ساعة.`, 'سجل محادثة الضيف في الذاكرة فقط وقد يُمسح عند إعادة التحميل. يحتفظ الخادم مؤقتًا بنص الرد فقط لإعادة المحاولة بأمان، ولا يحفظ رسائلك.', 'إنشاء حساب يُبقي هذه المحادثة مفتوحة في هذه الجلسة؛ ليست ذاكرة محفوظة في الحساب.'],
     people: 'هذه شخصية خيالية. تعرّف على أشخاص حقيقيين باهتمامات مشتركة (اختياري)',
     limit: `حتى ${QA_CHAT_LIMITS.maxContentLength} حرف`,
+    reset: 'إعادة ضبط المحادثة', resetAsk: 'سيتم حذف هذه المحادثة وما تتذكره الشخصية عنك، وتبدأ من التحية الأولى. تبقى الفيديوهات في تبويب الفيديو.', resetGo: 'إعادة الضبط', resetCancel: 'إلغاء', resetDone: 'بدأت المحادثة من جديد.', resetMemoryFailed: 'تمت إعادة ضبط المحادثة، لكن تعذّر حذف الذاكرة على الخادم. حاول مرة أخرى لاحقًا.',
   }, ko: {
     back: '뒤로', profile: '프로필', placeholder: '메시지 입력…', send: '메시지 보내기', stop: '답장 중지', retry: '다시 보내기',
     thinking: '답장을 쓰는 중…', cancelled: '이 답장을 중지했어요. 다시 보내거나 새 메시지를 써 보세요.',
@@ -80,6 +84,7 @@ export default function ChatScreen() {
     guestLimits: [`게스트 체험: 24시간 동안 전체 캐릭터 합산 최대 ${chat.guestTrial?.limit ?? guestTrialLimit}개 답장까지 받을 수 있어요.`, '채팅 기록은 이 기기(브라우저)에 저장돼요. 다른 기기나 브라우저에서는 보이지 않아요. 서버는 안전한 재시도를 위해 답장 내용만 잠시 보관해요.', '계정을 만들면 이번 세션 동안 이 채팅이 그대로 열려 있어요. 계정에 저장되는 기억은 아니에요.'],
     people: '가상 캐릭터예요. 관심사가 같은 실제 사람도 만나 보세요 (선택)',
     limit: `최대 ${QA_CHAT_LIMITS.maxContentLength}자`,
+    reset: '채팅 리셋', resetAsk: '이 캐릭터와의 대화와 캐릭터가 기억하는 내용이 모두 지워지고, 첫 인사부터 다시 시작해요. 만든 영상은 영상 탭에 남아요.', resetGo: '리셋하기', resetCancel: '취소', resetDone: '대화를 처음부터 다시 시작했어요.', resetMemoryFailed: '대화는 초기화했지만 서버에 있는 기억은 지우지 못했어요. 잠시 뒤 다시 리셋해 주세요.',
   }, ja: {
     back: '戻る', profile: 'プロフィール', placeholder: 'メッセージを入力…', send: 'メッセージを送信', stop: '返信を停止', retry: '再送信',
     thinking: '返信を書いています…', cancelled: 'この返信を停止しました。再送信するか、新しいメッセージを送ってください。',
@@ -94,6 +99,7 @@ export default function ChatScreen() {
     guestLimits: [`ゲスト体験: 24時間以内に全キャラクター合計で最大${chat.guestTrial?.limit ?? guestTrialLimit}回まで返信を受け取れます。`, 'チャット履歴はこの端末（ブラウザ）に保存されます。他の端末やブラウザでは表示されません。サーバーは安全に再試行できるよう、返信の内容だけを一時的に保管します。', 'アカウントを作成すると、このセッション中はこのチャットがそのまま開いたままになります。アカウントに保存される記憶ではありません。'],
     people: 'これは架空のキャラクターです。趣味が合うリアルな人とも出会ってみよう（任意）',
     limit: `最大${QA_CHAT_LIMITS.maxContentLength}文字`,
+    reset: 'チャットをリセット', resetAsk: 'このキャラクターとの会話と、キャラクターが覚えている内容がすべて消え、最初のあいさつからやり直します。作った動画は動画タブに残ります。', resetGo: 'リセットする', resetCancel: 'キャンセル', resetDone: '会話を最初からやり直しました。', resetMemoryFailed: '会話はリセットしましたが、サーバーの記憶は消せませんでした。少し後でもう一度リセットしてください。',
   }, zh: {
     back: '返回', profile: '资料', placeholder: '输入消息…', send: '发送消息', stop: '停止回复', retry: '重新发送',
     thinking: '正在回复…', cancelled: '你已停止这条回复。可以重新发送，或者发一条新消息。',
@@ -108,6 +114,7 @@ export default function ChatScreen() {
     guestLimits: [`游客体验：24 小时内所有角色合计最多可收到 ${chat.guestTrial?.limit ?? guestTrialLimit} 条回复。`, '聊天记录保存在此设备（浏览器）上，其他设备或浏览器无法查看。为了安全重试，服务器只会临时保留回复内容。', '创建账号后，本次会话中此聊天会继续保持打开。这不是保存在账号中的记忆。'],
     people: '这是虚构角色。也可以认识兴趣相投的真人（可选）',
     limit: `最多 ${QA_CHAT_LIMITS.maxContentLength} 字`,
+    reset: '重置聊天', resetAsk: '将删除与该角色的对话以及角色记住的内容，并从第一句问候重新开始。已生成的视频会保留在视频页。', resetGo: '重置', resetCancel: '取消', resetDone: '对话已重新开始。', resetMemoryFailed: '对话已重置，但服务器上的记忆未能删除。请稍后再重置一次。',
   }, en: {
     back: 'Back', profile: 'Profile', placeholder: 'Message…', send: 'Send message', stop: 'Stop reply', retry: 'Resend',
     thinking: 'Writing a reply…', cancelled: 'You stopped this reply. Resend it or write something new.',
@@ -122,6 +129,7 @@ export default function ChatScreen() {
     guestLimits: [`Guest preview: up to ${chat.guestTrial?.limit ?? guestTrialLimit} replies in total across all characters within 24 hours.`, 'Guest chat history lives in memory only and may reset on reload. The server briefly keeps reply text so a retry is safe; it does not store your messages.', 'Creating an account keeps this chat open in this session; it is not account-saved memory.'],
     people: 'This is a fictional character. Meet real people with shared interests (optional)',
     limit: `Up to ${QA_CHAT_LIMITS.maxContentLength} characters`,
+    reset: 'Reset chat', resetAsk: 'This clears your conversation with this character and what they remember about you, and starts again from their first greeting. Videos you made stay in the Videos tab.', resetGo: 'Reset', resetCancel: 'Cancel', resetDone: 'The chat starts fresh.', resetMemoryFailed: 'The chat was reset, but memories on the server couldn’t be cleared. Try resetting again in a moment.',
   } });
 
   const character = profile.data;
@@ -136,7 +144,7 @@ export default function ChatScreen() {
     if (!thread) return [] as ListItem[];
     const items: ListItem[] = [
       ...thread.turns.map((turn) => ({ key: turn.id, at: turn.createdAt, turn })),
-      ...(thread.videos ?? []).map((video) => ({ key: `video-${video.id}`, at: video.createdAt, video })),
+      ...chatVideos(thread).map((video) => ({ key: `video-${video.id}`, at: video.createdAt, video })),
     ];
     return items.sort((a, b) => a.at - b.at).reverse();
   }, [thread]);
@@ -311,6 +319,33 @@ export default function ChatScreen() {
               <Text style={{ flex: 1, color: colors.accent, fontSize: 13, fontWeight: W.medium, textAlign: ta }}>{copy.people}</Text>
               <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={15} color={colors.mutedForeground} />
             </Pressable> : null}
+            {thread ? (
+              <View style={{ marginTop: 4, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, gap: 8 }}>
+                {!resetAsk ? (
+                  <Pressable testID="chat-reset" accessibilityRole="button" accessibilityLabel={copy.reset} onPress={() => { setResetAsk(true); setResetNote(null); }} style={[row, { gap: 8, alignItems: 'center' }]}>
+                    <Ionicons name="refresh-circle-outline" size={16} color={colors.destructive} />
+                    <Text style={{ flex: 1, color: colors.destructive, fontSize: 13, fontWeight: W.medium, textAlign: ta }}>{copy.reset}</Text>
+                  </Pressable>
+                ) : (
+                  <View testID="chat-reset-confirm" style={{ gap: 8 }}>
+                    <Text style={{ color: colors.secondaryForeground, fontSize: 13, lineHeight: 19, textAlign: ta }}>{copy.resetAsk}</Text>
+                    <View style={[row, { gap: 8, justifyContent: 'flex-end' }]}>
+                      <Pressable testID="chat-reset-cancel" accessibilityRole="button" onPress={() => setResetAsk(false)} style={[styles.resetBtn, { borderColor: colors.border }]}>
+                        <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: W.medium }}>{copy.resetCancel}</Text>
+                      </Pressable>
+                      <Pressable testID="chat-reset-go" accessibilityRole="button" onPress={() => {
+                        setResetAsk(false);
+                        setDraft('');
+                        void chat.resetThread(id).then((ok) => setResetNote(ok ? 'done' : 'memoryFailed'));
+                      }} style={[styles.resetBtn, { borderColor: colors.destructive, backgroundColor: colors.destructive }]}>
+                        <Text style={{ color: colors.destructiveForeground, fontSize: 13, fontWeight: W.semibold }}>{copy.resetGo}</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                )}
+                {resetNote ? <Text testID="chat-reset-note" accessibilityLiveRegion="polite" style={{ color: resetNote === 'done' ? colors.mutedForeground : colors.destructive, fontSize: 12, textAlign: ta }}>{resetNote === 'done' ? copy.resetDone : copy.resetMemoryFailed}</Text> : null}
+              </View>
+            ) : null}
           </View>
         )}
         {guest && (!guestTrialUnlimited || !!chat.guestTrialError) && (
@@ -451,6 +486,7 @@ export default function ChatScreen() {
 type ListItem = { key: string; at: number; turn?: ChatTurn; video?: ChatVideo };
 
 const styles = StyleSheet.create({
+  resetBtn: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, borderWidth: 1 },
   choice: { alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, alignSelf: 'flex-end', maxWidth: '88%' },
   storyCard: { width: 132, height: 92, borderRadius: 14, borderWidth: 1.5, overflow: 'hidden' },
   storyLock: { position: 'absolute', top: 6, right: 6, width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },

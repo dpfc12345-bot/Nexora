@@ -22,7 +22,7 @@ import { ApiError, apiRequest } from '@/lib/query-client';
 import { mediaUri } from '@/lib/media';
 import { useColors } from '@/hooks/useColors';
 import { useLocale } from '@/contexts/LocaleContext';
-import { toApiMessages, useChat, type ChatThread, type ChatVideo } from '@/contexts/ChatContext';
+import { chatVideos, toApiMessages, useChat, type ChatThread, type ChatVideo } from '@/contexts/ChatContext';
 import { Chip, W } from '@/components/NexoraUI';
 import { VideoPlayer, VideoViewer } from '@/components/VideoPlayer';
 
@@ -160,7 +160,7 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
   const [ideas, setIdeas] = useState<VideoIdea[] | null>(null);
   const [ideasState, setIdeasState] = useState<'loading' | 'error' | 'done'>('loading');
   const [ideasNote, setIdeasNote] = useState<string | null>(null);
-  const board = storyboardOf(thread.videos);
+  const board = storyboardOf(chatVideos(thread));
   /** 이어 찍을 앞 영상 (연속성 정보가 있는 가장 최근 영상) */
   const prevClip = [...board].reverse().find((v) => v.continuity);
   const [continueOn, setContinueOn] = useState(true);
@@ -215,7 +215,7 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
         method: 'POST',
         body: JSON.stringify({
           characterId, model, locale, messages, durationSec,
-          ...(castFrom(thread.videos).length ? { cast: castFrom(thread.videos) } : {}),
+          ...(castFrom(chatVideos(thread)).length ? { cast: castFrom(chatVideos(thread)) } : {}),
           ...(continuing ? { previous: prevClip!.continuity } : {}),
           ...(thread.memory ? { memory: thread.memory.slice(0, 2000) } : {}),
           ...(sceneFocus ? { focus: sceneFocus.slice(0, 300) } : {}),

@@ -5,8 +5,10 @@ import { MockAdapter } from '../../ai/adapters/mock';
 import { createConversationOrchestrator } from '../../conversation/orchestrator';
 import { createApp } from '../app';
 import type { GuestStore, TrialRecord, TrialRequest } from '../../guest/store';
+import type { MemoryService } from '../../memory/service';
+import { createInMemoryMemoryStore } from '../../memory/store';
 
-function setup(secure = false) {
+function setup(secure = false, memory?: MemoryService) {
   const trials = new Map<string, TrialRecord>();
   const requests = new Map<string, TrialRequest & { trialId: string }>();
   let seq = 0;
@@ -38,6 +40,7 @@ function setup(secure = false) {
   const app = createApp({
     env: { NODE_ENV: 'test', QA_CHAT_ENABLED: false, QA_CHAT_RATE_LIMIT_PER_MIN: 60 },
     llm: new MockAdapter(), guestPreview: { store, chat, session: { secret: 'test-only-guest-secret-not-a-real-key', secure } },
+    ...(memory ? { memory } : {}),
   });
   const agent = request.agent(app);
   return { app, agent, trials, requests, chat };
@@ -167,5 +170,22 @@ describe('guest chat memory', () => {
     // 메모·시간 정보를 함께 보내도 답장이 온다
     const reply = await agent.post('/v1/guest/chat').send({ ...message('with_memory'), memory: '- The user is Jisoo.', timing: { gapMinutes: 10080, localTime: '2026-12-16 21:00 Wed' } });
     expect(reply.status).toBe(200);
+  });
+
+  it('chat reset wipes only this guest’s memories for that one character', async () => {
+    const mem = createInMemoryMemoryStore();
+    const { agent } = setup(false, { store: mem } as unknown as MemoryService);
+    expect((await agent.delete('/v1/guest/chat/memory?characterId=nora')).status).toBe(401);
+    await agent.get('/v1/guest/session');
+    const note = { kind: 'story' as const, text: 'x', importance: 1, eventDate: null, embedding: [], embeddingModel: 't' };
+    await mem.create({ kind: 'guest', id: 'g1' }, 'nora', note);
+    await mem.create({ kind: 'guest', id: 'g1' }, 'nora', note);
+    await mem.create({ kind: 'guest', id: 'g1' }, 'sana', note);
+    await mem.create({ kind: 'guest', id: 'someone-else' }, 'nora', note);
+    expect((await agent.delete('/v1/guest/chat/memory?characterId=bad id')).status).toBe(400);
+    const res = await agent.delete('/v1/guest/chat/memory?characterId=nora');
+    expect(res.status).toBe(200);
+    expect(res.body.removed).toBe(2);
+    expect(mem.all().map((r) => [r.owner.endsWith('g1') ? 'me' : 'other', r.characterId])).toEqual([['me', 'sana'], ['other', 'nora']]);
   });
 });
