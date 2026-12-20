@@ -27,6 +27,9 @@ jobs:
         run: pnpm check:client-env
       - name: .env.example matches server env schema
         run: pnpm check:env-example
+      # Prisma 클라이언트는 Git 에 올리지 않는다 (packages/db/generated). 타입 검사·테스트 전에 만든다 (DB 연결 없이 됨)
+      - name: Generate Prisma client
+        run: pnpm --filter @nexora/db db:generate
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
