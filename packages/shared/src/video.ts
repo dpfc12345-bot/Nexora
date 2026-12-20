@@ -188,7 +188,11 @@ export type VideoFormatResponse = z.infer<typeof videoFormatResponseSchema>;
 export const videoJobRequestSchema = z.object({
   characterId: z.string().min(1).max(64),
   model: z.enum(VIDEO_MODEL_IDS),
+  /** 사용자가 본(고친) 장면 설명. 품질 규칙은 서버가 생성 직전에 붙인다 */
   prompt: z.string().trim().min(10).max(VIDEO_LIMITS.maxPromptLength),
+  /** 정리된 장면 (서버가 인물 고정·대사·문 규칙을 고르는 데 쓴다) */
+  scene: videoSceneSchema.optional(),
+  /** 예전 앱 호환용. 서버는 쓰지 않는다 (부정 프롬프트도 서버가 만든다) */
   negativePrompt: z.string().max(600).optional(),
   durationSec: durationSchema,
   aspectRatio: z.enum(VIDEO_ASPECT_RATIOS),
@@ -208,7 +212,8 @@ export const videoJobSchema = z.object({
   model: z.enum(VIDEO_MODEL_IDS),
   provider: z.string(),
   status: z.enum(VIDEO_JOB_STATUSES),
-  prompt: z.string(),
+  /** 더 이상 보내지 않는다 (최종 프롬프트는 서버에만) */
+  prompt: z.string().optional(),
   durationSec: z.number().int(),
   aspectRatio: z.enum(VIDEO_ASPECT_RATIOS),
   resolution: z.enum(VIDEO_RESOLUTIONS).nullable().optional(),

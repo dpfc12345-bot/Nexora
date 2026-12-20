@@ -154,10 +154,10 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
       characterId: body.characterId,
       model: body.model,
       prompt: body.prompt,
+      ...(body.scene ? { scene: body.scene } : {}),
       durationSec: body.durationSec,
       aspectRatio: body.aspectRatio,
       ...(body.resolution ? { resolution: body.resolution } : {}),
-      ...(body.negativePrompt ? { negativePrompt: body.negativePrompt } : {}),
       ...(ref ? { imageUrl: ref.url, ...(ref.path ? { imagePath: ref.path } : {}) } : {}),
       fictionalNames,
     });

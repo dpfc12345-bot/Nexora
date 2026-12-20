@@ -53,7 +53,7 @@ export const toVideoJob = (r: VideoJobRow): VideoJob => ({
   model: r.model as VideoModelId,
   provider: r.provider,
   status: r.status as VideoJobStatus,
-  prompt: r.prompt,
+  // 최종 프롬프트(품질 규칙 포함)는 서버 노하우라 앱에 돌려주지 않는다 (DB 에만 남긴다)
   durationSec: r.durationSec,
   aspectRatio: r.aspectRatio as VideoAspectRatio,
   resolution: (r.resolution ?? null) as VideoResolution | null,

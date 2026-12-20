@@ -3,7 +3,7 @@ import type { LlmAdapter } from '../ai/types';
 import type { CharacterPersona } from '../conversation/types';
 import { extractScene, type CastMember } from './scene';
 import { suggestIdeas, type IdeasInput } from './ideas';
-import { formatVideoPrompt, promptBlockReason } from './prompts';
+import { composeVideoPrompt, promptBlockReason, videoSceneText } from './prompts';
 import { checkRealPerson } from './realperson';
 import type { VideoJobRef, VideoProvider } from './provider';
 import { TERMINAL_STATUSES, isOwnedBy, type VideoJobRow, type VideoJobStore, type VideoOwner } from './store';
@@ -42,8 +42,10 @@ export interface JobInput {
   requestId: string;
   characterId: string;
   model: VideoModelId;
+  /** 사용자가 보고 고친 장면 설명 (규칙 문장 없음). 규칙은 생성 직전에 서버가 붙인다 */
   prompt: string;
-  negativePrompt?: string;
+  /** 정리된 장면 (인물 고정·대사·문 규칙을 고르는 데 쓴다) */
+  scene?: VideoScene;
   durationSec: number;
   aspectRatio: VideoAspectRatio;
   resolution?: VideoResolution;
@@ -82,7 +84,7 @@ export function createVideoService({ llm, provider, store, dailyLimit, unlimited
     const edited = [scene.title, scene.setting, ...scene.characters.map((c) => `${c.name} ${c.appearance}`), ...scene.shots.map((s) => `${s.action} ${s.line ?? ''}`)].join('\n');
     const reason = promptBlockReason(edited);
     if (reason) return { prompt: '', blocked: reason };
-    return formatVideoPrompt(model, scene);
+    return { prompt: videoSceneText(model, scene) };
   }
 
   /** 대화 → 영상으로 만들 만한 장면 후보 */
@@ -98,8 +100,8 @@ export function createVideoService({ llm, provider, store, dailyLimit, unlimited
     const aspectRatio: VideoAspectRatio = '9:16';
     const result = await extractScene(llm, { ...input, durationSec, referenceImage: !!input.referenceImage && !!info?.imageReference }, signal);
     if ('blocked' in result) return { model: input.model, scene: null, prompt: '', blocked: result.blocked, durationSec, aspectRatio };
-    const { prompt, negativePrompt } = formatVideoPrompt(input.model, result.scene);
-    return { model: input.model, scene: result.scene, prompt, ...(negativePrompt ? { negativePrompt } : {}), durationSec, aspectRatio };
+    // 앱에는 장면 설명만 (품질 규칙은 서버 노하우라 생성 직전에 붙인다)
+    return { model: input.model, scene: result.scene, prompt: videoSceneText(input.model, result.scene), durationSec, aspectRatio };
   }
 
   /** 생성 작업 만들기. 같은 requestId 로 다시 오면 새로 만들지 않고 그 작업을 돌려준다. */
@@ -110,13 +112,15 @@ export function createVideoService({ llm, provider, store, dailyLimit, unlimited
     if (!info || !info.durations.includes(input.durationSec) || !info.aspectRatios.includes(input.aspectRatio)) return { kind: 'unsupported' };
     const resolution = input.resolution ?? info.resolutions[0]!;
     if (!info.resolutions.includes(resolution)) return { kind: 'unsupported' };
-    // 사용자가 프롬프트를 고칠 수 있으므로 다시 검사한다
-    const reason = promptBlockReason(input.prompt);
+    // 사용자가 본 장면 설명 + 서버 규칙 = 업체에 보낼 최종 프롬프트
+    const { prompt, negativePrompt } = composeVideoPrompt(input.model, input.prompt, input.scene);
+    // 사용자가 프롬프트를 고칠 수 있으므로 다시 검사한다 (장면 인물 이름까지 들어간 최종 글로)
+    const reason = promptBlockReason(prompt);
     if (reason) return { kind: 'blocked', reason };
     if (!unlimited && (await remainingToday(owner)) <= 0) return { kind: 'limit' };
     // 딥페이크 방지: 최종 프롬프트에 실존 인물이 있는지 사내 LLM 이 한 번 더 본다. 판단이 안 되면 만들지 않는다.
     try {
-      if ((await checkRealPerson(llm, input.prompt, input.fictionalNames ?? [])) === 'real_person') return { kind: 'blocked', reason: 'real_person' };
+      if ((await checkRealPerson(llm, prompt, input.fictionalNames ?? [])) === 'real_person') return { kind: 'blocked', reason: 'real_person' };
     } catch (err) {
       console.error(`[video] real-person check failed: ${err instanceof Error ? err.message : 'unknown'}`);
       return { kind: 'check_failed' };
@@ -128,11 +132,11 @@ export function createVideoService({ llm, provider, store, dailyLimit, unlimited
       model: input.model,
       provider: provider.nameFor?.(input.model) ?? provider.name,
       providerModel: info.providerModel,
-      prompt: input.prompt,
+      prompt,
       durationSec: input.durationSec,
       aspectRatio: input.aspectRatio,
       resolution,
-      ...(input.negativePrompt ? { negativePrompt: input.negativePrompt } : {}),
+      ...(negativePrompt ? { negativePrompt } : {}),
       ...(input.imageUrl && info.imageReference ? { imageUrl: input.imageUrl } : {}),
     });
     try {
@@ -140,11 +144,11 @@ export function createVideoService({ llm, provider, store, dailyLimit, unlimited
         id: job.id,
         model: input.model,
         providerModel: info.providerModel,
-        prompt: input.prompt,
+        prompt,
         durationSec: input.durationSec,
         aspectRatio: input.aspectRatio,
         resolution,
-        ...(input.negativePrompt ? { negativePrompt: input.negativePrompt } : {}),
+        ...(negativePrompt ? { negativePrompt } : {}),
         ...(job.imageUrl ? { imageUrl: job.imageUrl } : {}),
         ...(job.imageUrl && input.imagePath ? { imagePath: input.imagePath } : {}),
       });

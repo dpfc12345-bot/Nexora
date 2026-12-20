@@ -269,7 +269,7 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
       const { job } = videoJobResponseSchema.parse(await apiRequest('v1/video/jobs', {
         method: 'POST',
         body: JSON.stringify({
-          characterId, model: draftNow.model, prompt: current.prompt.trim(), durationSec: duration, aspectRatio: ratio, requestId: newRequestId(),
+          characterId, model: draftNow.model, prompt: current.prompt.trim(), ...(draftNow.scene ? { scene: draftNow.scene } : {}), durationSec: duration, aspectRatio: ratio, requestId: newRequestId(),
           ...(resolution ?? info?.resolutions[0] ? { resolution: resolution ?? info?.resolutions[0] } : {}),
           ...(draftNow.negativePrompt ? { negativePrompt: draftNow.negativePrompt } : {}),
         }),

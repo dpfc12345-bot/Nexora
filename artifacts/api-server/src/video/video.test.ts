@@ -9,7 +9,7 @@ import type { LlmAdapter } from '../ai/types';
 import type { CharacterPersona } from '../conversation/types';
 import { applyCast, buildSceneMessages, chatLanguage, exampleCuts, normalizeShots, parseScene, REFERENCE_LOOK, withReferenceLook } from './scene';
 import { VivixVideoProvider } from './vivix';
-import { formatVideoPrompt, mentionsRealPerson, promptBlockReason } from './prompts';
+import { composeVideoPrompt, formatVideoPrompt, mentionsRealPerson, promptBlockReason } from './prompts';
 import { createVideoProvider, MockVideoProvider, MultiVideoProvider } from './provider';
 import { MinimaxVideoProvider, type MinimaxError } from './minimax';
 import { buildIdeasMessages, parseIdeas } from './ideas';
@@ -401,7 +401,29 @@ describe('video service', () => {
     expect(out.blocked).toBeUndefined();
     expect(out.prompt).toContain('Yuna spins around and laughs under the neon sign');
     expect(out.prompt).toContain('같이 춤출래요?');
-    expect(out.prompt).toContain('Screen positions never change');
+    // 품질 규칙은 앱에 보내지 않는다 (서버 노하우)
+    expect(out.prompt).not.toContain('Screen positions never change');
+  });
+  it('keeps the quality rules on the server: the app sees only the scene, the vendor gets scene + rules', async () => {
+    const d = await make().draft({ character: yuna, model: 'vivix', durationSec: 12, messages: [{ role: 'user', content: '숨겨줘서 고마워요' }] });
+    for (const rule of [/real-world size/, /no tongues sticking out/, /No on-screen text/, /Exactly \d+ different people|Only one person/]) expect(d.prompt).not.toMatch(rule);
+    const seen: string[] = [];
+    const provider = { ...new MockVideoProvider(0), name: 'mock', models: () => new MockVideoProvider(0).models(), status: new MockVideoProvider(0).status,
+      submit: async (i: { prompt: string; negativePrompt?: string }) => { seen.push(i.prompt, i.negativePrompt ?? ''); return { providerJobId: 'p1' }; } };
+    const svc = createVideoService({ llm: fakeLlm('', 'FICTIONAL'), provider, store: createInMemoryVideoJobStore(), dailyLimit: 5 });
+    const r = await svc.createJob({ kind: 'guest', id: 'k' }, { requestId: 'req_kkkkkkkkkkkk', characterId: 'yuna', model: 'wan', prompt: d.prompt, scene: d.scene!, durationSec: 5, aspectRatio: '9:16' });
+    expect(r.kind).toBe('ok');
+    expect(seen[0]!.startsWith(d.prompt.trim())).toBe(true);
+    expect(seen[0]).toMatch(/real-world size/);
+    expect(seen[0]).toMatch(/No on-screen text/);
+    // Wan 부정 프롬프트도 서버가 붙인다 (예전에는 앱이 안 보내서 빠졌다)
+    expect(seen[1]).toMatch(/tongue out/);
+  });
+  it('cuts the scene, not the rules, when a vendor has a short prompt limit', () => {
+    const long = 'Yuna walks slowly along the river at dusk. '.repeat(120);
+    const { prompt } = composeVideoPrompt('kling', long, scene);
+    expect(prompt.length).toBeLessThanOrEqual(3000);
+    expect(prompt).toMatch(/No on-screen text/);
   });
   it('blocks edited scenes that bring in a real person or a minor', () => {
     const svc = make();
