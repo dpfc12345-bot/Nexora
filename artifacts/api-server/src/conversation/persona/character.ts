@@ -1,0 +1,134 @@
+import { CUSTOM_CHARACTER_PREFIX, localizeCharacter, worldCopy, type CreatorState, type CustomCharacter } from '@nexora/shared';
+import { findCharacter, findWorld as findCharacterWorld } from '../../content/state';
+import { advanceCreatorState, castLines, pickLore, profileLines, scenarioLines, stateLines, styleDirectives, traitDirectives } from '@nexora/prompt-rules';
+import type { CharacterPersona } from '../types';
+
+/** 이번 턴 정보: 키워드북은 최근 대화에 키워드가 나올 때만, 서사는 채팅방에서 고른 것 */
+export interface PersonaContext {
+  /** 사용자 마지막 말 + 직전 답장 */
+  recentText?: string;
+  scenarioId?: string;
+  /** 상태창·이번 답장의 이벤트 (creatorTurn 이 만든 줄) */
+  state?: string[];
+}
+
+/**
+ * Professional 상태창: 이번 사용자 메시지로 값을 계산하고 프롬프트 줄을 만든다 (변수·이벤트가 없으면 undefined).
+ * 새 값은 답장과 함께 앱으로 돌려준다.
+ */
+export function creatorTurn(
+  custom: CustomCharacter | undefined,
+  prev: CreatorState | undefined,
+  messages: { role: string; content: string }[],
+  scenarioId?: string,
+): { state: CreatorState; lines: string[]; ended: boolean; due: string[] } | undefined {
+  if (!custom) return undefined;
+  const scenario = custom.scenarios?.find((s) => s.id === scenarioId) ?? custom.scenarios?.[0];
+  const episode = scenario?.endWhen ? { id: scenario.id, endWhen: scenario.endWhen, ...(scenario.ending ? { ending: scenario.ending } : {}) } : undefined;
+  if (!custom.variables?.length && !custom.events?.length && !episode) return undefined;
+  const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+  const { state, due, ended } = advanceCreatorState(custom.variables, custom.events, prev, lastUser, episode);
+  return { state, lines: stateLines(custom.variables, state, due, custom.name, ended ? { ...(scenario?.ending ? { ending: scenario.ending } : {}) } : undefined), ended, due: due.map((e) => e.id) };
+}
+
+/** 크리에이터 '창의성' → 이 대화의 temperature (보통이면 서버 설정 그대로) */
+export function creativityOptions(custom: CustomCharacter | undefined): { temperature?: number } {
+  const c = custom?.model?.creativity;
+  return c === 'low' ? { temperature: 0.6 } : c === 'high' ? { temperature: 1.05 } : {};
+}
+
+/** 대화 목록 → 키워드북 검사용 최근 글 */
+export const recentTextOf = (messages: { role: string; content: string }[]) =>
+  messages.slice(-2).map((m) => m.content).join('\n');
+
+/**
+ * 캐릭터 카탈로그(discovery/catalog) → 대화 엔진용 페르소나.
+ * 캐릭터·세계관을 추가할 때는 카탈로그에 설명만 넣으면 여기서 자동으로 반영된다.
+ * 알 수 없는 ID면 undefined (기본 동반자로 대화).
+ */
+export function characterPersona(
+  characterId: string | undefined,
+  locale?: string,
+  custom?: CustomCharacter,
+  context?: PersonaContext,
+): CharacterPersona | undefined {
+  if (!characterId) return undefined;
+  if (characterId.startsWith(CUSTOM_CHARACTER_PREFIX)) return custom ? customPersona(characterId, custom, locale, context) : undefined;
+  const raw = findCharacter(characterId);
+  if (!raw) return undefined;
+  // 한국어 대화는 한국어 설명을 넘겨 이름·지명 표기를 화면과 맞춘다 (예: 잭스 카터, 네온 하버).
+  const c = localizeCharacter(raw, locale ?? 'en');
+  const w = findCharacterWorld(raw.worldId);
+  const world = w ? worldCopy(w, locale === 'ko' || locale === 'ja' || locale === 'zh' || locale === 'ar' ? locale : 'en') : undefined;
+  return {
+    id: c.id,
+    name: c.name,
+    gender: c.gender === 'MALE' ? 'male' : 'female',
+    age: c.age,
+    occupation: c.occupation,
+    home: world ? world.name : `${c.city}, ${c.country}`,
+    origin: w
+      ? { place: w.name, nativeLanguage: raw.language, fictionalWorld: true }
+      : { place: `${raw.city}, ${raw.country}`, nativeLanguage: raw.language },
+    bio: c.bio,
+    personality: c.personality,
+    relationshipStyle: c.relationshipStyle,
+    conversationStyle: c.conversationStyle,
+    interests: c.interests,
+    ...(c.openingLine ? { openingLine: c.openingLine } : {}),
+    ...(c.backstory ? { backstory: c.backstory } : {}),
+    ...(c.sampleLines?.length ? { sampleLines: c.sampleLines } : {}),
+    ...(c.neverDo?.length ? { neverDo: c.neverDo } : {}),
+    ...(world
+      ? {
+          world: {
+            name: world.name,
+            genre: world.genre,
+            setting: world.setting,
+            premise: world.premise,
+            rules: world.rules,
+          },
+        }
+      : {}),
+  };
+}
+
+/**
+ * 사용자가 스튜디오에서 만든 캐릭터 → 페르소나. 입력은 스키마에서 한 줄·길이 제한을 거친 값이며,
+ * 캐릭터 '설명'으로만 쓰인다. 정직성·안전 규칙은 composer 가 항상 서버 쪽 문구로 덧붙인다.
+ */
+function customPersona(id: string, c: CustomCharacter, locale?: string, context?: PersonaContext): CharacterPersona {
+  const w = c.worldId ? findCharacterWorld(c.worldId) : undefined;
+  const world = w ? worldCopy(w, locale === 'ko' || locale === 'ja' || locale === 'zh' || locale === 'ar' ? locale : 'en') : undefined;
+  // 서사: 채팅방에서 고른 것, 없으면 첫 번째. 서사의 첫 장면이 있으면 그것이 첫 대사를 대신한다.
+  const scenario = c.scenarios?.find((s) => s.id === context?.scenarioId) ?? c.scenarios?.[0];
+  const openingLine = scenario?.opening || c.openingLine;
+  return {
+    id,
+    userMade: true,
+    name: c.name,
+    gender: c.gender === 'MALE' ? 'male' : 'female',
+    age: c.age,
+    occupation: c.occupation || '—',
+    home: world ? world.name : '—',
+    bio: [c.bio || c.personality, c.lookPrompt ? `Appearance: ${c.lookPrompt}` : ''].filter(Boolean).join(' '),
+    personality: c.personality,
+    relationshipStyle: '',
+    conversationStyle: '',
+    interests: [],
+    ...(openingLine ? { openingLine } : {}),
+    ...(c.backstory ? { backstory: c.backstory } : {}),
+    ...(c.sampleLines?.length ? { sampleLines: c.sampleLines } : {}),
+    ...(c.neverDo?.length ? { neverDo: c.neverDo } : {}),
+    creator: {
+      profile: profileLines(c, c.name),
+      directives: [...traitDirectives(c.traits), ...styleDirectives(c.style, c.name)],
+      scenario: scenarioLines(scenario),
+      lore: pickLore(c.keywordBook, context?.recentText ?? ''),
+      ...(c.cast?.length ? { cast: castLines(c.cast, c.name) } : {}),
+      ...(context?.state?.length ? { state: context.state } : {}),
+      ...(c.style?.narration ? { narration: c.style.narration } : {}),
+    },
+    ...(world ? { world: { name: world.name, genre: world.genre, setting: world.setting, premise: world.premise, rules: world.rules } } : {}),
+  };
+}

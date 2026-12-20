@@ -1,0 +1,142 @@
+const assert = require('node:assert/strict');
+const { randomBytes } = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+const { writeFile } = require('node:fs/promises');
+const { join } = require('node:path');
+const { tmpdir } = require('node:os');
+
+module.exports = async function ({ base, command, evaluate, wait, exists, click, fill }) {
+  const accounts = [];
+  const created = [];
+  const password = randomBytes(24).toString('base64url');
+  const api = (path, method = 'GET', body) => evaluate(`fetch('/api/v1/${path}', {
+    method: ${JSON.stringify(method)}, credentials:'include', headers:{'Content-Type':'application/json'},
+    ${body === undefined ? '' : `body: ${JSON.stringify(JSON.stringify(body))}`}
+  }).then(async r=>({status:r.status,body:await r.json()}))`);
+  const goto = async path => {
+    const marker = randomBytes(8).toString('hex');
+    await evaluate(`window.__peopleNavigationMarker = ${JSON.stringify(marker)}`);
+    await command('Page.navigate', { url: new URL(path, base).href });
+    await wait(`window.__peopleNavigationMarker !== ${JSON.stringify(marker)} && document.readyState === 'complete' && location.pathname === ${JSON.stringify(path.split('?')[0])}`, 'new document loaded');
+  };
+  const shot = async name => {
+    await new Promise(r => setTimeout(r, 400));
+    const { data } = await command('Page.captureScreenshot', { format: 'png' });
+    const path = join(tmpdir(), `justu-${name}.png`);
+    await writeFile(path, Buffer.from(data, 'base64'));
+    console.log(`Screenshot: ${path}`);
+  };
+  const fixture = (action, ids) => execFileSync('pnpm', ['--filter', '@nexora/api', 'exec', 'tsx', 'scripts/people-browser-fixtures.ts', action, ...ids], { cwd: process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const save = async predicate => {
+    await click('people-save');
+    await wait(`fetch('/api/v1/people/me',{credentials:'include'}).then(r=>r.json()).then(m=>${predicate})`, 'profile persisted');
+  };
+  const register = async () => {
+    const email = `mobile-${randomBytes(10).toString('hex')}@example.test`;
+    const r = await api('auth/register', 'POST', { email, password });
+    assert.equal(r.status, 201);
+    const account = { email, id: r.body.user.id };
+    accounts.push(account); created.push(account.id);
+    return account;
+  };
+  const switchTo = async (account, path = '/people') => {
+    const r = await api('auth/login', 'POST', { email: account.email, password });
+    assert.equal(r.status, 200);
+    await goto(path);
+  };
+  try {
+    await goto('/people');
+    await wait(exists('people-guest-signin'), 'guest people invitation');
+    await shot('people-guest');
+    const alice = await register();
+    await goto('/chat/elias');
+    await wait(exists('chat-input'), 'existing AI chat remains usable');
+    await fill('chat-input', 'I like jazz music, reading books and coffee.');
+    await click('chat-send');
+    await wait(`!document.querySelector('[data-testid="chat-stop"]') && document.body.innerText.includes('I like jazz music')`, 'AI message completed');
+    await click('chat-open-real-people');
+    await wait(exists('people-name'), 'AI to real-people entry');
+    assert(await evaluate(`document.body.innerText.includes('Self-service verification is not available')`));
+    assert(await evaluate(`document.querySelector('[data-testid="people-enabled"]').getAttribute('aria-disabled')==='true'`));
+    await shot('people-unverified');
+    await fill('people-name', 'Test Alice');
+    await click('people-topic-Music');
+    await click('people-topic-Books');
+    await click('people-consent');
+    await save('m.profile?.analysisConsent === true && m.profile.enabled === false');
+    await click('people-analyze');
+    await wait(exists('people-suggestions'), 'consented keyword suggestions');
+    await wait(exists('people-suggest-Coffee'), 'coffee evidenced from selected AI chat');
+    await click('people-suggest-Coffee');
+    await save(`m.profile.topics.includes('Coffee')`);
+    await click('people-consent');
+    await wait(`fetch('/api/v1/people/me',{credentials:'include'}).then(r=>r.json()).then(m=>m.profile.analysisConsent===false && m.profile.topics.length===0)`, 'withdrawal persisted');
+    await wait(`document.querySelector('[data-testid="people-topic-Music"]').getAttribute('aria-pressed')==='false'`, 'withdrawal clears local interests too');
+    await click('people-topic-Music');
+    await click('people-topic-Books');
+    fixture('verify', [alice.id]);
+    await click('people-refresh');
+    await wait(`document.querySelector('[data-testid="people-enabled"]').getAttribute('aria-disabled')!=='true'`, 'trusted test age proof refreshed');
+    await click('people-purpose-both');
+    await click('people-enabled');
+    await save(`m.profile.enabled === true && m.profile.purpose === 'BOTH'`);
+    await shot('people-profile-and-matching');
+    const bob = await register();
+    fixture('verify', [bob.id]);
+    await goto('/people');
+    await wait(exists('people-name'), 'second account profile');
+    assert.equal(await evaluate(`document.querySelector('[data-testid="people-name"]').value`), '', 'no previous account draft');
+    await fill('people-name', 'Test Bob');
+    await click('people-topic-Music');
+    await click('people-topic-Books');
+    await click('people-enabled');
+    await save('m.profile.enabled === true');
+    await click(`people-request-${alice.id}`);
+    await wait(`fetch('/api/v1/people/connections',{credentials:'include'}).then(r=>r.json()).then(r=>r.connections.some(c=>c.other.userId===${JSON.stringify(alice.id)} && c.status==='PENDING'))`, 'real outgoing request');
+    const connections = await api('people/connections');
+    const connection = connections.body.connections.find(c => c.other.userId === alice.id);
+    assert(connection);
+    await switchTo(alice);
+    await click(`people-accept-${connection.id}`);
+    await click(`people-open-${connection.id}`);
+    await wait(exists('person-chat-input'), 'mutually accepted human composer');
+    await fill('person-chat-input', 'Hello Bob, what music do you enjoy?');
+    await click('person-chat-send');
+    await wait(`document.body.innerText.includes('Hello Bob, what music do you enjoy?')`, 'first real DB message');
+    await switchTo(bob, `/person-chat/${connection.id}`);
+    await wait(`document.body.innerText.includes('Hello Bob, what music do you enjoy?')`, 'other account receives message');
+    await fill('person-chat-input', 'I enjoy jazz. Any book recommendations?');
+    await click('person-chat-send');
+    await wait(`document.body.innerText.includes('I enjoy jazz. Any book recommendations?')`, 'reply persisted');
+    await command('Page.reload');
+    await wait(`document.body.innerText.includes('Hello Bob, what music do you enjoy?') && document.body.innerText.includes('I enjoy jazz. Any book recommendations?')`, 'both real messages survive reload');
+    await shot('people-real-chat');
+    await switchTo(alice, `/person-chat/${connection.id}`);
+    await wait(`document.body.innerText.includes('I enjoy jazz. Any book recommendations?')`, 'Alice receives Bob reply');
+    await click('person-chat-safety');
+    await click('person-chat-report');
+    await click('person-report-other');
+    await fill('person-report-details', 'Synthetic browser test, not a real abuse report.');
+    await click('person-report-submit');
+    await wait(`location.pathname==='/people'`, 'report blocks and leaves conversation');
+    const denied = await api(`people/conversations/${connection.id}/messages`);
+    assert.equal(denied.status, 404);
+    await goto(`/person-chat/${connection.id}`);
+    await wait(exists('person-chat-unavailable'), 'blocked conversation hidden');
+    assert(!(await evaluate(`document.querySelector('[data-testid="person-chat-input"]')`)), 'blocked composer removed');
+    assert(!(await evaluate(`document.body.innerText.includes('I enjoy jazz. Any book recommendations?')`)), 'blocked messages hidden');
+    await goto('/people');
+    await click('people-leave');
+    await click('people-leave-confirm');
+    await wait(`fetch('/api/v1/people/me',{credentials:'include'}).then(r=>r.json()).then(m=>m.profile===null)`, 'leave removes people profile');
+    await goto('/account');
+    await wait(exists('account-lang-ar'), 'account language');
+    await click('account-lang-ar');
+    await click('account-real-people');
+    await wait(`document.body.innerText.includes('أشخاص حقيقيون')`, 'Arabic real-people screen');
+    await shot('people-arabic');
+    console.log('PASS: guest entry, AI-to-people handoff, consented keyword review and withdrawal, unverified gating, isolated two-account profiles, real mutual request/chat/reload, report/block, leave and Arabic.');
+  } finally {
+    if (created.length) fixture('cleanup', created);
+  }
+};

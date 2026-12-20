@@ -60,7 +60,7 @@ for (const file of files) {
 const ENV_DIRS = [
   '.',
   'infra',
-  ...['apps', 'packages'].flatMap((d) =>
+  ...['apps', 'artifacts', 'packages'].flatMap((d) =>
     existsSync(d) ? readdirSync(d).map((n) => join(d, n)) : [],
   ),
 ];

@@ -9,3 +9,473 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum SwipeAction {
+  LIKE
+  PASS
+  SUPER_LIKE
+}
+
+enum UserGender {
+  MALE
+  FEMALE
+}
+
+enum AudienceMode {
+  FOR_HIM
+  FOR_HER
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model User {
+  id           String      @id @default(cuid())
+  /// 어드민 페이지 접근 권한
+  role         UserRole    @default(USER)
+  /// 정지된 계정은 로그인·세션이 막힌다
+  status       UserStatus  @default(ACTIVE)
+  email        String      @unique @db.VarChar(254)
+  /// 구글로만 가입한 계정은 비밀번호가 없다 (null)
+  passwordHash String?     @db.VarChar(60)
+  /// 구글 계정 고유 ID (OpenID `sub`). 같은 이메일의 기존 계정에도 연결된다.
+  googleSub    String?     @unique @db.VarChar(255)
+  gender       UserGender?
+  audienceMode AudienceMode?
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
+  sessions     Session[]
+  swipes       UserSwipe[]
+  peopleProfile PeopleProfile?
+  peopleAge     PeopleAgeAssurance?
+  creditAccount      CreditAccount?
+  creditTransactions CreditTransaction[]
+  mediaGenerations   MediaGeneration[]
+  chatMemories       ChatMemory[]
+  videoJobs          VideoJob[]
+  creatorCharacters  CreatorCharacter[]
+
+  @@map("users")
+}
+
+// 스튜디오 AI 이미지·영상 생성 과금. 잔액은 조건부 차감(balance >= cost)으로만 줄어든다.
+model CreditAccount {
+  userId    String   @id
+  balance   Int      @default(0)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("credit_accounts")
+}
+
+// 크레딧 증감 기록 (차감은 음수, 환불·지급은 양수)
+model CreditTransaction {
+  id        String   @id @default(cuid())
+  userId    String
+  delta     Int
+  reason    String   @db.VarChar(32)
+  refId     String?  @db.VarChar(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("credit_transactions")
+}
+
+enum MediaKind {
+  IMAGE
+  VIDEO
+}
+
+enum MediaStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+model MediaGeneration {
+  id        String      @id @default(cuid())
+  userId    String
+  requestId String      @db.VarChar(96)
+  kind      MediaKind
+  status    MediaStatus @default(PENDING)
+  prompt    String      @db.VarChar(500)
+  style     String      @db.VarChar(16)
+  provider  String      @db.VarChar(32)
+  cost      Int
+  resultUrl String?     @db.VarChar(600)
+  createdAt DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime    @updatedAt @db.Timestamptz(3)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, requestId])
+  @@index([userId, createdAt])
+  @@map("media_generations")
+}
+
+enum PeopleAgeBand {
+  TEEN_13_15
+  TEEN_16_17
+  ADULT
+}
+
+enum PeoplePurpose {
+  FRIENDSHIP
+  DATING
+  BOTH
+}
+
+enum PeopleConnectionStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CLOSED
+}
+
+model PeopleAgeAssurance {
+  userId        String        @id
+  band          PeopleAgeBand
+  verifiedUntil DateTime      @db.Timestamptz(3)
+  reference     String        @db.VarChar(160)
+  updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("people_age_assurance")
+}
+
+model PeopleProfile {
+  userId          String        @id
+  displayName     String        @db.VarChar(40)
+  bio             String        @db.VarChar(300)
+  language        String        @db.VarChar(2)
+  availability    String        @db.VarChar(16)
+  purpose         PeoplePurpose @default(FRIENDSHIP)
+  topics          String[]
+  enabled         Boolean       @default(false)
+  analysisConsent Boolean       @default(false)
+  updatedAt       DateTime      @updatedAt @db.Timestamptz(3)
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([enabled, language])
+  @@map("people_profiles")
+}
+
+// Opaque account IDs deliberately have no public directory endpoint.
+model PeopleConnection {
+  id          String                 @id @default(cuid())
+  pairKey     String                 @unique
+  fromId      String
+  toId        String
+  intent      PeoplePurpose
+  status      PeopleConnectionStatus @default(PENDING)
+  createdAt   DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime               @updatedAt @db.Timestamptz(3)
+  messages    PeopleMessage[]
+
+  @@index([fromId, status])
+  @@index([toId, status])
+  @@map("people_connections")
+}
+
+model PeopleMessage {
+  id           String           @id @default(cuid())
+  sequence     Int              @unique @default(autoincrement())
+  connectionId String
+  senderId     String
+  clientId     String           @db.VarChar(96)
+  text         String           @db.VarChar(2000)
+  createdAt    DateTime         @default(now()) @db.Timestamptz(3)
+  connection   PeopleConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@unique([senderId, clientId])
+  @@index([connectionId, sequence])
+  @@map("people_messages")
+}
+
+model PeopleBlock {
+  id        String   @id @default(cuid())
+  ownerId   String
+  targetId  String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([ownerId, targetId])
+  @@map("people_blocks")
+}
+
+model PeopleReport {
+  id           String   @id @default(cuid())
+  reporterId   String
+  targetId     String
+  reason       String   @db.VarChar(32)
+  details      String   @db.VarChar(500)
+  messageId    String?
+  evidence     String?  @db.VarChar(2000)
+  status       String   @default("OPEN") @db.VarChar(16)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@map("people_reports")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique @db.Char(64)
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("sessions")
+}
+
+model UserSwipe {
+  id          String      @id @default(cuid())
+  userId      String
+  characterId String      @db.VarChar(64)
+  action      SwipeAction
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @db.Timestamptz(3)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, characterId])
+  @@index([userId, action])
+  @@map("user_swipes")
+}
+
+// Anonymous preview only. No email, raw session token or user message text.
+model GuestTrial {
+  id        String              @id @default(cuid())
+  tokenHash String              @unique @db.Char(64)
+  used      Int                 @default(0)
+  expiresAt DateTime            @db.Timestamptz(3)
+  createdAt DateTime            @default(now()) @db.Timestamptz(3)
+  requests  GuestTrialRequest[]
+  chatMemories ChatMemory[]
+  videoJobs    VideoJob[]
+  creatorCharacters CreatorCharacter[]
+
+  @@index([expiresAt])
+  @@map("guest_trials")
+}
+
+// A cached reply makes network retries idempotent without storing user prompts.
+model GuestTrialRequest {
+  id          String     @id @default(cuid())
+  trialId     String
+  requestId   String     @db.VarChar(96)
+  requestHash String     @db.Char(64)
+  reply       String?
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+  trial       GuestTrial @relation(fields: [trialId], references: [id], onDelete: Cascade)
+
+  @@unique([trialId, requestId])
+  @@index([trialId, createdAt])
+  @@map("guest_trial_requests")
+}
+
+// ── 어드민에서 관리하는 앱 콘텐츠 (앱 업데이트 없이 바뀐다) ──
+
+/// 캐릭터: data에 AiCharacter 전체(번역 포함)를 담는다. 처음 실행 시 코드의 기본 카탈로그로 채운다.
+model CatalogCharacter {
+  id        String   @id @db.VarChar(64)
+  data      Json
+  published Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([published, sortOrder])
+  @@map("catalog_characters")
+}
+
+/// 세계관
+model CatalogWorld {
+  id        String   @id @db.VarChar(40)
+  data      Json
+  published Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("catalog_worlds")
+}
+
+/// 홈 화면·공지·운영 설정 (key별 JSON)
+model AppSetting {
+  key       String   @id @db.VarChar(64)
+  value     Json
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("app_settings")
+}
+
+/// 어드민 활동 기록
+model AdminAuditLog {
+  id         String   @id @default(cuid())
+  adminId    String
+  adminEmail String   @db.VarChar(254)
+  action     String   @db.VarChar(64)
+  targetType String   @db.VarChar(32)
+  targetId   String?  @db.VarChar(128)
+  detail     Json?
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("admin_audit_logs")
+}
+
+// 장기 기억 (RAG): 로그인 유저 × 캐릭터별로 대화에서 뽑은 사실 한 줄씩.
+// 임베딩은 서버에서 돌리는 오픈소스 모델(multilingual-e5-small)로 만들고, 검색은 서버에서 코사인 유사도로 한다.
+// 주인은 로그인 유저 또는 게스트 체험 세션(24시간) 중 하나. 계정·체험 세션을 지우면 함께 지워진다.
+model ChatMemory {
+  id             String      @id @default(cuid())
+  userId         String?
+  user           User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  guestTrialId   String?
+  guestTrial     GuestTrial? @relation(fields: [guestTrialId], references: [id], onDelete: Cascade)
+  characterId    String    @db.VarChar(64)
+  /// profile | preference | people | event | relationship | story
+  kind           String    @db.VarChar(16)
+  text           String    @db.VarChar(300)
+  /// 1(사소함) ~ 5(아주 중요)
+  importance     Int       @default(3) @db.SmallInt
+  /// 날짜가 있는 일 (면접, 생일, 여행 …)
+  eventDate      DateTime? @db.Date
+  embedding      Float[]   @db.Real
+  embeddingModel String?   @db.VarChar(80)
+  lastUsedAt     DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([userId, characterId])
+  @@index([guestTrialId, characterId])
+  @@map("chat_memories")
+}
+
+// 채팅 → 영상 생성 작업. 주인은 회원 또는 게스트 체험 세션 중 하나 (체험이 끝나면 함께 지워진다).
+model VideoJob {
+  id             String      @id @default(cuid())
+  requestId      String      @unique @db.VarChar(96)
+  userId         String?
+  user           User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  guestTrialId   String?
+  guestTrial     GuestTrial? @relation(fields: [guestTrialId], references: [id], onDelete: Cascade)
+  characterId    String      @db.VarChar(64)
+  model          String      @db.VarChar(32)
+  provider       String      @db.VarChar(32)
+  providerModel  String      @db.VarChar(96)
+  /// QUEUED | RUNNING | SUCCEEDED | FAILED | BLOCKED
+  status         String      @default("QUEUED") @db.VarChar(16)
+  prompt         String      @db.Text
+  negativePrompt String?     @db.VarChar(600)
+  durationSec    Int         @db.SmallInt
+  aspectRatio    String      @db.VarChar(8)
+  /// 720p | 1080p | 1440p
+  resolution     String?     @db.VarChar(8)
+  imageUrl       String?     @db.VarChar(600)
+  providerJobId  String?     @db.VarChar(200)
+  resultUrl      String?     @db.VarChar(1000)
+  error          String?     @db.VarChar(300)
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime    @updatedAt @db.Timestamptz(3)
+
+  @@index([userId, createdAt])
+  @@index([guestTrialId, createdAt])
+  @@map("video_jobs")
+}
+
+// Creator Studio: 사용자가 만든 캐릭터 (세 모드 공통 데이터). 주인은 회원 또는 게스트 체험 세션.
+// id 는 앱이 만든 my-… 그대로 쓴다 (채팅방과 연결이 끊기지 않게). 다른 주인의 같은 id 는 거절한다.
+model CreatorCharacter {
+  id           String      @id @db.VarChar(64)
+  userId       String?
+  user         User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  guestTrialId String?
+  guestTrial   GuestTrial? @relation(fields: [guestTrialId], references: [id], onDelete: Cascade)
+  /// customCharacterSchema (JSON)
+  data         Json
+  name         String      @db.VarChar(30)
+  /// PRIVATE | PENDING | PUBLISHED | REJECTED
+  status       String      @default("PRIVATE") @db.VarChar(16)
+  /// PRIVATE | LINK | PUBLIC
+  visibility   String      @default("PRIVATE") @db.VarChar(16)
+  /// GENERAL | MATURE
+  rating       String      @default("GENERAL") @db.VarChar(16)
+  allowRemix   Boolean     @default(false)
+  allowVideo   Boolean     @default(false)
+  showPrompt   Boolean     @default(false)
+  reviewNote   String?     @db.VarChar(300)
+  reviewedAt   DateTime?   @db.Timestamptz(3)
+  reviewedBy   String?     @db.VarChar(64)
+  version      Int         @default(1)
+  /// 리믹스: 원작 캐릭터 (원작이 지워져도 이름은 남긴다)
+  remixOf      String?     @db.VarChar(64)
+  remixOfName  String?     @db.VarChar(30)
+  /// 성과: 다른 사람이 보낸 메시지 수 · 대화한 사람 수 · 리믹스 수
+  chatCount    Int         @default(0)
+  chatterCount Int         @default(0)
+  remixCount   Int         @default(0)
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
+  versions     CreatorCharacterVersion[]
+  reports      CreatorReport[]
+  chatters     CreatorChatter[]
+
+  @@index([userId, updatedAt])
+  @@index([guestTrialId, updatedAt])
+  @@index([status, updatedAt])
+  @@map("creator_characters")
+}
+
+// 저장 이력 (버전 관리·복원). 캐릭터마다 최근 20개만 남긴다.
+model CreatorCharacterVersion {
+  id          String           @id @default(cuid())
+  characterId String           @db.VarChar(64)
+  character   CreatorCharacter @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  version     Int
+  data        Json
+  note        String?          @db.VarChar(80)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@unique([characterId, version])
+  @@map("creator_character_versions")
+}
+
+// 공개 캐릭터 신고. 한 사람이 같은 캐릭터를 한 번만 신고한다 (OPEN → RESOLVED: 내림 | DISMISSED: 문제 없음)
+model CreatorReport {
+  id          String           @id @default(cuid())
+  characterId String           @db.VarChar(64)
+  character   CreatorCharacter @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  /// user:<id> | guest:<id>
+  reporterKey String           @db.VarChar(80)
+  reason      String           @db.VarChar(32)
+  details     String?          @db.VarChar(500)
+  status      String           @default("OPEN") @db.VarChar(16)
+  note        String?          @db.VarChar(300)
+  resolvedBy  String?          @db.VarChar(64)
+  resolvedAt  DateTime?        @db.Timestamptz(3)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@unique([characterId, reporterKey])
+  @@index([status, createdAt])
+  @@map("creator_reports")
+}
+
+// 공개 캐릭터와 대화한 사람 (대화한 사람 수 집계용, 한 사람 한 줄)
+model CreatorChatter {
+  characterId String           @db.VarChar(64)
+  character   CreatorCharacter @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  ownerKey    String           @db.VarChar(80)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@id([characterId, ownerKey])
+  @@map("creator_chatters")
+}

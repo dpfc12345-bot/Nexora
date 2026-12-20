@@ -1,3 +1,9 @@
-// Prisma Client 연결은 첫 모델을 추가하는 단계에서 구성한다.
-// (Prisma 7: generated/client + @prisma/adapter-pg)
-export {};
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '../generated/client/client';
+
+export { Prisma, PrismaClient } from '../generated/client/client';
+
+export function createDbClient(connectionString: string): PrismaClient {
+  const adapter = new PrismaPg({ connectionString });
+  return new PrismaClient({ adapter });
+}

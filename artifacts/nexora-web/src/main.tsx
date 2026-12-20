@@ -1,0 +1,13 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { AdminApp } from './admin/AdminApp';
+import { LocaleProvider } from './i18n/LocaleProvider';
+import './styles.css';
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <LocaleProvider>
+      <AdminApp />
+    </LocaleProvider>
+  </StrictMode>,
+);

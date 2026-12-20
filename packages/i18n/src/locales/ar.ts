@@ -7,6 +7,10 @@ export const ar: TranslationShape = {
     cancel: 'إلغاء',
     retry: 'حاول مرة أخرى',
     language: 'اللغة',
+    discover: 'استكشف',
+    signOut: 'تسجيل الخروج',
+    loading: 'جارٍ تحميل حسابك…',
+    signOutFailed: 'تعذّر تسجيل الخروج. حاول مرة أخرى.',
   },
   settings: {
     language: 'اللغة',

@@ -1,0 +1,97 @@
+module.exports = async function verifyAudience({ phase, base, command, evaluate, wait, exists, click, fill, screenshot, responses, waitForResponse }) {
+  const assert = require('node:assert/strict');
+  const selected = id => `document.querySelector('[data-testid="${id}"]')?.getAttribute('aria-pressed') === 'true'`;
+  const cards = () => evaluate(`[...document.querySelectorAll('[data-testid^="open-profile-"]')].map(e=>e.dataset.testid.slice('open-profile-'.length))`);
+  const apiMode = () => evaluate(`fetch('/api/v1/me/audience').then(r=>r.json()).then(r=>r.mode)`);
+  const pick = async (id, logo) => {
+    await click(id);
+    await wait(selected(id), `${id} durably selected`);
+    await wait(exists(logo), `${logo} follows audience mode`);
+  };
+  const palette = async blue => {
+    const border = await evaluate(`getComputedStyle(document.querySelector('[data-testid="gender-filter-all"]')).borderTopColor`);
+    const [r, , b] = border.match(/[0-9.]+/g).map(Number);
+    assert(blue ? b > r : r > b, `selected chip must follow ${blue ? 'blue' : 'pink'} palette, got ${border}`);
+    const tabColors = await evaluate(`(() => { const e=document.querySelector('[data-testid="tab-discover"]');return [e,...e.querySelectorAll('*')].map(n=>getComputedStyle(n).color); })()`);
+    assert(tabColors.includes(blue ? 'rgb(110, 164, 255)' : 'rgb(242, 84, 127)'), 'active bottom tab shares audience color');
+  };
+  if (phase === 'guest') {
+    await wait(exists('audience-for-him'), 'optional content mode without signup');
+    await pick('audience-for-him', 'brand-mark-blue');
+    await wait(`document.querySelectorAll('[data-testid^="open-profile-"]').length === 30`, 'all thirty characters remain');
+    let ids = await cards();
+    const catalog = await evaluate(`fetch('/api/v1/guest/characters').then(r=>r.json()).then(r=>r.characters)`);
+    const gender = new Map(catalog.map(c => [c.id, c.gender]));
+    assert(ids.slice(0, 15).every(id => gender.get(id) === 'FEMALE'));
+    assert.equal(new Set(ids).size, 30);
+    await palette(true);
+    await screenshot('audience-for-him-blue');
+    await click('gender-filter-male');
+    await pick('audience-for-her', 'brand-mark-pink');
+    await wait(selected('gender-filter-male'), 'mode change preserves explicit gender filter');
+    assert((await cards()).every(id => gender.get(id) === 'MALE'));
+    await click('gender-filter-all');
+    await wait(`document.querySelectorAll('[data-testid^="open-profile-"]').length === 30`, 'both genders remain in For Her');
+    ids = await cards();
+    assert(ids.slice(0, 15).every(id => gender.get(id) === 'MALE'));
+    await palette(false);
+    await screenshot('audience-for-her-pink');
+    await click('style-filter-illustrated');
+    await click('world-filter-neon-harbor');
+    await pick('audience-for-him', 'brand-mark-blue');
+    await wait(`document.querySelectorAll('[data-testid^="open-profile-"]').length === 2`, 'mode combines with style and world filters');
+    assert.deepEqual(await cards(), ['nova', 'jax']);
+    await pick('audience-for-her', 'brand-mark-pink');
+    assert.deepEqual(await cards(), ['jax', 'nova']);
+    await fill('discover-search', 'Signal detective');
+    await wait(`document.querySelectorAll('[data-testid^="open-profile-"]').length === 1`, 'query overrides ranking without excluding other gender');
+    assert.deepEqual(await cards(), ['nova']);
+    await click('discover-reset-filters');
+    await pick('audience-for-him', 'brand-mark-blue');
+    const before = responses.length;
+    await command('Page.reload');
+    await waitForResponse('/v1/guest/session', before);
+    await wait(selected('audience-for-him'), 'guest mode restored after reload');
+    await palette(true);
+    const original = await evaluate(`({width:innerWidth,height:innerHeight})`);
+    for (const width of [320, 375, 402]) {
+      await command('Emulation.setDeviceMetricsOverride', { width, height: 874, deviceScaleFactor: 1, mobile: true });
+      await wait(`['audience-for-him','audience-for-her','guest-sign-in'].every(id=>{const e=document.querySelector('[data-testid="'+id+'"]');if(!e)return false;const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.width>0;})`, `content toggle fits ${width}px phone`);
+    }
+    await command('Emulation.setDeviceMetricsOverride', { ...original, deviceScaleFactor: 1, mobile: true });
+    await pick('audience-for-her', 'brand-mark-pink');
+    console.log('PASS: guest blue/pink palette reaches chips and bottom tabs, all 30 characters retained, opposite-gender priority, independent filters, restart persistence and 320/375/402px controls');
+  } else {
+    await click('tab-discover');
+    await wait(exists('audience-for-him'), 'member audience toggle');
+    assert.equal(await apiMode(), null, 'guest content preference never overwrites a new account');
+    await pick('audience-for-him', 'brand-mark-blue');
+    assert.equal(await apiMode(), 'FOR_HIM', 'member mode really stored by Prisma API');
+    await palette(true);
+    await command('Network.setBlockedURLs', { urls: ['*/api/v1/me/audience*'] });
+    await click('audience-for-her');
+    await wait(exists('audience-retry'), 'failed save is visible and retryable');
+    await wait(selected('audience-for-him'), 'failed save leaves last persisted choice unchanged');
+    await command('Network.setBlockedURLs', { urls: [] });
+    await click('audience-retry');
+    await wait(selected('audience-for-her'), 'retry re-saves failed target rather than just clearing error');
+    assert.equal(await apiMode(), 'FOR_HER');
+    await pick('audience-for-him', 'brand-mark-blue');
+    const before = responses.length;
+    await command('Page.reload');
+    await waitForResponse('/v1/me/audience', before);
+    await wait(selected('audience-for-him'), 'account mode restored from DB after reload');
+    await palette(true);
+    await click('tab-account');
+    await click('account-lang-ar');
+    await click('tab-discover');
+    await wait(`document.querySelector('[data-testid="audience-for-him"]').getAttribute('aria-label').includes('وضع المحتوى')`, 'Arabic audience controls');
+    await screenshot('audience-arabic-blue');
+    await pick('audience-for-her', 'brand-mark-pink');
+    await screenshot('audience-arabic-pink');
+    await pick('audience-for-him', 'brand-mark-blue');
+    await click('tab-account');
+    await click('account-lang-en');
+    console.log('PASS: account audience mode is separate from guest state, persists in DB, survives reload, retains old mode on failed save, retries correctly and supports Arabic/RTL');
+  }
+};
