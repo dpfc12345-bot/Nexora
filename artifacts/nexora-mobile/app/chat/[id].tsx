@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { QA_CHAT_LIMITS, localizeCharacter, nextStoryId, unlockedStoryIds, type CreatorBranch } from '@nexora/shared';
 import { useCharacterQuery, usePublicCreatorQuery } from '@/lib/api-hooks';
 import { chatVideos, useChat } from '@/contexts/ChatContext';
+import { AUTHOR_COPY } from '@/components/author-copy';
 import { isMyCharacterId, mySnapshot, publicSnapshot, useMyCharacters } from '@/contexts/MyCharactersContext';
 import { pick, useLocale } from '@/contexts/LocaleContext';
 import { useColors } from '@/hooks/useColors';
@@ -53,6 +54,7 @@ export default function ChatScreen() {
   // 화면을 연 뒤에 도착한 답장만 타이핑 효과로 (이전 기록은 바로 표시)
   const openedAt = useRef(Date.now());
   const ko = locale === 'ko';
+  const authorCopy = pick(locale, AUTHOR_COPY);
   const ta = isRTL ? 'right' as const : 'left' as const;
   const row = isRTL ? styles.rowRTL : styles.row;
   const copy = pick(locale, { ar: {
@@ -277,6 +279,11 @@ export default function ChatScreen() {
               <Text testID="chat-status-line" numberOfLines={1} style={{ color: colors.mutedForeground, fontSize: 11, textAlign: ta }}>{copy.status}</Text>
             </View>
           </Pressable>
+          {publicCard?.author && !myChar ? (
+            <Pressable testID="chat-author" accessibilityRole="link" accessibilityLabel={authorCopy.by(publicCard.author.name)} onPress={() => router.push(`/author/${publicCard.author!.id}`)} style={[styles.authorChip, { borderColor: colors.glassLine, backgroundColor: colors.glass }]}>
+              <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11.5, fontWeight: W.semibold, maxWidth: 110 }}>{authorCopy.by(publicCard.author.name)}</Text>
+            </Pressable>
+          ) : null}
           {features.people ? (
             <Pressable testID="chat-open-real-people" accessibilityRole="button" accessibilityLabel={copy.people} onPress={() => router.push(`/people?characterId=${encodeURIComponent(snapshot.id)}`)} style={styles.iconBtn}>
               <Ionicons name="people-outline" size={22} color={colors.accent} />
@@ -486,6 +493,7 @@ export default function ChatScreen() {
 type ListItem = { key: string; at: number; turn?: ChatTurn; video?: ChatVideo };
 
 const styles = StyleSheet.create({
+  authorChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },
   resetBtn: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, borderWidth: 1 },
   choice: { alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, alignSelf: 'flex-end', maxWidth: '88%' },
   storyCard: { width: 132, height: 92, borderRadius: 14, borderWidth: 1.5, overflow: 'hidden' },

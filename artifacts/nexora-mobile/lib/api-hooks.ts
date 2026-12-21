@@ -3,6 +3,8 @@ import {
   swipeRequestSchema,
   userSwipeResponseSchema,
   type AiCharacter,
+  type AuthorPageResponse,
+  type MyAuthorResponse,
   type CreatorPublicCard,
   type CreatorStatsResponse,
   type SwipeAction,
@@ -41,6 +43,15 @@ export function usePublicCreatorsQuery() {
 }
 export function usePublicCreatorQuery(id: string | undefined) {
   return useQuery<{ character: CreatorPublicCard }>({ queryKey: ['/v1/creator/public', id ?? ''], enabled: Boolean(id) });
+}
+
+/** 작가 페이지 (누구나 볼 수 있다) */
+export function useAuthorQuery(id: string | undefined) {
+  return useQuery<AuthorPageResponse>({ queryKey: ['/v1/authors', id ?? ''], enabled: Boolean(id), retry: false });
+}
+/** 내 작가 프로필 (회원만. 없으면 author: null) */
+export function useMyAuthorQuery(enabled: boolean) {
+  return useQuery<MyAuthorResponse>({ queryKey: ['/v1/authors/me'], enabled, staleTime: 30_000, retry: false });
 }
 
 /** 내 캐릭터 성과 (대화 수·대화한 사람·리믹스·처리 전 신고) */

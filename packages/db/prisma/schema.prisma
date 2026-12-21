@@ -61,6 +61,8 @@ model User {
   chatMemories       ChatMemory[]
   videoJobs          VideoJob[]
   creatorCharacters  CreatorCharacter[]
+  authorProfile      AuthorProfile?
+  authorFollows      AuthorFollow[]
 
   @@map("users")
 }
@@ -507,4 +509,35 @@ model AssetUse {
   @@index([assetType, assetId, createdAt])
   @@index([actorKey, createdAt])
   @@map("asset_uses")
+}
+
+// 작가 페이지: 회원이 작가 이름을 정하면 생긴다 (게스트는 만들 수 없다). id 는 공개 주소용 (회원 id 를 드러내지 않는다).
+model AuthorProfile {
+  id            String   @id @db.VarChar(16)
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String   @db.VarChar(30)
+  bio           String?  @db.VarChar(160)
+  /// 운영팀이 숨긴 작가 페이지 (본인에게만 보인다)
+  hidden        Boolean  @default(false)
+  hiddenNote    String?  @db.VarChar(300)
+  followerCount Int      @default(0)
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+  followers     AuthorFollow[]
+
+  @@map("author_profiles")
+}
+
+// 팔로우: 회원 → 작가 (한 사람 한 줄)
+model AuthorFollow {
+  authorId   String        @db.VarChar(16)
+  author     AuthorProfile @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  followerId String
+  follower   User          @relation(fields: [followerId], references: [id], onDelete: Cascade)
+  createdAt  DateTime      @default(now()) @db.Timestamptz(3)
+
+  @@id([authorId, followerId])
+  @@index([followerId, createdAt])
+  @@map("author_follows")
 }

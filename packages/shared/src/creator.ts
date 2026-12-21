@@ -192,6 +192,8 @@ export interface CreatorPublicCard {
   remixOfName?: string;
   /** 대화한 사람 수 */
   chatters?: number;
+  /** 만든 작가 (작가 페이지가 있고 숨겨지지 않은 경우) */
+  author?: { id: string; name: string };
   publishedAt: string;
 }
 

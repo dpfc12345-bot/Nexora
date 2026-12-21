@@ -22,7 +22,8 @@ import { createVideoJobStore } from './video/store';
 import { createVideoService } from './video/service';
 import { saveVideoFile } from './video/result-file';
 import { createCreatorStore } from './creator/store';
-import { startPublishedCache } from './creator/published';
+import { setAuthorSource, startPublishedCache } from './creator/published';
+import { createAuthorStore } from './authors/store';
 import { createAssetUseStore } from './usage/store';
 import { startAssetLedger } from './usage/ledger';
 
@@ -69,6 +70,9 @@ if (env.VIDEO_UNLIMITED) console.warn(`[video] daily limit OFF (VIDEO_UNLIMITED=
 
 // 크리에이터 캐릭터: 승인된 공개 캐릭터는 메모리에 들고 1분마다 다시 읽는다
 const creator = createCreatorStore(prisma);
+// 작가 페이지·팔로우 (공개 캐릭터 카드에 작가 표시를 붙인다)
+const authors = createAuthorStore(prisma);
+setAuthorSource(authors);
 startPublishedCache(creator);
 // 사용 기록 장부: 누가 누구의 창작물을 썼는지 (금액 없음)
 const usage = createAssetUseStore(prisma);
@@ -79,6 +83,7 @@ const app = createApp({
   video,
   creator,
   usage,
+  authors,
   people: createPeopleStore(prisma),
   media: {
     credits: createCreditStore(prisma),
@@ -98,7 +103,7 @@ const app = createApp({
     session: sessionOptions,
   },
   google: { config: googleConfigFromEnv(env), users: createGoogleUserStore(prisma) },
-  admin: { content, data: adminData, uploadsDir, adminEmails: env.ADMIN_EMAILS, llm, creator },
+  admin: { content, data: adminData, uploadsDir, adminEmails: env.ADMIN_EMAILS, llm, creator, authors },
   avatarUsageLogFile: fileURLToPath(new URL('../var/avatar-usage.jsonl', import.meta.url)),
 });
 

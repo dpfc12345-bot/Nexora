@@ -12,7 +12,9 @@ import { useAudience } from '@/contexts/AudienceContext';
 import { useMyCharacters } from '@/contexts/MyCharactersContext';
 import { pick, useLocale } from '@/contexts/LocaleContext';
 import { useColors } from '@/hooks/useColors';
-import { useCreatorStatsQuery, useDiscoveryQuery, usePublicCreatorsQuery } from '@/lib/api-hooks';
+import { useCreatorStatsQuery, useDiscoveryQuery, useMyAuthorQuery, usePublicCreatorsQuery } from '@/lib/api-hooks';
+import { AUTHOR_COPY } from '@/components/author-copy';
+import { useAuth } from '@/contexts/AuthContext';
 import { WorldCover } from '@/components/WorldCover';
 import { useContent } from '@/contexts/ContentContext';
 import { FeatureOffScreen } from '@/components/FeatureOff';
@@ -40,6 +42,9 @@ function StudioInner() {
   const audience = useAudience();
   const mine = useMyCharacters();
   const stats = useCreatorStatsQuery(mine.list.length > 0);
+  // 내 작가 페이지 (회원만)
+  const { user } = useAuth();
+  const myAuthor = useMyAuthorQuery(!!user);
   const { worlds } = useContent();
   const router = useRouter();
   /** 편집기에서 저장하고 오면 ?saved=<id>: 위쪽에 저장 알림, 그 카드 강조 */
@@ -47,6 +52,7 @@ function StudioInner() {
   const savedChar = savedId ? mine.get(savedId) : undefined;
   const colors = useColors();
   const { locale, isRTL } = useLocale();
+  const ac = pick(locale, AUTHOR_COPY);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const topInset = Platform.OS === 'web' ? Math.max(insets.top, 8) : insets.top;
@@ -185,6 +191,21 @@ function StudioInner() {
         ))}
       </ScrollView>
 
+      <View testID="studio-author" style={[styles.statsCard, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
+        <View style={[row, { alignItems: 'center', gap: 8 }]}>
+          <Ionicons name="person-circle-outline" size={20} color={colors.primary} />
+          <Text numberOfLines={1} style={{ flex: 1, color: colors.foreground, fontSize: 15, fontWeight: W.bold, textAlign: ta }}>{myAuthor.data?.author ? myAuthor.data.author.name : ac.myTitle}</Text>
+          {myAuthor.data?.author ? <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{ac.followers(myAuthor.data.author.followers)}</Text> : null}
+        </View>
+        <Text style={{ color: colors.mutedForeground, fontSize: 12.5, lineHeight: 18, marginTop: 4, textAlign: ta }}>{!user ? ac.myGuest : myAuthor.data?.author?.hidden ? ac.hidden : ac.mySub}</Text>
+        {user ? (
+          <Pressable testID="studio-author-open" accessibilityRole="button" onPress={() => router.push(myAuthor.data?.author ? `/author/${myAuthor.data.author.id}` : '/author-edit')}
+            style={[row, styles.savedBtn, { alignSelf: isRTL ? 'flex-end' : 'flex-start', marginTop: 10, backgroundColor: myAuthor.data?.author ? colors.glass : colors.primary, borderWidth: 1, borderColor: myAuthor.data?.author ? colors.glassLine : colors.primary }]}>
+            <Text style={{ color: myAuthor.data?.author ? colors.foreground : colors.primaryForeground, fontSize: 13, fontWeight: W.bold }}>{myAuthor.data?.author ? ac.myOpen : ac.myCreate}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
       {stats.data && stats.data.items.some((i) => i.status === 'PUBLISHED' || i.chats > 0 || i.remixes > 0 || i.openReports > 0) ? (
         <View testID="studio-stats" style={[styles.statsCard, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
           <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold, textAlign: ta }}>{copy.statsTitle}</Text>
@@ -227,7 +248,8 @@ function StudioInner() {
                 ) : null}
                 <View pointerEvents="none" style={{ position: 'absolute', left: 9, right: 9, bottom: 9 }}>
                   <Text numberOfLines={1} style={{ color: colors.onImage, fontSize: 14, fontWeight: W.bold, textAlign: ta }}>{m.name} <Text style={{ fontWeight: W.regular, color: colors.onImageMuted }}>{m.age}</Text></Text>
-                  <Text numberOfLines={2} style={{ color: colors.onImageMuted, fontSize: 11.5, lineHeight: 15, marginTop: 2, textAlign: ta }}>{m.tagline || m.occupation}</Text>
+                  <Text numberOfLines={m.author ? 1 : 2} style={{ color: colors.onImageMuted, fontSize: 11.5, lineHeight: 15, marginTop: 2, textAlign: ta }}>{m.tagline || m.occupation}</Text>
+                  {m.author ? <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11, marginTop: 2, textAlign: ta }}>{ac.by(m.author.name)}</Text> : null}
                 </View>
               </Pressable>
             ))}

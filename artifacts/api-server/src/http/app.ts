@@ -27,6 +27,8 @@ import { videoRouter } from './routes/video';
 import { creatorRouter } from './routes/creator';
 import type { CreatorStore } from '../creator/store';
 import type { AssetUseStore } from '../usage/store';
+import type { AuthorStore } from '../authors/store';
+import { authorsRouter } from './routes/authors';
 import { createCreatorWriter } from '../creator/writer';
 
 export interface AppDeps {
@@ -61,11 +63,13 @@ export interface AppDeps {
   creator?: CreatorStore;
   /** 사용 기록 장부 */
   usage?: AssetUseStore;
+  /** 작가 페이지·팔로우 */
+  authors?: AuthorStore;
   /** Avatar 사용량 JSONL 로그 경로 (없으면 메모리만) */
   avatarUsageLogFile?: string;
 }
 
-export function createApp({ env, llm, auth, google, guestPreview, people, media, admin, memory, video, creator, usage, avatarUsageLogFile }: AppDeps): Express {
+export function createApp({ env, llm, auth, google, guestPreview, people, media, admin, memory, video, creator, usage, authors, avatarUsageLogFile }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   // X-Forwarded-* 헤더는 신뢰하지 않는다 (사내 전용, 프록시는 같은 PC의 Vite 뿐).
@@ -94,6 +98,7 @@ export function createApp({ env, llm, auth, google, guestPreview, people, media,
       ...(admin ? { uploadsDir: admin.uploadsDir } : {}),
     }));
   }
+  if (authors && auth) app.use('/v1/authors', authorsRouter(auth, authors));
   // 앱 콘텐츠(세계관·홈 배너·공지·설정): 공개
   app.use('/v1/content', contentRouter());
   if (admin) app.use('/v1/files', filesRouter(admin.uploadsDir));

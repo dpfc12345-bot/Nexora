@@ -1,4 +1,4 @@
-import type { CreatorPublicCard, CreatorRating, CustomCharacter } from '@nexora/shared';
+import type { AuthorRef, CreatorPublicCard, CreatorRating, CustomCharacter } from '@nexora/shared';
 import { parseData, type CreatorRow, type CreatorStore } from './store';
 import { noteCharacterUse } from '../usage/ledger';
 
@@ -16,6 +16,9 @@ const MAX_PUBLISHED = 500;
 let entries = new Map<string, Entry>();
 let source: CreatorStore | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
+/** 작가 표시를 카드에 붙이는 데 쓴다 (회원 id → 작가). 없으면 붙이지 않는다 */
+let authorSource: { refsForUsers(userIds: string[]): Promise<Map<string, AuthorRef>> } | null = null;
+export function setAuthorSource(src: typeof authorSource): void { authorSource = src; }
 
 export function toPublicCard(row: CreatorRow, sheet: CustomCharacter): CreatorPublicCard {
   const first = sheet.scenarios?.[0];
@@ -45,7 +48,7 @@ export function toPublicCard(row: CreatorRow, sheet: CustomCharacter): CreatorPu
   };
 }
 
-export function setPublishedRows(rows: CreatorRow[]): void {
+export function setPublishedRows(rows: CreatorRow[], authors: Map<string, AuthorRef> = new Map()): void {
   const next = new Map<string, Entry>();
   for (const row of rows) {
     if (row.status !== 'PUBLISHED' || (row.visibility !== 'PUBLIC' && row.visibility !== 'LINK')) continue;
@@ -53,7 +56,8 @@ export function setPublishedRows(rows: CreatorRow[]): void {
     if (!sheet) continue;
     const ownerKey = row.userId ? `user:${row.userId}` : `guest:${row.guestTrialId}`;
     owners.set(row.id, ownerKey);
-    next.set(row.id, { sheet, card: toPublicCard(row, sheet), listed: row.visibility === 'PUBLIC', ownerKey, ...(row.remixOf ? { remixOf: row.remixOf } : {}) });
+    const author = row.userId ? authors.get(row.userId) : undefined;
+    next.set(row.id, { sheet, card: { ...toPublicCard(row, sheet), ...(author ? { author } : {}) }, listed: row.visibility === 'PUBLIC', ownerKey, ...(row.remixOf ? { remixOf: row.remixOf } : {}) });
   }
   entries = next;
 }
@@ -61,7 +65,10 @@ export function setPublishedRows(rows: CreatorRow[]): void {
 export async function refreshPublished(store: CreatorStore | null = source): Promise<void> {
   if (!store) return;
   try {
-    setPublishedRows(await store.published(MAX_PUBLISHED));
+    const rows = await store.published(MAX_PUBLISHED);
+    const userIds = [...new Set(rows.map((r) => r.userId).filter((id): id is string => !!id))];
+    const authors = authorSource ? await authorSource.refsForUsers(userIds).catch(() => new Map<string, AuthorRef>()) : new Map<string, AuthorRef>();
+    setPublishedRows(rows, authors);
   } catch (e) {
     console.warn('[creator] published refresh failed:', e instanceof Error ? e.message : 'error');
   }
@@ -98,6 +105,9 @@ export function publishedOrigin(id: string): { ownerKey: string; remixOf?: { id:
   return { ownerKey: e.ownerKey, ...(e.remixOf && origin ? { remixOf: { id: e.remixOf, ownerKey: origin } } : {}) };
 }
 export const publishedCard = (id: string): CreatorPublicCard | undefined => entries.get(id)?.card;
+/** 한 작가의 공개 캐릭터 (PUBLIC 만, 최근 승인 순) */
+export const publicCardsByOwner = (ownerKey: string): CreatorPublicCard[] =>
+  [...entries.values()].filter((e) => e.listed && e.ownerKey === ownerKey).map((e) => e.card).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
 /** 탐색 목록 (PUBLIC 만, 최근 승인 순) */
 export const publicCards = (): CreatorPublicCard[] =>
   [...entries.values()].filter((e) => e.listed).map((e) => e.card).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));

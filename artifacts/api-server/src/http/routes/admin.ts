@@ -20,6 +20,8 @@ import {
   CREATOR_STATUSES,
   adminCreatorReviewSchema,
   adminCreatorReportResolveSchema,
+  adminAuthorHideSchema,
+  type AdminAuthor,
   CREATOR_REPORT_STATUSES,
   type AdminCreatorReport,
   type AdminCreatorItem,
@@ -33,7 +35,8 @@ import { allCharacterEntries, allWorldEntries, appSettings } from '../../content
 import type { ContentStore } from '../../content/store';
 import { rateLimitPerMinute, sendError } from '../middleware';
 import { toCreatorCharacter, type AdminCreatorRow, type CreatorStore } from '../../creator/store';
-import { refreshPublished } from '../../creator/published';
+import { publicCardsByOwner, refreshPublished } from '../../creator/published';
+import type { AuthorStore } from '../../authors/store';
 
 export interface AdminDependencies {
   content: ContentStore;
@@ -45,6 +48,8 @@ export interface AdminDependencies {
   llm?: LlmAdapter;
   /** 크리에이터 캐릭터 심사 */
   creator?: CreatorStore;
+  /** 작가 페이지 관리 */
+  authors?: AuthorStore;
 }
 
 type AdminUser = { id: string; email: string };
@@ -314,6 +319,29 @@ export function adminRouter(auth: AuthDependencies, deps: AdminDependencies): Ro
     if (!done) return sendError(res, 409, 'ALREADY_HANDLED', 'This report was already handled.');
     if (parsed.data.action === 'takedown') await refreshPublished(deps.creator);
     await audit(res, `creator.report.${parsed.data.action}`, 'creator_character', done.characterId, { report: id, note: parsed.data.note });
+    res.json({ ok: true });
+  }));
+
+  // ── 작가 페이지 ──
+  router.get('/authors', wrap(async (req, res) => {
+    if (!deps.authors) return sendError(res, 503, 'AUTHORS_OFF', 'Author storage is not connected.');
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 60) : '';
+    const rows = await deps.authors.adminList({ ...(q ? { q } : {}), take: 200 });
+    const authors: AdminAuthor[] = rows.map((r) => ({
+      id: r.id, name: r.name, bio: r.bio, email: r.email, followers: r.followerCount, characters: publicCardsByOwner(`user:${r.userId}`).length,
+      hidden: r.hidden, hiddenNote: r.hiddenNote, createdAt: r.createdAt.toISOString(),
+    }));
+    res.json({ authors });
+  }));
+  router.post('/authors/:id/hide', wrap(async (req, res) => {
+    if (!deps.authors) return sendError(res, 503, 'AUTHORS_OFF', 'Author storage is not connected.');
+    const parsed = adminAuthorHideSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_HIDE', 'Send hidden true/false and a short note.');
+    const id = param(req, 'id');
+    const row = await deps.authors.setHidden(id, parsed.data.hidden, parsed.data.note || null);
+    if (!row) return sendError(res, 404, 'NOT_FOUND', 'Author not found.');
+    await refreshPublished(deps.creator);
+    await audit(res, parsed.data.hidden ? 'author.hide' : 'author.show', 'author', id, { ...(parsed.data.note ? { note: parsed.data.note } : {}) });
     res.json({ ok: true });
   }));
 

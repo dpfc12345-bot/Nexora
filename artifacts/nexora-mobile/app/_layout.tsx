@@ -34,6 +34,8 @@ function RootLayoutNav() {
       <Stack.Screen name="studio-create" />
       <Stack.Screen name="studio-interview" />
       <Stack.Screen name="studio-edit" />
+      <Stack.Screen name="author/[id]" />
+      <Stack.Screen name="author-edit" />
       <Stack.Screen name="auth" options={{ presentation: 'modal', headerShown: false }} />
     </Stack>
   );

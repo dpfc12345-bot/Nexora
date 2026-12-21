@@ -14,3 +14,4 @@ export * from './content';
 export * from './admin';
 export * from './video';
 export * from './creator';
+export * from './authors';

@@ -11,7 +11,8 @@ import { allCharacterEntries, allWorldEntries, appContent, appSettings, findChar
 import type { ContentStore } from '../../content/store';
 import { createApp } from '../app';
 import { createInMemoryCreatorStore } from '../../creator/store';
-import { publicCards, setPublishedRows } from '../../creator/published';
+import { publicCards, refreshPublished, setAuthorSource, setPublishedRows } from '../../creator/published';
+import { createInMemoryAuthorStore } from '../../authors/store';
 
 class MemoryAuthStore implements AuthStore {
   users = new Map<string, AuthUserRecord>();
@@ -132,19 +133,21 @@ async function setup() {
   const data = memoryAdminData(auth);
   const uploadsDir = await mkdtemp(path.join(os.tmpdir(), 'justu-uploads-'));
   const creator = createInMemoryCreatorStore();
+  const authors = createInMemoryAuthorStore();
+  setAuthorSource(authors);
   const app = createApp({
-    creator,
+    creator, authors,
     env: { NODE_ENV: 'test', QA_CHAT_ENABLED: false, QA_CHAT_RATE_LIMIT_PER_MIN: 3 },
     llm: new MockAdapter(0),
     auth: { store: auth, session: { secret: 'test-session-secret-'.repeat(3), secure: false } },
-    admin: { content: memoryContent(), data, uploadsDir, adminEmails: ['boss@example.com'], creator },
+    admin: { content: memoryContent(), data, uploadsDir, adminEmails: ['boss@example.com'], creator, authors },
   });
   const login = async (email: string) => {
     const agent = request.agent(app);
     await agent.post('/v1/auth/register').send({ email, password: 'a-very-long-test-password' });
     return agent;
   };
-  return { app, auth, data, uploadsDir, login, creator };
+  return { app, auth, data, uploadsDir, login, creator, authors };
 }
 
 const yunaInput = () => ({ character: { ...findCharacter('yuna')!, bio: 'Updated from admin.' }, published: true });
@@ -263,5 +266,77 @@ describe('admin API', () => {
     expect((await boss.post(`/v1/admin/creator-reports/${rid}/resolve`).send({ action: 'dismiss', note: '다시' })).status).toBe(409);
     expect(data.audits).toContain('creator.report.takedown');
     expect(publicCards()).toHaveLength(0);
+  });
+});
+
+describe('author pages and follow', () => {
+  const sheet = { name: '강도현', gender: 'MALE', age: 29, occupation: 'CEO', personality: '냉철함', bio: '후계자' };
+  afterEach(() => { setPublishedRows([]); setAuthorSource(null); });
+
+  it('members create an author page; guests and signed-out visitors can only read', async () => {
+    const { app, login } = await setup();
+    expect((await request(app).get('/v1/authors/me')).status).toBe(401);
+    expect((await request(app).put('/v1/authors/me').send({ name: '달빛작가' })).status).toBe(401);
+    const ann = await login('ann@example.com');
+    expect((await ann.get('/v1/authors/me')).body).toEqual({ author: null });
+    expect((await ann.put('/v1/authors/me').send({ name: 'a' })).status).toBe(400);
+    const saved = await ann.put('/v1/authors/me').send({ name: '달빛작가', bio: '로맨스와 미스터리를 씁니다' });
+    expect(saved.status).toBe(200);
+    const id = saved.body.author.id as string;
+    expect(saved.body.author).toMatchObject({ name: '달빛작가', followers: 0, hidden: false });
+    // 다시 저장해도 같은 페이지 (주소가 바뀌지 않는다)
+    expect((await ann.put('/v1/authors/me').send({ name: '달빛' })).body.author.id).toBe(id);
+    const page = await request(app).get(`/v1/authors/${id}`);
+    expect(page.body.author).toMatchObject({ id, name: '달빛', followers: 0, following: false, mine: false, characters: [] });
+    expect(JSON.stringify(page.body)).not.toMatch(/ann@example|"userId"/);
+    expect((await ann.get(`/v1/authors/${id}`)).body.author.mine).toBe(true);
+  });
+
+  it('refuses author names that use a real person or suggest a minor', async () => {
+    const { login } = await setup();
+    const ann = await login('ann@example.com');
+    const real = await ann.put('/v1/authors/me').send({ name: '카리나 공식' });
+    expect([real.status, real.body.error.code]).toEqual([422, 'AUTHOR_REAL_PERSON_BLOCKED']);
+    const minor = await ann.put('/v1/authors/me').send({ name: '달빛작가', bio: '저는 중학생이에요' });
+    expect([minor.status, minor.body.error.code]).toEqual([422, 'AUTHOR_MINOR_BLOCKED']);
+    expect((await ann.get('/v1/authors/me')).body.author).toBeNull();
+  });
+
+  it('follow counts once per member, not for yourself, and shows on the page and in my following list', async () => {
+    const { app, login } = await setup();
+    const ann = await login('ann@example.com');
+    const id = (await ann.put('/v1/authors/me').send({ name: '달빛작가' })).body.author.id as string;
+    expect((await request(app).post(`/v1/authors/${id}/follow`)).status).toBe(401);
+    expect((await ann.post(`/v1/authors/${id}/follow`)).status).toBe(409);
+    const bob = await login('bob@example.com');
+    expect((await bob.post(`/v1/authors/${id}/follow`)).body).toEqual({ following: true, followers: 1 });
+    expect((await bob.post(`/v1/authors/${id}/follow`)).body).toEqual({ following: true, followers: 1 });
+    expect((await bob.get(`/v1/authors/${id}`)).body.author).toMatchObject({ following: true, followers: 1 });
+    expect((await bob.get('/v1/authors/following')).body.authors).toEqual([{ id, name: '달빛작가', followers: 1 }]);
+    expect((await bob.delete(`/v1/authors/${id}/follow`)).body).toEqual({ following: false, followers: 0 });
+    expect((await bob.post('/v1/authors/nope/follow')).status).toBe(404);
+  });
+
+  it('public characters carry their author, the page lists them, and an admin can hide the page', async () => {
+    const { app, login, creator, data } = await setup();
+    const ann = await login('ann@example.com');
+    const id = (await ann.put('/v1/authors/me').send({ name: '달빛작가' })).body.author.id as string;
+    expect((await ann.put('/v1/creator/characters/my-auth001').send({ data: sheet, publishing: { visibility: 'PUBLIC' } })).status).toBeLessThan(300);
+    await creator.review('my-auth001', { status: 'PUBLISHED', reviewNote: null, reviewedBy: 'admin', version: 1 });
+    await refreshPublished(creator);
+    expect(publicCards()[0]).toMatchObject({ id: 'my-auth001', author: { id, name: '달빛작가' } });
+    expect((await request(app).get(`/v1/authors/${id}`)).body.author.characters.map((c: { id: string }) => c.id)).toEqual(['my-auth001']);
+
+    const boss = await login('boss@example.com');
+    expect((await ann.get('/v1/admin/authors')).status).toBe(403);
+    const list = (await boss.get('/v1/admin/authors')).body.authors;
+    expect(list[0]).toMatchObject({ id, name: '달빛작가', characters: 1, hidden: false });
+    expect((await boss.post(`/v1/admin/authors/${id}/hide`).send({ hidden: true, note: '부적절한 이름' })).status).toBe(200);
+    expect(data.audits).toContain('author.hide');
+    // 숨기면: 다른 사람에게는 없는 페이지, 카드에서도 작가 표시가 빠진다. 본인에게는 이유와 함께 보인다
+    expect((await request(app).get(`/v1/authors/${id}`)).status).toBe(404);
+    expect(publicCards()[0]!.author).toBeUndefined();
+    expect((await ann.get('/v1/authors/me')).body.author).toMatchObject({ hidden: true, hiddenNote: '부적절한 이름' });
+    expect((await ann.get(`/v1/authors/${id}`)).body.author).toMatchObject({ mine: true, hidden: true, characters: [] });
   });
 });
