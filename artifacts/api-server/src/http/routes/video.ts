@@ -179,6 +179,7 @@ export function videoRouter({ video, memory, auth, guest }: VideoRouteDeps): Rou
       ...(body.resolution ? { resolution: body.resolution } : {}),
       ...(ref ? { imageUrl: ref.url, ...(ref.path ? { imagePath: ref.path } : {}) } : {}),
       fictionalNames,
+      ...(body.afterJobId ? { afterJobId: body.afterJobId } : {}),
     });
     switch (result.kind) {
       case 'ok':

@@ -27,6 +27,8 @@ export interface VideoSubmitInput {
   imageUrl?: string;
   /** 같은 이미지의 로컬 파일 (업체가 우리 주소를 못 받을 때 base64 로 올리는 용도) */
   imagePath?: string;
+  /** 이어지는 영상: 앞 영상(같은 주인·같은 캐릭터)의 마지막 장면 그림 파일. 여러 참조를 받는 업체만 쓴다 */
+  previousFramePath?: string;
 }
 
 export type VideoProviderStatus =

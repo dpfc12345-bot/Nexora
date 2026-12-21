@@ -473,6 +473,25 @@ describe('Vivix provider', () => {
     expect(body.jobs[0]).toMatchObject({ duration: 8, aspect_ratio: '9:16', resolution: '1080p', output_format: 'mp4', ref_images: [{ url: 'https://files.vivix.example/ref.png' }] });
     expect(body.jobs[0].prompt).toMatch(/^Image 1 shows ONLY the main character/);
   });
+  it('continuing clip: sends the last frame of the previous clip as Image 2', async () => {
+    const calls: Call[] = [];
+    let n = 0;
+    const vivix = new VivixVideoProvider({ apiKey: 'k', model: 'vivix-w1.2', resolution: '720p', fetchImpl: (async (url: string | URL, init: RequestInit = {}) => {
+      calls.push({ url: String(url), init });
+      const body = String(url).includes('/v1/files/images') ? { code: 0, data: { url: `https://files.vivix.example/ref${++n}.png` } } : { code: 0, data: { results: [{ job_id: 'job_9', status: 'queued' }] } };
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }) as typeof fetch });
+    const imagePath = portraitPath('yuna')!;
+    await vivix.submit({ ...base, imageUrl: 'http://localhost/v1/video/ref/yuna.png', imagePath, previousFramePath: imagePath });
+    const job = JSON.parse(String(calls.at(-1)!.init.body)).jobs[0];
+    expect(job.ref_images).toEqual([{ url: 'https://files.vivix.example/ref1.png' }, { url: 'https://files.vivix.example/ref2.png' }]);
+    expect(job.prompt).toMatch(/^Image 1 shows ONLY the main character/);
+    expect(job.prompt).toContain('Image 2 is the last moment of the previous clip');
+    // 대표 이미지가 없으면 앞 영상 그림이 Image 1
+    calls.length = 0; n = 0;
+    await vivix.submit({ ...base, previousFramePath: imagePath });
+    expect(JSON.parse(String(calls.at(-1)!.init.body)).jobs[0].prompt).toContain('Image 1 is the last moment of the previous clip');
+  });
   it('maps job status and hides vendor error text', async () => {
     const make = (data: unknown) => new VivixVideoProvider({ apiKey: 'k', model: 'vivix-w1.2', resolution: '720p', fetchImpl: fakeFetch([], { '/v1/videos/jobs/': { code: 0, data } }) });
     expect(await make({ status: 'processing' }).status({ providerJobId: 'job_1' })).toEqual({ state: 'running' });
@@ -700,6 +719,32 @@ describe('video memory: scene state, long-term memories, stored scenes, last fra
     expect(clips[0]!.cast.map((c) => c.who)).toEqual(scene.characters.map((c) => c.who));
     expect(await svc.story({ kind: 'guest', id: 'someone-else' }, 'yuna')).toEqual([]);
     expect(await svc.story(owner, 'nora')).toEqual([]);
+  });
+  it('a continuing clip passes the previous clip\'s last frame (only my own clip of the same character)', async () => {
+    const submitted: { previousFramePath?: string }[] = [];
+    const fake = {
+      name: 'vivix', models: () => new MockVideoProvider(0).models().filter((m) => m.id === 'vivix'),
+      submit: async (i: { previousFramePath?: string }) => { submitted.push(i); return { providerJobId: `p${submitted.length}` }; },
+      status: async () => ({ state: 'succeeded' as const, url: 'https://vendor.example/v.mp4' }),
+      download: async () => new Response('x'),
+    };
+    const svc = createVideoService({
+      llm: fakeLlm('', 'FICTIONAL'), provider: fake, store: createInMemoryVideoJobStore(), dailyLimit: 9,
+      saveResult: async (jobId) => `/v1/files/video-${jobId}.mp4`,
+      lastFrame: async (jobId) => `/v1/files/video-${jobId}-last.jpg`,
+      framePath: (url) => `/uploads/${url.split('/').pop()}`,
+    });
+    const owner = { kind: 'guest' as const, id: 't' };
+    const job = (req: string, extra: object = {}, who = owner, characterId = 'yuna') => svc.createJob(who, { requestId: req, characterId, model: 'vivix', prompt: videoSceneText('vivix', scene), scene, durationSec: 6, aspectRatio: '9:16', ...extra });
+    const first = await job('req_cont00000001');
+    if (first.kind !== 'ok') throw new Error(first.kind);
+    await svc.getJob(owner, first.job.id);
+    await job('req_cont00000002', { afterJobId: first.job.id });
+    expect(submitted[1]!.previousFramePath).toBe(`/uploads/video-${first.job.id}-last.jpg`);
+    await job('req_cont00000003', { afterJobId: first.job.id }, { kind: 'guest', id: 'other' });
+    await job('req_cont00000004', { afterJobId: first.job.id }, owner, 'nora');
+    expect(submitted[2]!.previousFramePath).toBeUndefined();
+    expect(submitted[3]!.previousFramePath).toBeUndefined();
   });
   it('a failed video leaves no memory note, no last frame and no story clip', async () => {
     const notes: string[] = [];

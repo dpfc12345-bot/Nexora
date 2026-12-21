@@ -34,6 +34,16 @@ export const NO_REFERENCE_LOOK = 'consistent look throughout';
 export const REFERENCE_IMAGE_PREFIX =
   'Image 1 shows ONLY the main character: use that face, hair and outfit for the main character and for no one else. Any other person has a clearly different face, hair and clothes.';
 
+/**
+ * 이어지는 영상: 앞 영상의 마지막 장면 그림을 참조 이미지로 함께 보낸다 (여러 장을 받는 업체만).
+ * 막는 문제: 이어지는 영상에서 상대역 얼굴이 바뀌고, 누워 있던 두 사람이 갑자기 앉아 있고, 묶은 머리 위치가 달라짐.
+ * n: 그 그림의 번호 (캐릭터 대표 이미지가 Image 1 이면 2)
+ */
+export function previousFrameNote(n: number): string {
+  const img = `Image ${n}`;
+  return `${img} is the last moment of the previous clip of this story. Shot 1 continues straight from ${img}: same place, same lighting, and the same positions and body poses — whoever is lying, sitting or standing there stays that way until a shot says they move. Every person looks exactly as in ${img}: the partner has the same face, hair, build and clothes, and the main character keeps the same hairstyle (including where the hair is tied), hair length and clothes, unless a shot says someone changes clothes.`;
+}
+
 /** 옷을 갈아입은 장면: 이미지에서는 얼굴·머리만 가져오고 옷은 글을 따른다 */
 export const REFERENCE_IMAGE_PREFIX_NEW_OUTFIT =
   'Image 1 shows ONLY the main character: use that face and hair for the main character and for no one else; the main character\'s clothes follow the text, not the image. Any other person has a clearly different face, hair and clothes.';

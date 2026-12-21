@@ -20,6 +20,8 @@ export interface VideoServiceDeps {
   saveResult?: (jobId: string, res: Response) => Promise<string>;
   /** 우리 저장소에 받은 영상에서 마지막 장면 그림을 뽑아 그 주소를 돌려준다 (도구가 없거나 실패하면 null) */
   lastFrame?: (jobId: string, videoUrl: string) => Promise<string | null>;
+  /** 저장해 둔 마지막 장면 그림 주소(/v1/files/…-last.jpg) → 로컬 파일. 없으면 null */
+  framePath?: (url: string) => string | null;
   /** 영상이 완성됐을 때 한 번 (기억에 남기는 데 쓴다) */
   onSucceeded?: (job: VideoJobRow) => void;
 }
@@ -63,6 +65,8 @@ export interface JobInput {
   imagePath?: string;
   /** 실존 인물 검사에서 허용할 우리 캐릭터 이름 (스튜디오 캐릭터는 비운다) */
   fictionalNames?: string[];
+  /** 이어지는 영상: 앞 영상 작업 id */
+  afterJobId?: string;
 }
 
 export type JobResult =
@@ -77,7 +81,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** 업체가 이 시간 안에 끝내지 못하면 실패로 본다 */
 const JOB_TIMEOUT_MS = 15 * 60 * 1000;
 
-export function createVideoService({ llm, provider, store, dailyLimit, unlimited = false, saveResult, lastFrame, onSucceeded }: VideoServiceDeps) {
+export function createVideoService({ llm, provider, store, dailyLimit, unlimited = false, saveResult, lastFrame, framePath, onSucceeded }: VideoServiceDeps) {
   const modelInfo = (id: VideoModelId): VideoModelInfo | undefined => provider.models().find((m) => m.id === id);
 
   async function remainingToday(owner: VideoOwner): Promise<number> {
@@ -150,6 +154,9 @@ export function createVideoService({ llm, provider, store, dailyLimit, unlimited
       ...(negativePrompt ? { negativePrompt } : {}),
       ...(input.imageUrl && info.imageReference ? { imageUrl: input.imageUrl } : {}),
     });
+    // 이어지는 영상: 내 앞 영상(같은 캐릭터)의 마지막 장면 그림
+    const before = input.afterJobId && framePath ? await store.get(owner, input.afterJobId).catch(() => null) : null;
+    const previousFramePath = before?.characterId === input.characterId && before.lastFrameUrl ? framePath!(before.lastFrameUrl) : null;
     try {
       const { providerJobId } = await provider.submit({
         id: job.id,
@@ -162,6 +169,7 @@ export function createVideoService({ llm, provider, store, dailyLimit, unlimited
         ...(negativePrompt ? { negativePrompt } : {}),
         ...(job.imageUrl ? { imageUrl: job.imageUrl } : {}),
         ...(job.imageUrl && input.imagePath ? { imagePath: input.imagePath } : {}),
+        ...(previousFramePath ? { previousFramePath } : {}),
       });
       job = await store.update(job.id, { status: 'RUNNING', providerJobId });
     } catch (err) {

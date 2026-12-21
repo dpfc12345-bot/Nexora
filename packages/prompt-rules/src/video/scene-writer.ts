@@ -77,6 +77,7 @@ export function continuityRules(previous?: SceneWriterParams['previous']): strin
 - Previous clip: "${previous.title}" — ${previous.setting}; ${previous.time}; ${previous.lighting}
 - The previous clip ended with: ${previous.ending}
 - Shot 1 starts exactly where that ending left off (same positions, same props in hand), then the story moves forward with what happens next in the chat. Do not replay the previous clip.
+- In shot 1, write out where each person is and their body pose (e.g. "both still lying side by side on the bed"); keep that pose until a shot says someone sits up, stands or moves.
 - Keep the same place, time of day, lighting and everyone's outfit and hairstyle, unless the chat clearly moved somewhere else; if it did, show the move in shot 1.
 
 `;
@@ -149,6 +150,7 @@ export function shotRules(characterName: string, durationSec: number, language: 
     'Give every small object its real-world size in words (e.g. "a small lipstick tube, about finger length", "a tiny silver key") so the video model does not draw it oversized.',
     'Each shot may have its own camera (shot size + movement). Vary them: e.g. wide → medium → close-up.',
     'Keep the same people from start to end: no one turns into someone else, no one appears twice. Every shot names who is in it.',
+    'The last shot says where each person is and their body pose (lying, sitting, standing), so the next clip can continue from it.',
     `Every shot says where each person in it is (e.g. "the partner stands by the door"). Put someone on a bed, sofa or in a bath only if the chat says THAT person is there: if only ${characterName} lies down or rests, the partner stays standing or sitting beside it, fully dressed, never lying next to ${characterName}. If the partner does nothing in a shot, leave them out of that shot.`,
     'When both people are in frame (a hug, a kiss), use a medium two-shot from the side where both faces and both outfits stay visible and clearly different. Close-ups show only ONE person\'s face.',
     `Screen positions are fixed: ${characterName} is always on the LEFT of the frame and the partner on the RIGHT. Never move the camera to the other side of them (no reverse angles); an over-the-shoulder shot must keep the same left/right sides. Change shots with smooth camera moves (push in, pull back, slow arc) rather than hard cuts.`,

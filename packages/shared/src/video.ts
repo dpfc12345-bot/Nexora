@@ -204,6 +204,8 @@ export const videoJobRequestSchema = z.object({
   resolution: z.enum(VIDEO_RESOLUTIONS).optional(),
   /** 재시도해도 두 번 만들지 않도록 앱이 만든 고유 키 */
   requestId: z.string().min(12).max(96).regex(/^[A-Za-z0-9_-]+$/),
+  /** 이어지는 영상: 앞 영상 작업 id (서버가 그 영상의 마지막 장면 그림을 참조로 함께 보낸다) */
+  afterJobId: z.string().min(1).max(64).optional(),
 }).strict();
 export type VideoJobRequest = z.input<typeof videoJobRequestSchema>;
 

@@ -273,6 +273,8 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
           characterId, model: draftNow.model, prompt: current.prompt.trim(), ...(draftNow.scene ? { scene: draftNow.scene } : {}), durationSec: duration, aspectRatio: ratio, requestId: newRequestId(),
           ...(resolution ?? info?.resolutions[0] ? { resolution: resolution ?? info?.resolutions[0] } : {}),
           ...(draftNow.negativePrompt ? { negativePrompt: draftNow.negativePrompt } : {}),
+          // 이어지는 영상: 서버가 앞 영상의 마지막 장면 그림을 함께 보내 얼굴·자세·머리 모양을 이어 간다
+          ...(continuing && prevClip ? { afterJobId: prevClip.id } : {}),
         }),
       }));
       chat.upsertVideo(characterId, toChatVideo(job, draftNow.scene?.title, draftNow.scene?.characters, {
