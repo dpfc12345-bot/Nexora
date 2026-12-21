@@ -26,7 +26,16 @@ import type { VideoService } from '../video/service';
 import { videoRouter } from './routes/video';
 import { creatorRouter } from './routes/creator';
 import type { CreatorStore } from '../creator/store';
+import type { AssetUseStore } from '../usage/store';
+import type { AuthorStore } from '../authors/store';
+import { authorsRouter } from './routes/authors';
+import { shortsRouter } from './routes/shorts';
+import { worldsRouter } from './routes/worlds';
+import type { UserWorldStore } from '../worlds/store';
+import type { ShortStore } from '../shorts/store';
+import type { VideoJobStore } from '../video/store';
 import { createCreatorWriter } from '../creator/writer';
+import { createWorldWriter } from '../worlds/writer';
 
 export interface AppDeps {
   env: Pick<ApiEnv, 'NODE_ENV' | 'QA_CHAT_ENABLED' | 'QA_CHAT_RATE_LIMIT_PER_MIN'> &
@@ -58,11 +67,19 @@ export interface AppDeps {
   video?: VideoService;
   /** Creator Studio: 내가 만든 캐릭터 서버 저장 (회원·게스트) */
   creator?: CreatorStore;
+  /** 사용 기록 장부 */
+  usage?: AssetUseStore;
+  /** 작가 페이지·팔로우 */
+  authors?: AuthorStore;
+  /** 사용자가 만드는 세계관 */
+  worlds?: UserWorldStore;
+  /** 숏츠 (영상 공개 게재) */
+  shorts?: { store: ShortStore; videoJobs: VideoJobStore; autoPublish?: boolean };
   /** Avatar 사용량 JSONL 로그 경로 (없으면 메모리만) */
   avatarUsageLogFile?: string;
 }
 
-export function createApp({ env, llm, auth, google, guestPreview, people, media, admin, memory, video, creator, avatarUsageLogFile }: AppDeps): Express {
+export function createApp({ env, llm, auth, google, guestPreview, people, media, admin, memory, video, creator, usage, authors, shorts, worlds, avatarUsageLogFile }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   // X-Forwarded-* 헤더는 신뢰하지 않는다 (사내 전용, 프록시는 같은 PC의 Vite 뿐).
@@ -71,14 +88,16 @@ export function createApp({ env, llm, auth, google, guestPreview, people, media,
   app.use(internalNetworkOnly);
   // AI 작가 참고 이미지만 크게 받는다 (앱이 줄여서 보내는 이미지 1장). 나머지는 64kb.
   app.use('/v1/creator/image-read', express.json({ limit: '1600kb' }));
+  app.use('/v1/worlds/cover/upload', express.json({ limit: '1600kb' }));
   app.use(express.json({ limit: '64kb' }));
   if (guestPreview) app.use('/v1/guest', guestRouter(guestPreview, memory));
   if (video && (auth || guestPreview)) {
-    app.use('/v1/video', videoRouter({ video, ...(auth ? { auth } : {}), ...(guestPreview ? { guest: guestPreview } : {}) }));
+    app.use('/v1/video', videoRouter({ video, ...(memory ? { memory } : {}), ...(auth ? { auth } : {}), ...(guestPreview ? { guest: guestPreview } : {}) }));
   }
   if (creator && (auth || guestPreview)) {
     app.use('/v1/creator', creatorRouter({
       store: creator,
+      ...(usage ? { usage } : {}),
       writer: createCreatorWriter({ llm }),
       // 미리보기 대화: 채팅과 같은 대화 엔진 (페르소나·안전 규칙·Critic)
       chat: guestPreview?.chat ?? createConversationOrchestrator(llm, {
@@ -88,6 +107,17 @@ export function createApp({ env, llm, auth, google, guestPreview, people, media,
       ...(auth ? { auth } : {}),
       ...(guestPreview ? { guest: guestPreview } : {}),
       ...(admin ? { uploadsDir: admin.uploadsDir } : {}),
+    }));
+  }
+  if (authors && auth) app.use('/v1/authors', authorsRouter(auth, authors, shorts?.store));
+  if (worlds && (auth || guestPreview)) {
+    app.use('/v1/worlds', worldsRouter({ store: worlds, writer: createWorldWriter({ llm }), ...(admin ? { covers: { readImage: createCreatorWriter({ llm }).readImage, uploadsDir: admin.uploadsDir, ...(media ? { media } : {}) } } : {}), ...(authors ? { authors } : {}), ...(auth ? { auth } : {}), ...(guestPreview ? { guest: guestPreview } : {}) }));
+  }
+  if (shorts && (auth || guestPreview)) {
+    app.use('/v1/shorts', shortsRouter({
+      ...shorts, ...(creator ? { creator } : {}), ...(authors ? { authors } : {}),
+      ...(video ? { keepStored: (userId: string, jobId: string) => video.keepStored({ kind: 'user', id: userId }, jobId) } : {}),
+      ...(auth ? { auth } : {}), ...(guestPreview ? { guest: guestPreview } : {}),
     }));
   }
   // 앱 콘텐츠(세계관·홈 배너·공지·설정): 공개

@@ -18,6 +18,7 @@ import { characterImageUri } from '@/lib/media';
 import { useAuth } from '@/contexts/AuthContext';
 import { useChat } from '@/contexts/ChatContext';
 import { pick, useLocale } from '@/contexts/LocaleContext';
+import { ShortsStrip, StudioBanner } from '@/components/HomeHighlights';
 import { useColors } from '@/hooks/useColors';
 import { useDiscoveryQuery } from '@/lib/api-hooks';
 import { useDeckSwipes } from '@/lib/deck-swipes';
@@ -297,6 +298,8 @@ function DiscoverInner({ enabled }: { enabled: boolean }) {
         </View>
       </View>
 
+      <ShortsStrip />
+
       {chat.threads.length > 0 && (
         <View style={{ marginTop: 14 }}>
           <Text style={[styles.section, { color: colors.foreground, textAlign: ta }]}>{copy.continue}</Text>
@@ -318,6 +321,8 @@ function DiscoverInner({ enabled }: { enabled: boolean }) {
           </ScrollView>
         </View>
       )}
+
+      <StudioBanner />
 
       {/* 검색 + 필터 버튼 한 줄. 그림체·세계관·관심사는 필터 시트로 옮겨 화면을 가볍게 유지한다. */}
       <View style={[row, { gap: 8, marginTop: 14, alignItems: 'center' }]}>

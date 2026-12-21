@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -12,7 +12,11 @@ import { useAudience } from '@/contexts/AudienceContext';
 import { useMyCharacters } from '@/contexts/MyCharactersContext';
 import { pick, useLocale } from '@/contexts/LocaleContext';
 import { useColors } from '@/hooks/useColors';
-import { useCreatorStatsQuery, useDiscoveryQuery, usePublicCreatorsQuery } from '@/lib/api-hooks';
+import { useCreatorStatsQuery, useDiscoveryQuery, useMyAuthorQuery, useMyWorldsQuery, usePublicCreatorsQuery, usePublicWorldsQuery } from '@/lib/api-hooks';
+import { WORLD_COPY } from '@/components/world-copy';
+import { UserWorldCover } from '@/components/UserWorldArt';
+import { AUTHOR_COPY } from '@/components/author-copy';
+import { useAuth } from '@/contexts/AuthContext';
 import { WorldCover } from '@/components/WorldCover';
 import { useContent } from '@/contexts/ContentContext';
 import { FeatureOffScreen } from '@/components/FeatureOff';
@@ -27,6 +31,16 @@ import { mediaUri } from '@/components/AiLookMaker';
 const PAD = 16;
 const GAP = 12;
 const MAX = 640;
+const MAX_WIDE = 960;
+
+/** 스튜디오 위쪽 두 칸과 '내 활동' 제목 (5개 언어) */
+const STUDIO_TABS = {
+  ko: { make: '내 작업실', browse: '둘러보기', activity: '내 활동', activitySub: '작가 페이지와 내 캐릭터 성과' },
+  en: { make: 'My workspace', browse: 'Explore', activity: 'My activity', activitySub: 'Author page and how your characters are doing' },
+  ja: { make: 'マイ作業室', browse: '見てまわる', activity: 'マイ活動', activitySub: '作家ページとキャラクターの成果' },
+  zh: { make: '我的工作台', browse: '逛一逛', activity: '我的动态', activitySub: '作者页面和角色数据' },
+  ar: { make: 'مساحة عملي', browse: 'استكشف', activity: 'نشاطي', activitySub: 'صفحة المؤلف وأداء شخصياتك' },
+};
 const HANDLE = '@justu.studio';
 
 export default function StudioScreen() {
@@ -40,6 +54,13 @@ function StudioInner() {
   const audience = useAudience();
   const mine = useMyCharacters();
   const stats = useCreatorStatsQuery(mine.list.length > 0);
+  // 내 작가 페이지 (회원만)
+  const { user } = useAuth();
+  const myAuthor = useMyAuthorQuery(!!user);
+  // 내 세계관 · 공개된 크리에이터 세계관
+  const myWorlds = useMyWorldsQuery(!!user);
+  const publicWorlds = usePublicWorldsQuery();
+  const otherWorlds = (publicWorlds.data?.worlds ?? []).filter((w) => !(myWorlds.data?.worlds ?? []).some((m) => m.id === w.id));
   const { worlds } = useContent();
   const router = useRouter();
   /** 편집기에서 저장하고 오면 ?saved=<id>: 위쪽에 저장 알림, 그 카드 강조 */
@@ -47,13 +68,23 @@ function StudioInner() {
   const savedChar = savedId ? mine.get(savedId) : undefined;
   const colors = useColors();
   const { locale, isRTL } = useLocale();
+  const ac = pick(locale, AUTHOR_COPY);
+  const wc = pick(locale, WORLD_COPY);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const topInset = Platform.OS === 'web' ? Math.max(insets.top, 8) : insets.top;
   const ta = isRTL ? 'right' as const : 'left' as const;
   const row = isRTL ? styles.rowRTL : styles.row;
-  const innerW = Math.min(width, MAX) - PAD * 2;
-  const cardW = (innerW - GAP) / 2;
+  // PC 웹: 넓게 쓰고 카드 열 수를 늘린다
+  const maxW = width >= 1000 ? MAX_WIDE : MAX;
+  const cols = width >= 1000 ? 4 : width >= 700 ? 3 : 2;
+  const innerW = Math.min(width, maxW) - PAD * 2;
+  const cardW = (innerW - GAP * (cols - 1)) / cols;
+  const worldW = width >= 1000 ? (innerW - GAP) / 2 : innerW;
+  /** 내 작업실(기본) / 둘러보기 */
+  const [tab, setTab] = useState<'make' | 'browse'>('make');
+  useEffect(() => { if (savedId) setTab('make'); }, [savedId]);
+  const tc = pick(locale, STUDIO_TABS);
   const blue = audience.mode === 'FOR_HIM';
 
   const copy = pick(locale, {
@@ -72,20 +103,18 @@ function StudioInner() {
   const header = (
     <View>
       <Text accessibilityRole="header" style={[styles.title, { color: colors.foreground, textAlign: ta }]}>{copy.title}</Text>
-
-      <View style={[styles.profile, row, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
-        <View style={[styles.mark, { backgroundColor: colors.primarySoft, borderColor: colors.primaryLine }]}>
-          <Image source={blue ? brandIconBlue : brandIcon} style={{ width: 30, height: 30 }} contentFit="contain" />
-        </View>
-        <View style={{ flex: 1 }}>
-          <View style={[row, { alignItems: 'center', gap: 5 }]}>
-            <Text style={{ color: colors.foreground, fontSize: 16, fontWeight: W.bold }}>{copy.studio}</Text>
-            <Ionicons name="checkmark-circle" size={15} color={colors.primary} />
-          </View>
-          <Text style={{ color: colors.mutedForeground, fontSize: 12, marginTop: 1, textAlign: ta }}>{HANDLE}</Text>
-          <Text style={{ color: colors.secondaryForeground, fontSize: 12.5, lineHeight: 17, marginTop: 5, textAlign: ta }}>{copy.bio}</Text>
-        </View>
+      {/* 내 작업실(내가 만드는 것) / 둘러보기(남이 만든 것·오리지널) */}
+      <View testID="studio-tabs" style={[row, styles.tabs, { backgroundColor: colors.glass, borderColor: colors.glassLine }]}>
+        {(['make', 'browse'] as const).map((k) => (
+          <Pressable key={k} testID={`studio-tab-${k}`} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} onPress={() => setTab(k)}
+            style={[row, styles.tab, tab === k && { backgroundColor: colors.primarySoft, borderColor: colors.primaryLine }]}>
+            <Ionicons name={k === 'make' ? 'construct-outline' : 'compass-outline'} size={15} color={tab === k ? colors.primary : colors.mutedForeground} />
+            <Text style={{ color: tab === k ? colors.primary : colors.secondaryForeground, fontSize: 14, fontWeight: W.bold }}>{k === 'make' ? tc.make : tc.browse}</Text>
+          </Pressable>
+        ))}
       </View>
+      {tab === 'make' ? (
+        <>
       {savedChar ? (
         <View testID="studio-saved" style={[styles.saved, { backgroundColor: colors.primarySoft, borderColor: colors.primaryLine }]}>
           <View style={[row, { alignItems: 'center', gap: 8 }]}>
@@ -108,15 +137,6 @@ function StudioInner() {
           </View>
         </View>
       ) : null}
-      <View style={[row, styles.stats]}>
-        {[[worlds.length, copy.works], [characters.length, copy.chars]].map(([n, l]) => (
-          <View key={String(l)} style={[styles.stat, { backgroundColor: colors.glass, borderColor: colors.glassLine }]}>
-            <Text style={{ color: colors.foreground, fontSize: 18, fontWeight: W.bold }}>{discovery.isPending && l === copy.chars ? '–' : n}</Text>
-            <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{l}</Text>
-          </View>
-        ))}
-      </View>
-
       {/* 만들기 배너: 스튜디오에서 가장 먼저 눈에 띄게 */}
       <Pressable testID="studio-hero" accessibilityRole="button" accessibilityLabel={copy.heroCta} onPress={() => router.push('/studio-create')}
         style={({ pressed }) => [styles.hero, { borderColor: colors.primaryLine, transform: [{ scale: pressed ? 0.985 : 1 }] }]}>
@@ -144,7 +164,6 @@ function StudioInner() {
           <Ionicons name={isRTL ? 'arrow-back' : 'arrow-forward'} size={18} color="#2a0f1a" />
         </View>
       </Pressable>
-
       {/* 내가 만든 캐릭터: 계정(서버)에 저장, 공개 신청 전까지는 나만 보기 */}
       <View style={[row, styles.sectionHead]}>
         <Text style={[styles.section, { color: colors.foreground }]}>{copy.mine}</Text>
@@ -184,7 +203,52 @@ function StudioInner() {
           </View>
         ))}
       </ScrollView>
-
+      {/* 내 세계관: 회원이 만드는 설정집 (공개 신청 전까지는 나만 쓴다) */}
+      <View style={[row, styles.sectionHead]}>
+        <Text style={[styles.section, { color: colors.foreground }]}>{wc.myWorlds}</Text>
+        <Pressable testID="studio-world-market" accessibilityRole="link" accessibilityLabel={wc.market} onPress={() => router.push({ pathname: '/world-market' })} style={[row, { alignItems: 'center', gap: 3 }]}>
+          <Ionicons name="storefront-outline" size={14} color={colors.primary} />
+          <Text style={{ color: colors.primary, fontSize: 13, fontWeight: W.semibold }}>{wc.market}</Text>
+          <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={14} color={colors.primary} />
+        </Pressable>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[row, { gap: 10 }]}>
+        <Pressable testID="studio-world-create" accessibilityRole="button" accessibilityLabel={wc.newWorld} onPress={() => router.push(user ? '/world-edit' : '/auth?mode=login')}
+          style={({ pressed }) => [styles.worldCard, { alignItems: 'center', justifyContent: 'center', borderStyle: 'dashed', borderColor: colors.primaryLine, backgroundColor: colors.primarySoft, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
+          <Ionicons name="planet-outline" size={22} color={colors.primary} />
+          <Text style={{ color: colors.primary, fontSize: 13, fontWeight: W.bold, marginTop: 6 }}>{wc.newWorld}</Text>
+          {!user ? <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 4, textAlign: 'center', paddingHorizontal: 8 }}>{wc.memberOnly}</Text> : null}
+        </Pressable>
+        {(myWorlds.data?.worlds ?? []).map((w) => (
+          <Pressable key={w.id} testID={`studio-myworld-${w.id}`} accessibilityRole="button" accessibilityLabel={w.data.name} onPress={() => router.push(`/world-edit?id=${encodeURIComponent(w.id)}`)}
+            style={({ pressed }) => [styles.worldCard, { borderColor: colors.glassLine, backgroundColor: colors.card, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
+            <UserWorldCover id={w.id} url={w.data.coverUrl} />
+            <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11.5, fontWeight: W.semibold, textAlign: ta }}>{w.data.genre}</Text>
+            <Text numberOfLines={2} style={{ color: colors.onImage, fontSize: 15, fontWeight: W.bold, marginTop: 3, textAlign: ta }}>{w.data.name}</Text>
+            <Text numberOfLines={2} style={{ color: colors.onImageMuted, fontSize: 12, lineHeight: 16, marginTop: 4, textAlign: ta }}>{w.data.tagline || w.data.place}</Text>
+            <Text style={{ color: w.status === 'PUBLISHED' ? colors.primary : w.status === 'REJECTED' ? colors.destructive : colors.onImage, fontSize: 11.5, fontWeight: W.bold, textAlign: ta }}>{wc.status[w.status]}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+      {/* 내 활동: 작가 페이지와 내 캐릭터 성과 */}
+      <View style={[row, styles.sectionHead]}>
+        <Text style={[styles.section, { color: colors.foreground }]}>{tc.activity}</Text>
+        <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{tc.activitySub}</Text>
+      </View>
+      <View testID="studio-author" style={[styles.statsCard, { marginTop: 0 }, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
+        <View style={[row, { alignItems: 'center', gap: 8 }]}>
+          <Ionicons name="person-circle-outline" size={20} color={colors.primary} />
+          <Text numberOfLines={1} style={{ flex: 1, color: colors.foreground, fontSize: 15, fontWeight: W.bold, textAlign: ta }}>{myAuthor.data?.author ? myAuthor.data.author.name : ac.myTitle}</Text>
+          {myAuthor.data?.author ? <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{ac.followers(myAuthor.data.author.followers)}</Text> : null}
+        </View>
+        <Text style={{ color: colors.mutedForeground, fontSize: 12.5, lineHeight: 18, marginTop: 4, textAlign: ta }}>{!user ? ac.myGuest : myAuthor.data?.author?.hidden ? ac.hidden : ac.mySub}</Text>
+        {user ? (
+          <Pressable testID="studio-author-open" accessibilityRole="button" onPress={() => router.push(myAuthor.data?.author ? `/author/${myAuthor.data.author.id}` : '/author-edit')}
+            style={[row, styles.savedBtn, { alignSelf: isRTL ? 'flex-end' : 'flex-start', marginTop: 10, backgroundColor: myAuthor.data?.author ? colors.glass : colors.primary, borderWidth: 1, borderColor: myAuthor.data?.author ? colors.glassLine : colors.primary }]}>
+            <Text style={{ color: myAuthor.data?.author ? colors.foreground : colors.primaryForeground, fontSize: 13, fontWeight: W.bold }}>{myAuthor.data?.author ? ac.myOpen : ac.myCreate}</Text>
+          </Pressable>
+        ) : null}
+      </View>
       {stats.data && stats.data.items.some((i) => i.status === 'PUBLISHED' || i.chats > 0 || i.remixes > 0 || i.openReports > 0) ? (
         <View testID="studio-stats" style={[styles.statsCard, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
           <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold, textAlign: ta }}>{copy.statsTitle}</Text>
@@ -207,7 +271,30 @@ function StudioInner() {
           ))}
         </View>
       ) : null}
-
+        </>
+      ) : (
+        <>
+      <View style={[styles.profile, row, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
+        <View style={[styles.mark, { backgroundColor: colors.primarySoft, borderColor: colors.primaryLine }]}>
+          <Image source={blue ? brandIconBlue : brandIcon} style={{ width: 30, height: 30 }} contentFit="contain" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <View style={[row, { alignItems: 'center', gap: 5 }]}>
+            <Text style={{ color: colors.foreground, fontSize: 16, fontWeight: W.bold }}>{copy.studio}</Text>
+            <Ionicons name="checkmark-circle" size={15} color={colors.primary} />
+          </View>
+          <Text style={{ color: colors.mutedForeground, fontSize: 12, marginTop: 1, textAlign: ta }}>{HANDLE}</Text>
+          <Text style={{ color: colors.secondaryForeground, fontSize: 12.5, lineHeight: 17, marginTop: 5, textAlign: ta }}>{copy.bio}</Text>
+        </View>
+      </View>
+      <View style={[row, styles.stats]}>
+        {[[worlds.length, copy.works], [characters.length, copy.chars]].map(([n, l]) => (
+          <View key={String(l)} style={[styles.stat, { backgroundColor: colors.glass, borderColor: colors.glassLine }]}>
+            <Text style={{ color: colors.foreground, fontSize: 18, fontWeight: W.bold }}>{discovery.isPending && l === copy.chars ? '–' : n}</Text>
+            <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{l}</Text>
+          </View>
+        ))}
+      </View>
       {others.length > 0 ? (
         <>
           <View style={[row, styles.sectionHead]}>
@@ -227,26 +314,46 @@ function StudioInner() {
                 ) : null}
                 <View pointerEvents="none" style={{ position: 'absolute', left: 9, right: 9, bottom: 9 }}>
                   <Text numberOfLines={1} style={{ color: colors.onImage, fontSize: 14, fontWeight: W.bold, textAlign: ta }}>{m.name} <Text style={{ fontWeight: W.regular, color: colors.onImageMuted }}>{m.age}</Text></Text>
-                  <Text numberOfLines={2} style={{ color: colors.onImageMuted, fontSize: 11.5, lineHeight: 15, marginTop: 2, textAlign: ta }}>{m.tagline || m.occupation}</Text>
+                  <Text numberOfLines={m.author ? 1 : 2} style={{ color: colors.onImageMuted, fontSize: 11.5, lineHeight: 15, marginTop: 2, textAlign: ta }}>{m.tagline || m.occupation}</Text>
+                  {m.author ? <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11, marginTop: 2, textAlign: ta }}>{ac.by(m.author.name)}</Text> : null}
                 </View>
               </Pressable>
             ))}
           </ScrollView>
         </>
       ) : null}
-
+      {otherWorlds.length > 0 ? (
+        <>
+          <View style={[row, styles.sectionHead]}>
+            <Text style={[styles.section, { color: colors.foreground }]}>{wc.creatorWorlds}</Text>
+            <Pressable testID="studio-world-seeall" accessibilityRole="link" onPress={() => router.push({ pathname: '/world-market' })}><Text style={{ color: colors.primary, fontSize: 13, fontWeight: W.semibold }}>{wc.seeAll}</Text></Pressable>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[row, { gap: 10 }]}>
+            {otherWorlds.map((w) => (
+              <Pressable key={w.id} testID={`studio-uworld-${w.id}`} accessibilityRole="button" accessibilityLabel={w.name} onPress={() => router.push({ pathname: '/uworld/[id]', params: { id: w.id } })}
+                style={({ pressed }) => [styles.worldCard, { borderColor: colors.glassLine, backgroundColor: colors.card, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
+                <UserWorldCover id={w.id} url={w.coverUrl} />
+                <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11.5, fontWeight: W.semibold, textAlign: ta }}>{w.genre}</Text>
+                <Text numberOfLines={2} style={{ color: colors.onImage, fontSize: 15, fontWeight: W.bold, marginTop: 3, textAlign: ta }}>{w.name}</Text>
+                <Text numberOfLines={2} style={{ color: colors.onImageMuted, fontSize: 12, lineHeight: 16, marginTop: 4, textAlign: ta }}>{w.tagline ?? ''}</Text>
+                {w.author ? <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11, textAlign: ta }}>{ac.by(w.author.name)}</Text> : null}
+              </Pressable>
+            ))}
+          </ScrollView>
+        </>
+      ) : null}
       <View style={[row, styles.sectionHead]}>
         <Text style={[styles.section, { color: colors.foreground }]}>{copy.worlds}</Text>
         <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{copy.worldsSub}</Text>
       </View>
-      <View style={{ gap: GAP }}>
+      <View style={[row, { flexWrap: 'wrap', gap: GAP }]}>
         {worlds.map((w, i) => {
           const t = worldCopy(w, locale);
           const cast = byWorld(w.id);
           return (
-            <Animated.View key={w.id} entering={FadeIn.delay(i * 60).duration(350)}>
+            <Animated.View key={w.id} entering={FadeIn.delay(i * 60).duration(350)} style={{ width: worldW }}>
               <Pressable testID={`studio-world-${w.id}`} accessibilityRole="button" accessibilityLabel={`${copy.open}, ${t.name}`} onPress={() => router.push(`/world/${w.id}`)}
-                style={({ pressed }) => [styles.world, { height: innerW * 0.52, backgroundColor: colors.card, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
+                style={({ pressed }) => [styles.world, { height: worldW * 0.52, backgroundColor: colors.card, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
                 <WorldCover world={w} iconSize={40} />
                 <Shade strength={1.2} />
                 <View style={[styles.genre, { backgroundColor: colors.imageBadge, borderColor: colors.glassLine }, isRTL ? { right: 12 } : { left: 12 }]}>
@@ -267,11 +374,12 @@ function StudioInner() {
           );
         })}
       </View>
-
       <View style={[row, styles.sectionHead, { marginTop: 22 }]}>
         <Text style={[styles.section, { color: colors.foreground }]}>{copy.ranking}</Text>
         <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{copy.rankingSub}</Text>
       </View>
+        </>
+      )}
     </View>
   );
 
@@ -290,15 +398,16 @@ function StudioInner() {
     <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: topInset }}>
       <StatusBar style="light" />
       <FlatList
-        data={empty ? [] : characters}
+        key={`studio-${cols}`}
+        data={tab !== 'browse' || empty ? [] : characters}
         keyExtractor={(c) => c.id}
-        numColumns={2}
+        numColumns={cols}
         columnWrapperStyle={[{ gap: GAP }, isRTL && { flexDirection: 'row-reverse' }]}
         ItemSeparatorComponent={() => <View style={{ height: GAP }} />}
         ListHeaderComponent={header}
-        ListEmptyComponent={empty ? <View>{empty}</View> : undefined}
+        ListEmptyComponent={tab === 'browse' && empty ? <View>{empty}</View> : undefined}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, { maxWidth: maxW }]}
         renderItem={({ item, index }) => (
           <RankCard character={item} rank={index + 1} width={cardW} label={copy.profile} onPress={() => router.push(`/profile/${item.id}`)} />
         )}
@@ -350,13 +459,16 @@ const styles = StyleSheet.create({
   mark: { width: 52, height: 52, borderRadius: 26, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   stats: { gap: 10, marginTop: 10 },
   stat: { flex: 1, borderWidth: 1, borderRadius: 16, paddingVertical: 10, alignItems: 'center' },
-  sectionHead: { alignItems: 'baseline', justifyContent: 'space-between', marginTop: 20, marginBottom: 10 },
+  sectionHead: { alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 10, rowGap: 2, marginTop: 24, marginBottom: 10 },
+  tabs: { gap: 4, borderWidth: 1, borderRadius: 999, padding: 4, marginBottom: 14 },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6, height: 38, borderRadius: 999, borderWidth: 1, borderColor: 'transparent' },
   section: { fontSize: 17, fontWeight: W.bold },
   world: { borderRadius: 20, overflow: 'hidden' },
   genre: { position: 'absolute', top: 12, borderWidth: 1, borderRadius: 12, paddingHorizontal: 9, paddingVertical: 4 },
   worldBody: { position: 'absolute', left: 14, right: 14, bottom: 12 },
   card: { borderRadius: 16, overflow: 'hidden' },
   publicCard: { width: 140, height: 190, borderRadius: 16, overflow: 'hidden' },
+  worldCard: { width: 168, height: 132, borderRadius: 16, borderWidth: 1, padding: 12, overflow: 'hidden', justifyContent: 'flex-end' },
   mineCard: { width: 108, height: 144, borderRadius: 16, overflow: 'hidden' },
   createCard: { borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', padding: 8 },
   plus: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },

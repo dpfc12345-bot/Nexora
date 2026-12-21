@@ -20,6 +20,7 @@ export function SideNav({ state, descriptors, emitter, navigateToTab }: TabBarPr
   const router = useRouter();
   const { locale, isRTL } = useLocale();
   const { features } = useContent();
+  const makeTag = pick(locale, { ar: 'أنشئ', ko: '만들기', ja: '作る', zh: '创作', en: 'Create' });
   const make = pick(locale, { ar: 'أنشئ شخصية', ko: '캐릭터 만들기', ja: 'キャラクターを作る', zh: '创建角色', en: 'Create a character' });
   return (
     <View testID="side-nav" style={[styles.nav, { backgroundColor: colors.background, borderColor: colors.border }, isRTL ? { borderLeftWidth: StyleSheet.hairlineWidth } : { borderRightWidth: StyleSheet.hairlineWidth }]}>
@@ -32,6 +33,8 @@ export function SideNav({ state, descriptors, emitter, navigateToTab }: TabBarPr
           const color = focused ? colors.primary : colors.mutedForeground;
           const label = typeof options.title === 'string' ? options.title : route.name;
           const badge = options.tabBarBadge;
+          // 스튜디오는 만들기의 입구라 늘 눈에 띄게 (그라데이션 테두리 + '만들기' 표시)
+          const star = route.name === 'studio';
           const onPress = () => {
             const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
             if (!focused && !event.defaultPrevented) navigateToTab(route.key);
@@ -39,9 +42,16 @@ export function SideNav({ state, descriptors, emitter, navigateToTab }: TabBarPr
           return (
             <Pressable key={route.key} testID={options.tabBarButtonTestID} accessibilityRole="link" accessibilityState={{ selected: focused }} onPress={onPress}
               style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [styles.item, isRTL && { flexDirection: 'row-reverse' },
-                { backgroundColor: focused ? colors.primarySoft : hovered || pressed ? colors.glass : 'transparent' }]}>
+                { backgroundColor: focused ? colors.primarySoft : hovered || pressed ? colors.glass : 'transparent' },
+                star && !focused ? { borderWidth: 1, borderColor: colors.primaryLine } : null]}>
               {options.tabBarIcon?.({ focused, color, size: 22 })}
               <Text style={{ flex: 1, color: focused ? colors.foreground : colors.secondaryForeground, fontSize: 15, fontWeight: focused ? W.bold : W.semibold, textAlign: isRTL ? 'right' : 'left' }}>{label}</Text>
+              {star ? (
+                <View style={styles.starTag}>
+                  <LinearGradient colors={['#7c3aed', '#f2547f']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+                  <Text style={{ color: '#fff', fontSize: 10.5, fontWeight: W.bold }}>{makeTag}</Text>
+                </View>
+              ) : null}
               {badge !== undefined ? (
                 <View style={[styles.badge, { backgroundColor: colors.primary }]}><Text style={{ color: colors.primaryForeground, fontSize: 11, fontWeight: W.bold }}>{String(badge)}</Text></View>
               ) : null}
@@ -64,6 +74,7 @@ const styles = StyleSheet.create({
   nav: { width: SIDEBAR_W, height: '100%', paddingHorizontal: 14, paddingTop: 22, paddingBottom: 20 },
   brand: { paddingHorizontal: 10, marginBottom: 26 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 14, height: 48, paddingHorizontal: 14, borderRadius: 14 },
+  starTag: { borderRadius: 999, overflow: 'hidden', paddingHorizontal: 8, paddingVertical: 3 },
   badge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
   create: { marginTop: 22, height: 46, borderRadius: 23, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
 });

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { MediaKind } from '@nexora/shared';
-import { lookImagePrompt } from '@nexora/prompt-rules';
+import { lookImagePrompt, worldCoverPrompt } from '@nexora/prompt-rules';
 
 /**
  * 외부 이미지·영상 생성 업체 어댑터.
@@ -16,6 +16,8 @@ export interface MediaGenerateInput {
   prompt: string;
   style: 'ILLUSTRATED' | 'REALISTIC';
   gender?: 'FEMALE' | 'MALE';
+  /** look = 캐릭터 외모(세로 3:4, 기본) · world-cover = 세계관 대표 그림(가로 16:9, 풍경) */
+  purpose?: 'look' | 'world-cover';
 }
 
 export interface MediaProvider {
@@ -59,9 +61,9 @@ export class XaiImageProvider implements MediaProvider {
       headers: { Authorization: `Bearer ${this.opts.apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: this.opts.model,
-        prompt: lookImagePrompt(input),
+        prompt: input.purpose === 'world-cover' ? worldCoverPrompt(input) : lookImagePrompt(input),
         n: 1,
-        aspect_ratio: '3:4',
+        aspect_ratio: input.purpose === 'world-cover' ? '16:9' : '3:4',
         response_format: 'b64_json',
         user: input.id,
       }),

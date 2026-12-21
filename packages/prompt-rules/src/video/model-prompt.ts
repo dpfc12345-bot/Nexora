@@ -18,12 +18,35 @@ export const REFERENCE_LOOK = 'exactly as in Image 1 (same face, same hair colou
  * 막는 문제: Image 1 이 분홍 단발인데 다음 영상에서 검은 머리로 나옴 (이미지만으로는 머리색이 바뀌기도 한다).
  */
 export const referenceLook = (look?: string) => (look?.trim() ? `${REFERENCE_LOOK}: ${look.trim()}` : REFERENCE_LOOK);
+/**
+ * 대화에서 옷을 갈아입은 경우: 얼굴·머리는 Image 1 그대로, 옷만 지금 입은 것으로.
+ * 막는 문제: 참조 이미지의 대표 의상이 계속 나와서, 갈아입은 옷이 영상에 반영되지 않음.
+ */
+export const REFERENCE_LOOK_NEW_OUTFIT = 'same face, same hair colour, hair length and hairstyle and same body as in Image 1, but NOT the outfit from Image 1 — now wearing';
+export const referenceLookWithOutfit = (outfit: string) => `${REFERENCE_LOOK_NEW_OUTFIT}: ${outfit.trim()}`;
+/** 인물 고정 문장에서 참조 이미지를 가리키는 말 / 이미지를 못 올린 업체에서 대신 쓰는 말 */
+export const CAST_FROM_IMAGE = 'has the appearance from Image 1';
+export const CAST_NO_IMAGE = 'has the main character\'s appearance';
 /** 참조 이미지를 못 올렸을 때 REFERENCE_LOOK 대신 쓰는 말 (없는 이미지를 가리키지 않게) */
 export const NO_REFERENCE_LOOK = 'consistent look throughout';
 
 /** Vivix: 참조 이미지를 올렸을 때 프롬프트 맨 앞에 붙인다. Image 1 은 캐릭터에게만 쓴다 (상대역 복제 방지) */
 export const REFERENCE_IMAGE_PREFIX =
   'Image 1 shows ONLY the main character: use that face, hair and outfit for the main character and for no one else. Any other person has a clearly different face, hair and clothes.';
+
+/**
+ * 이어지는 영상: 앞 영상의 마지막 장면 그림을 참조 이미지로 함께 보낸다 (여러 장을 받는 업체만).
+ * 막는 문제: 이어지는 영상에서 상대역 얼굴이 바뀌고, 누워 있던 두 사람이 갑자기 앉아 있고, 묶은 머리 위치가 달라짐.
+ * n: 그 그림의 번호 (캐릭터 대표 이미지가 Image 1 이면 2)
+ */
+export function previousFrameNote(n: number): string {
+  const img = `Image ${n}`;
+  return `${img} is the last moment of the previous clip of this story. Shot 1 continues straight from ${img}: same place, same lighting, and the same positions and body poses — whoever is lying, sitting or standing there stays that way until a shot says they move. Every person looks exactly as in ${img}: the partner has the same face, hair, build and clothes, and the main character keeps the same hairstyle (including where the hair is tied), hair length and clothes, unless a shot says someone changes clothes.`;
+}
+
+/** 옷을 갈아입은 장면: 이미지에서는 얼굴·머리만 가져오고 옷은 글을 따른다 */
+export const REFERENCE_IMAGE_PREFIX_NEW_OUTFIT =
+  'Image 1 shows ONLY the main character: use that face and hair for the main character and for no one else; the main character\'s clothes follow the text, not the image. Any other person has a clearly different face, hair and clothes.';
 
 /** 모든 모델 공통 마지막 줄 (인물 유지 + 화면 글자 금지) */
 const COMMON_CLOSING = 'Same faces and outfits throughout, smooth natural motion. No on-screen text, subtitles, watermarks or logos.';
@@ -45,7 +68,9 @@ export const VIDEO_CLOSING = {
  * 올렸으면 맨 앞에 "Image 1 은 캐릭터에게만" 문장, 못 올렸으면 없는 이미지를 가리키지 않게 "Image 1" 언급을 바꾼다.
  */
 export function withReferenceImage(prompt: string, uploaded: boolean): string {
-  return uploaded ? `${REFERENCE_IMAGE_PREFIX}\n${prompt}` : prompt.split(REFERENCE_LOOK).join(NO_REFERENCE_LOOK);
+  if (uploaded) return `${prompt.includes(REFERENCE_LOOK_NEW_OUTFIT) ? REFERENCE_IMAGE_PREFIX_NEW_OUTFIT : REFERENCE_IMAGE_PREFIX}\n${prompt}`;
+  // 이미지를 못 올린 업체: 없는 이미지를 가리키지 않게 (갈아입은 옷 설명은 남긴다)
+  return prompt.split(REFERENCE_LOOK).join(NO_REFERENCE_LOOK).split(`${REFERENCE_LOOK_NEW_OUTFIT}:`).join('wearing:').split(CAST_FROM_IMAGE).join(CAST_NO_IMAGE);
 }
 
 /** Wan 부정 프롬프트 */
@@ -103,6 +128,13 @@ export const characterName =(scene: SceneLike) => scene.characters.find((c) => c
 const partnerLabel = (p: { who: string; name: string }) => (p.who === 'user' ? 'the partner' : p.name);
 
 /**
+ * 자리 고정: 샷에 적힌 자리 그대로. 침대·소파·욕조에는 샷이 그렇다고 한 사람만.
+ * 막는 문제: 캐릭터 혼자 침대에 눕고 상대역은 옆에 서 있어야 하는데, 투샷을 맞추려고 상대역까지 침대에 같이 눕힘.
+ */
+export const PLACEMENT_RULE =
+  'Everyone stays exactly where the shots place them: only a person a shot says is lying, sitting or getting onto a bed, sofa or bath is on it; anyone else stays standing or sitting where the shots put them, never lying beside them. A shot that does not mention a person does not show them.';
+
+/**
  * 인물 고정: 몇 명인지, 참조 이미지(Image 1)는 누구에게만 쓰는지, 상대역은 다른 사람이라는 걸 못 박는다.
  * 막는 문제: 두 사람이 붙는 장면(키스 등)에서 상대역 얼굴이 캐릭터 얼굴로 바뀌어 '자기가 자기랑' 있는 영상.
  */
@@ -113,10 +145,11 @@ export function castLock(scene: SceneLike): string {
   const usesRef = scene.characters.some((c) => c.who === 'character' && /Image 1/.test(c.appearance));
   const otherNames = others.map(partnerLabel).join(' and ');
   return [
-    `Exactly ${scene.characters.length} different people in this video, the same people in every shot; nobody changes identity or is duplicated, and each keeps the same hair length, hairstyle, hair colour and outfit from the first frame to the last.`,
+    `Exactly ${scene.characters.length} different people in this video, the same people throughout (a shot may show only one of them); nobody changes identity or is duplicated, and each keeps the same hair length, hairstyle, hair colour and outfit from the first frame to the last.`,
     usesRef
-      ? `Only ${main} has the appearance from Image 1; ${otherNames} must NOT share ${main}'s hairstyle, outfit or facial features.`
+      ? `Only ${main} ${CAST_FROM_IMAGE}; ${otherNames} must NOT share ${main}'s hairstyle, outfit or facial features.`
       : `${otherNames} must NOT share ${main}'s hairstyle, outfit or facial features.`,
+    PLACEMENT_RULE,
     screenSides(scene),
   ].filter(Boolean).join(' ');
 }
@@ -131,7 +164,7 @@ export function screenSides(scene: SceneLike): string {
   const main = characterName(scene);
   const other = scene.characters.find((c) => c.who !== 'character')!;
   const sides = scene.characters.length === 2
-    ? `Screen positions never change: ${main} is always on the LEFT side of the frame and ${partnerLabel(other)} on the RIGHT, in every shot. `
+    ? `Screen positions never change: ${main} is always on the LEFT side of the frame and ${partnerLabel(other)} on the RIGHT whenever both are in frame. `
     : '';
   return `${sides}The camera stays on the same side of the two people for the whole video (never crosses the line), filmed as one continuous take with smooth camera moves instead of hard cuts.`;
 }
@@ -146,11 +179,11 @@ export const people = (scene: SceneLike) =>
  */
 export const spokenLine = (scene: SceneLike, shot: SceneShot) =>
   shot.line
-    ? ` ${shot.speaker === 'partner' ? 'Their partner' : characterName(scene)} says softly${scene.dialogueLanguage ? ` in ${scene.dialogueLanguage}` : ''}: "${shot.line.replace(/"/g, "'")}"`
+    ? ` ${shot.speaker === 'partner' ? 'Their partner' : characterName(scene)} says${shot.delivery ? ` (${shot.delivery.replace(/[()"]/g, '')})` : ''}${scene.dialogueLanguage ? ` in ${scene.dialogueLanguage}` : ''}: "${shot.line.replace(/"/g, "'")}"`
     : '';
 
 /** 대사가 있으면 언어·발음·입 모양을 못 박는다 (한국어 채팅 → 한국어 대사) */
 export const dialogueNote = (scene: SceneLike) =>
   scene.dialogueLanguage && scene.shots.some((s) => s.line)
-    ? `All spoken dialogue is in ${scene.dialogueLanguage}, exactly as written in quotes, with natural native ${scene.dialogueLanguage} pronunciation and matching lip sync.`
+    ? `All spoken dialogue is in ${scene.dialogueLanguage}, exactly as written in quotes, with natural native ${scene.dialogueLanguage} pronunciation and matching lip sync. People talk like real people in a drama, not reading aloud: natural rhythm, small pauses and breaths, the emotion of each line in the voice as described in brackets; the two voices clearly differ.`
     : '';

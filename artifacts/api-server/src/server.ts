@@ -20,9 +20,17 @@ import { createMemoryService } from './memory/service';
 import { createVideoProvider } from './video/provider';
 import { createVideoJobStore } from './video/store';
 import { createVideoService } from './video/service';
+import { extractEndFrames } from './video/last-frame';
+import { videoMemoryText } from './video/memory-note';
 import { saveVideoFile } from './video/result-file';
 import { createCreatorStore } from './creator/store';
-import { startPublishedCache } from './creator/published';
+import { setAuthorSource, startPublishedCache } from './creator/published';
+import { createAuthorStore } from './authors/store';
+import { createShortStore } from './shorts/store';
+import { createUserWorldStore } from './worlds/store';
+import { startUserWorldCache } from './worlds/cache';
+import { createAssetUseStore } from './usage/store';
+import { startAssetLedger } from './usage/ledger';
 
 const env = getEnv();
 const authEnv = getAuthEnv();
@@ -54,25 +62,54 @@ void embedder.warmUp();
 const memory = createMemoryService({ store: createMemoryStore(prisma), embedder, llm });
 
 // 채팅 → 영상: 장면 정리는 사내 LLM, 생성은 영상 업체 어댑터 (기본 mock = 비용 0)
+const videoJobs = createVideoJobStore(prisma);
 const video = createVideoService({
   llm,
   provider: createVideoProvider(env),
-  store: createVideoJobStore(prisma),
+  store: videoJobs,
   dailyLimit: env.VIDEO_DAILY_LIMIT,
   unlimited: env.VIDEO_UNLIMITED,
   // 업체 결과 주소는 금방 막히므로 완성된 영상은 우리 저장소(/v1/files/…)로 받아 둔다
   saveResult: (jobId, res) => saveVideoFile(uploadsDir, jobId, res),
+  // 시각 기억: 완성된 영상의 마지막 장면 그림 (ffmpeg 가 없으면 건너뛴다)
+  // 끝 2초 스크린샷 후보 → 사내 LLM 이 다음 영상의 출발 장면을 고른다
+  endFrames: (_jobId, videoUrl) => extractEndFrames(uploadsDir, videoUrl, env.FFMPEG_PATH || 'ffmpeg'),
+  // 이어지는 영상: 앞 영상의 마지막 장면 그림을 다음 영상의 참조로
+  framePath: (url) => { const m = /^\/v1\/files\/([A-Za-z0-9._-]+-(?:last|f\d)\.jpg)$/.exec(url); return m ? `${uploadsDir}/${m[1]}` : null; },
+  // 영상 기억: 함께 찍은 장면을 장기 기억에 남긴다 (대화에서 캐릭터가 그 장면을 안다)
+  onSucceeded: (job) => {
+    const text = videoMemoryText(job);
+    const owner = job.userId ? { kind: 'user' as const, id: job.userId } : job.guestTrialId ? { kind: 'guest' as const, id: job.guestTrialId } : null;
+    if (!text || !owner) return;
+    void memory.remember({ owner, characterId: job.characterId, text, kind: 'event', importance: 3, date: new Date().toISOString().slice(0, 10) })
+      .catch((e) => console.warn('[memory] video note failed:', e instanceof Error ? e.message : 'error'));
+  },
 });
 if (env.VIDEO_UNLIMITED) console.warn(`[video] daily limit OFF (VIDEO_UNLIMITED=true, provider ${env.VIDEO_PROVIDER})`);
 
 // 크리에이터 캐릭터: 승인된 공개 캐릭터는 메모리에 들고 1분마다 다시 읽는다
 const creator = createCreatorStore(prisma);
+// 작가 페이지·팔로우 (공개 캐릭터 카드에 작가 표시를 붙인다)
+const authors = createAuthorStore(prisma);
+// 숏츠: 영상 공개 게재 (심사 후 피드에 올라간다)
+const shorts = createShortStore(prisma);
+// 사용자가 만드는 세계관 (대화·영상에서 바로 찾도록 메모리 캐시)
+const worlds = createUserWorldStore(prisma);
+startUserWorldCache(worlds);
+setAuthorSource(authors);
 startPublishedCache(creator);
+// 사용 기록 장부: 누가 누구의 창작물을 썼는지 (금액 없음)
+const usage = createAssetUseStore(prisma);
+startAssetLedger(usage);
 
 const app = createApp({
   memory,
   video,
   creator,
+  usage,
+  authors,
+  shorts: { store: shorts, videoJobs, autoPublish: env.SHORTS_AUTO_PUBLISH },
+  worlds,
   people: createPeopleStore(prisma),
   media: {
     credits: createCreditStore(prisma),
@@ -92,7 +129,7 @@ const app = createApp({
     session: sessionOptions,
   },
   google: { config: googleConfigFromEnv(env), users: createGoogleUserStore(prisma) },
-  admin: { content, data: adminData, uploadsDir, adminEmails: env.ADMIN_EMAILS, llm, creator },
+  admin: { content, data: adminData, uploadsDir, adminEmails: env.ADMIN_EMAILS, llm, creator, authors, shorts, worlds },
   avatarUsageLogFile: fileURLToPath(new URL('../var/avatar-usage.jsonl', import.meta.url)),
 });
 

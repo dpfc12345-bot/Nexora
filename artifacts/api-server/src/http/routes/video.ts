@@ -1,5 +1,5 @@
 import { Router, type Request } from 'express';
-import { CUSTOM_CHARACTER_PREFIX, videoDraftRequestSchema, videoFormatRequestSchema, videoIdeasRequestSchema, videoJobRequestSchema, type VideoModelsResponse } from '@nexora/shared';
+import { CUSTOM_CHARACTER_PREFIX, videoDraftRequestSchema, videoFormatRequestSchema, videoFramePickSchema, videoIdeasRequestSchema, videoJobRequestSchema, type VideoModelsResponse, type VideoStoryResponse } from '@nexora/shared';
 import type { AuthDependencies } from '../../auth/dependencies';
 import type { GuestDependencies } from '../../guest/dependencies';
 import { findCharacter } from '../../content/state';
@@ -8,13 +8,18 @@ import { mockVideoSvg } from '../../video/provider';
 import { PORTRAIT_FILES, portraitPath } from '../../video/portraits';
 import { PORTRAIT_LOOKS } from '../../video/portrait-looks';
 import type { VideoService } from '../../video/service';
-import { toVideoJob } from '../../video/store';
+import { toStoryClip, toVideoJob } from '../../video/store';
+import type { MemoryService } from '../../memory/service';
 import { rateLimitPerMinute, sendError } from '../middleware';
 import { ownerResolver, rejectCrossSite } from '../owner';
 import { publishedVideoSheet } from '../../creator/published';
+import { noteCharacterUse } from '../../usage/ledger';
+import { playableWorldId } from '../../worlds/cache';
 
 export interface VideoRouteDeps {
   video: VideoService;
+  /** 장기 기억 (영상 장면 정리에 관련 기억·지금 장면 상태를 넣는다). 없으면 대화만 본다 */
+  memory?: MemoryService;
   auth?: AuthDependencies;
   guest?: Pick<GuestDependencies, 'store' | 'session'>;
 }
@@ -29,7 +34,7 @@ const DRAFT_TIMEOUT_MS = 60_000;
  *   POST /v1/video/jobs            생성 시작
  *   GET  /v1/video/jobs/:id        진행 상태 (앱이 몇 초마다 조회)
  */
-export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
+export function videoRouter({ video, memory, auth, guest }: VideoRouteDeps): Router {
   const router = Router();
   router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
@@ -65,10 +70,12 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
     if (crossSite(req, res)) return;
     const parsed = videoIdeasRequestSchema.safeParse(req.body);
     if (!parsed.success) return sendError(res, 400, 'INVALID_VIDEO_IDEAS', 'Send a character and recent messages.');
-    if (!(await requireOwner(req, res))) return;
+    const ideasOwner = await requireOwner(req, res);
+    if (!ideasOwner) return;
     const body = parsed.data;
     const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? (body.customCharacter ?? publishedVideoSheet(body.characterId)) : undefined;
-    const persona = characterPersona(body.characterId, 'en', custom);
+    const ideasWorld = playableWorldId(body.worldId, ideasOwner.kind === 'user' ? ideasOwner.id : null);
+    const persona = characterPersona(body.characterId, 'en', custom, { worldAccess: body.customCharacter ? 'own' : 'public', ...(ideasWorld ? { worldId: ideasWorld } : {}) });
     if (!persona) return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Character not found.');
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), DRAFT_TIMEOUT_MS);
@@ -91,11 +98,14 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
     if (crossSite(req, res)) return;
     const parsed = videoDraftRequestSchema.safeParse(req.body);
     if (!parsed.success) return sendError(res, 400, 'INVALID_VIDEO_DRAFT', 'Send a character, a model and recent messages.');
-    if (!(await requireOwner(req, res))) return;
+    const owner = await requireOwner(req, res);
+    if (!owner) return;
     const body = parsed.data;
     const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? (body.customCharacter ?? publishedVideoSheet(body.characterId)) : undefined;
     // 장면은 영어로 정리한다 (영상 모델용). 대사 한 줄만 대화 언어로.
-    const persona = characterPersona(body.characterId, 'en', custom);
+    // 레고식 조립: 채팅방에서 고른 세계관이 있으면 영상 장면도 그 세계관에서
+    const playWorld = playableWorldId(body.worldId, owner.kind === 'user' ? owner.id : null);
+    const persona = characterPersona(body.characterId, 'en', custom, { worldAccess: body.customCharacter ? 'own' : 'public', ...(playWorld ? { worldId: playWorld } : {}) });
     if (!persona) return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Character not found.');
     const registered = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? undefined : findCharacter(body.characterId);
     const visualStyle = registered?.visualStyle;
@@ -104,8 +114,19 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), DRAFT_TIMEOUT_MS);
     res.on('close', () => { if (!res.writableEnded) abort.abort(); });
+    // 영상 기억: 오래전 일(장기 기억)과 지금 장면 상태(장소·시간·옷차림)도 함께 본다. 실패해도 영상 준비는 계속
+    const [recalled, state] = memory
+      ? await Promise.all([
+          memory.recall({ owner, characterId: body.characterId, messages: body.messages }).then((r) => r.text, () => ''),
+          memory.store.getState(owner, body.characterId).catch(() => ({})),
+        ])
+      : ['', {}];
+    // 이어지는 영상: 앞 영상에서 고른 출발 스크린샷의 끝 상태 (자리·자세·머리 모양·옷)
+    const endState = body.previous && body.afterJobId ? await video.endStateOf(owner, body.afterJobId, body.characterId).catch(() => undefined) : undefined;
     try {
       const draft = await video.draft({
+        ...(recalled ? { recalled } : {}),
+        ...(Object.keys(state).length ? { state } : {}),
         character: persona,
         ...(visualStyle ? { visualStyle } : {}),
         ...(look ? { look } : {}),
@@ -116,7 +137,7 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
         ...(body.locale ? { locale: body.locale } : {}),
         ...(body.durationSec ? { durationSec: body.durationSec } : {}),
         ...(body.cast?.length ? { cast: body.cast } : {}),
-        ...(body.previous ? { previous: body.previous } : {}),
+        ...(body.previous ? { previous: { ...body.previous, ...(endState ? { endState } : {}) } } : {}),
         referenceImage: !!referenceFor(req, registered),
       }, abort.signal);
       return res.json(draft);
@@ -160,9 +181,13 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
       ...(body.resolution ? { resolution: body.resolution } : {}),
       ...(ref ? { imageUrl: ref.url, ...(ref.path ? { imagePath: ref.path } : {}) } : {}),
       fictionalNames,
+      ...(body.afterJobId ? { afterJobId: body.afterJobId } : {}),
     });
     switch (result.kind) {
-      case 'ok': return res.status(201).json({ job: toVideoJob(result.job) });
+      case 'ok':
+        // 다른 사람의 공개 캐릭터로 만든 영상이면 사용 기록 장부에 (같은 작업은 한 번만)
+        if (body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX)) noteCharacterUse('VIDEO_CREATED', `${owner.kind}:${owner.id}`, body.characterId, result.job.id);
+        return res.status(201).json({ job: toVideoJob(result.job) });
       case 'blocked':
         if (result.reason === 'real_person') return sendError(res, 422, 'VIDEO_REAL_PERSON_BLOCKED', 'Videos cannot show real people or lookalikes.');
         return sendError(res, 422, 'VIDEO_PROMPT_BLOCKED', result.reason === 'minor' ? 'Videos cannot include minors.' : 'This scene cannot be made into a video.');
@@ -173,11 +198,35 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
     }
   });
 
+  // 영상 기억: 이 캐릭터와 만든 완성 영상들 (기기에 기록이 없을 때 앱이 되살린다)
+  router.get('/story', rateLimitPerMinute(60), async (req, res) => {
+    const owner = await requireOwner(req, res);
+    if (!owner) return;
+    const characterId = String(req.query.characterId ?? '');
+    if (!/^[A-Za-z0-9_:-]{1,64}$/.test(characterId)) return sendError(res, 400, 'INVALID_CHARACTER', 'Choose a character.');
+    const rows = await video.story(owner, characterId);
+    const body: VideoStoryResponse = { clips: rows.flatMap((r) => { const c = toStoryClip(r); return c ? [c] : []; }) };
+    return res.json(body);
+  });
+
   router.get('/jobs/:id', rateLimitPerMinute(120), async (req, res) => {
     const owner = await requireOwner(req, res);
     if (!owner) return;
     const job = await video.getJob(owner, String(req.params.id).slice(0, 64));
     if (!job) return sendError(res, 404, 'NOT_FOUND', 'Video not found.');
+    return res.json({ job: toVideoJob(job) });
+  });
+
+  // 이어지는 영상의 출발 장면을 유저가 고른다 (끝 2초 스크린샷 중 하나). 사내 LLM 이 그 장면을 다시 읽는다 (비용 0)
+  router.post('/jobs/:id/frame', rateLimitPerMinute(20), async (req, res) => {
+    if (!req.is('application/json')) return sendError(res, 415, 'JSON_REQUIRED', 'Send this request as JSON.');
+    if (crossSite(req, res)) return;
+    const parsed = videoFramePickSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_FRAME', 'Choose one of the frames.');
+    const owner = await requireOwner(req, res);
+    if (!owner) return;
+    const job = await video.chooseFrame(owner, String(req.params.id).slice(0, 64), parsed.data.index);
+    if (!job) return sendError(res, 404, 'NOT_FOUND', 'Video or frame not found.');
     return res.json({ job: toVideoJob(job) });
   });
 

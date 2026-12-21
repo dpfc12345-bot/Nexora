@@ -49,6 +49,26 @@ function RealVideo({ src, mode, style }: { src: string; mode: 'inline' | 'full' 
   );
 }
 
+/**
+ * 숏츠 피드용: 화면에 보이는 영상(active)만 재생하고 나머지는 멈춘다. 반복 재생, 소리는 muted 로 켜고 끈다.
+ * (웹은 사용자가 누르기 전에는 소리 있는 자동 재생이 막히므로 처음에는 소리를 끈 채로 시작한다)
+ */
+export function FeedVideo({ src, active, muted }: { src: string; active: boolean; muted: boolean }) {
+  if (isSvg(src)) return <Image source={{ uri: src }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />;
+  return <FeedRealVideo src={src} active={active} muted={muted} />;
+}
+function FeedRealVideo({ src, active, muted }: { src: string; active: boolean; muted: boolean }) {
+  const player = useVideoPlayer(src, (p) => { p.loop = true; p.muted = true; });
+  useEffect(() => { try { player.muted = muted; } catch { /* 플레이어가 이미 해제됨 */ } }, [player, muted]);
+  useEffect(() => {
+    const id = setTimeout(() => {
+      try { if (active) player.play(); else player.pause(); } catch { /* 자동 재생이 막히면 화면을 눌러 재생 */ }
+    }, 60);
+    return () => clearTimeout(id);
+  }, [player, active]);
+  return <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="contain" nativeControls={false} />;
+}
+
 /** 전체화면으로 보기 */
 export function VideoViewer({ src, title, onClose }: { src: string | null; title?: string; onClose: () => void }) {
   const insets = useSafeAreaInsets();

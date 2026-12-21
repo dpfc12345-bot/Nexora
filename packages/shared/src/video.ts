@@ -75,6 +75,8 @@ export type VideoContinuity = z.infer<typeof videoContinuitySchema>;
 
 export const videoDraftRequestSchema = z.object({
   characterId: z.string().min(1).max(64),
+  /** 레고식 조립: 이 채팅방에서 고른 세계관 (기본 세계관 id 또는 사용자가 만든 uw-…). 비우면 캐릭터의 원래 세계관 */
+  worldId: z.string().max(40).optional(),
   model: z.enum(VIDEO_MODEL_IDS),
   locale: z.string().max(8).optional(),
   messages: z.array(chatMessage).min(1).max(VIDEO_LIMITS.maxMessages),
@@ -93,12 +95,16 @@ export const videoDraftRequestSchema = z.object({
   durationSec: durationSchema.optional(),
   /** 스토리보드 이어 찍기: 바로 앞 영상의 장소·시간·빛과 마지막 장면. 새 영상은 그 순간에서 바로 이어진다 */
   previous: videoContinuitySchema.optional(),
+  /** 이어지는 영상: 앞 영상 작업 id (서버가 고른 출발 스크린샷의 끝 상태 글을 장면 정리에 넣는다) */
+  afterJobId: z.string().min(1).max(64).optional(),
 }).strict();
 export type VideoDraftRequest = z.input<typeof videoDraftRequestSchema>;
 
 /** 장면 후보 고르기: 대화를 보고 영상으로 만들 만한 장면 몇 개를 제안한다 */
 export const videoIdeasRequestSchema = z.object({
   characterId: z.string().min(1).max(64),
+  /** 레고식 조립: 이 채팅방에서 고른 세계관 (기본 세계관 id 또는 사용자가 만든 uw-…). 비우면 캐릭터의 원래 세계관 */
+  worldId: z.string().max(40).optional(),
   locale: z.string().max(8).optional(),
   messages: z.array(chatMessage).min(1).max(VIDEO_LIMITS.maxMessages),
   memory: z.string().max(2000).optional(),
@@ -132,6 +138,8 @@ export const videoShotSchema = z.object({
   line: z.string().max(120).optional(),
   /** 대사를 말하는 사람: character(캐릭터) / partner(상대역). 비우면 캐릭터 */
   speaker: z.enum(['character', 'partner']).optional(),
+  /** 대사를 어떻게 말하는지 (영어 2~5단어, 예: teasing whisper, voice shaking) */
+  delivery: z.string().max(60).optional(),
 });
 export type VideoShot = z.infer<typeof videoShotSchema>;
 
@@ -200,8 +208,35 @@ export const videoJobRequestSchema = z.object({
   resolution: z.enum(VIDEO_RESOLUTIONS).optional(),
   /** 재시도해도 두 번 만들지 않도록 앱이 만든 고유 키 */
   requestId: z.string().min(12).max(96).regex(/^[A-Za-z0-9_-]+$/),
+  /** 이어지는 영상: 앞 영상 작업 id (서버가 그 영상의 마지막 장면 그림을 참조로 함께 보낸다) */
+  afterJobId: z.string().min(1).max(64).optional(),
 }).strict();
 export type VideoJobRequest = z.input<typeof videoJobRequestSchema>;
+
+/** 지금 장면 상태 (서버가 대화에서 뽑아 들고 있다. 영상 장면 정리에 쓴다) */
+export const storyStateSchema = z.object({
+  place: z.string().trim().max(200).optional(),
+  time: z.string().trim().max(80).optional(),
+  characterOutfit: z.string().trim().max(200).optional(),
+  userOutfit: z.string().trim().max(200).optional(),
+});
+export type StoryState = z.infer<typeof storyStateSchema>;
+
+/** 서버에 남은 영상 기억 한 편 (기기에 기록이 없을 때 되살리는 데 쓴다) */
+export interface VideoStoryClip {
+  id: string;
+  createdAt: string;
+  model: VideoModelId;
+  url: string;
+  aspectRatio: VideoAspectRatio;
+  title: string;
+  cast: { name: string; who: 'character' | 'user' | 'other'; appearance: string }[];
+  continuity: { title: string; setting: string; time: string; lighting: string; ending: string };
+  lastFrameUrl?: string;
+  /** 끝 2초 스크린샷 후보 (lastFrameUrl 이 그중 고른 것) */
+  frames?: string[];
+}
+export interface VideoStoryResponse { clips: VideoStoryClip[] }
 
 export const VIDEO_JOB_STATUSES = ['QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'BLOCKED'] as const;
 export type VideoJobStatus = (typeof VIDEO_JOB_STATUSES)[number];
@@ -221,7 +256,12 @@ export const videoJobSchema = z.object({
   url: z.string().nullable(),
   error: z.string().nullable(),
   createdAt: z.string(),
+  /** 이어지는 영상의 출발 스크린샷 (자동으로 고른 것 또는 유저가 고른 것) */
+  lastFrameUrl: z.string().optional(),
+  /** 끝 2초 스크린샷 후보 */
+  frames: z.array(z.string()).optional(),
 });
 export type VideoJob = z.infer<typeof videoJobSchema>;
 
 export const videoJobResponseSchema = z.object({ job: videoJobSchema });
+export const videoFramePickSchema = z.object({ index: z.number().int().min(0).max(7) }).strict();

@@ -1,5 +1,6 @@
 import React from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -23,6 +24,7 @@ export default function TabsLayout() {
 
   const webBottom = Platform.OS === 'web' ? Math.max(insets.bottom, 6) : insets.bottom;
   const activeChats = threads.length;
+  const studioLabel = pick(locale, { ar: 'الاستوديو', ko: '스튜디오', ja: 'スタジオ', zh: '工作室', en: 'Studio' });
   return (
     <Tabs
       tabBar={wide ? (props) => <SideNav {...props} /> : undefined}
@@ -52,13 +54,34 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="videos"
+        options={{
+          title: pick(locale, { ar: 'المقاطع', ko: '숏츠', ja: 'ショート', zh: '短视频', en: 'Shorts' }),
+          tabBarButtonTestID: 'tab-videos',
+          tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'play-circle' : 'play-circle-outline'} size={23} color={color as string} />,
+        }}
+      />
+      <Tabs.Screen
         name="studio"
         options={{
-          title: pick(locale, { ar: 'الاستوديو', ko: '스튜디오', ja: 'スタジオ', zh: '工作室', en: 'Studio' }),
+          title: studioLabel,
           tabBarButtonTestID: 'tab-studio',
           // 어드민이 스튜디오를 끄면 탭을 숨긴다
           href: features.studio ? undefined : null,
           tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'color-palette' : 'color-palette-outline'} size={23} color={color as string} />,
+          // 모바일: 가운데 떠 있는 큰 버튼 (PC 왼쪽 메뉴는 SideNav 가 따로 강조한다)
+          ...(wide ? {} : {
+            tabBarButton: (props) => (
+              <Pressable testID="tab-studio" accessibilityRole="button" accessibilityState={props.accessibilityState} accessibilityLabel={studioLabel} onPress={props.onPress} onLongPress={props.onLongPress} style={styles.centerWrap}>
+                <View style={[styles.centerRing, { backgroundColor: colors.background }]}>
+                  <LinearGradient colors={['#7c3aed', '#c026d3', '#f2547f']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.centerBtn}>
+                    <Ionicons name="color-palette" size={24} color="#fff" />
+                  </LinearGradient>
+                </View>
+                <Text style={{ fontSize: 11, lineHeight: 15, fontWeight: W.bold, color: props.accessibilityState?.selected ? colors.primary : colors.foreground }}>{studioLabel}</Text>
+              </Pressable>
+            ),
+          }),
         }}
       />
       <Tabs.Screen
@@ -72,14 +95,6 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="videos"
-        options={{
-          title: pick(locale, { ar: 'الفيديوهات', ko: '영상모음', ja: '動画', zh: '视频合集', en: 'Videos' }),
-          tabBarButtonTestID: 'tab-videos',
-          tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'film' : 'film-outline'} size={23} color={color as string} />,
-        }}
-      />
-      <Tabs.Screen
         name="account"
         options={{
           title: pick(locale, { ar: 'الحساب', ko: '계정', ja: 'アカウント', zh: '我的', en: 'Account' }),
@@ -90,3 +105,9 @@ export default function TabsLayout() {
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  centerWrap: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 2 },
+  centerRing: { width: 62, height: 62, borderRadius: 31, alignItems: 'center', justifyContent: 'center', marginTop: -26, marginBottom: 1 },
+  centerBtn: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+});

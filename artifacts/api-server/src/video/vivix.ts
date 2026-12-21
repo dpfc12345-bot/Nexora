@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { VideoModelInfo } from '@nexora/shared';
-import { withReferenceImage } from '@nexora/prompt-rules';
+import { previousFrameNote, withReferenceImage } from '@nexora/prompt-rules';
 import { vivixModelInfo, type VideoProvider, type VideoProviderStatus, type VideoSubmitInput } from './provider';
 
 /**
@@ -70,7 +70,7 @@ export class VivixVideoProvider implements VideoProvider {
   }
 
   /** 대표 이미지를 Vivix 에 올리고 주소를 받는다 (업체는 우리 서버 주소에 접근할 수 없을 수 있다) */
-  private async uploadReference(input: VideoSubmitInput, signal?: AbortSignal): Promise<string | undefined> {
+  private async uploadReference(input: { imageUrl?: string; imagePath?: string }, signal?: AbortSignal): Promise<string | undefined> {
     let bytes: Uint8Array | undefined;
     let type = 'image/png';
     let name = 'reference.png';
@@ -95,9 +95,13 @@ export class VivixVideoProvider implements VideoProvider {
 
   async submit(input: VideoSubmitInput, signal?: AbortSignal): Promise<{ providerJobId: string }> {
     const ref = input.imageUrl || input.imagePath ? await this.uploadReference(input, signal) : undefined;
+    // 이어지는 영상: 앞 영상의 마지막 장면 그림도 올린다 (못 올리면 없이 만든다)
+    const frame = input.previousFramePath ? await this.uploadReference({ imagePath: input.previousFramePath }, signal).catch(() => undefined) : undefined;
     // 참조 이미지를 쓰면 프롬프트에 "Image 1" 로 가리킨다 (문서 권장)
     // 이미지를 못 올렸으면 "Image 1" 언급을 빼서 없는 이미지를 가리키지 않게 한다
-    const prompt = withReferenceImage(input.prompt, !!ref);
+    const base = withReferenceImage(input.prompt, !!ref);
+    const prompt = frame ? `${base}\n${previousFrameNote(ref ? 2 : 1)}` : base;
+    const refImages = [ref, frame].filter((u): u is string => !!u).map((url) => ({ url }));
     const data = await this.call<{ results: { job_id: string; status: string }[] }>('/v1/videos/jobs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -109,7 +113,7 @@ export class VivixVideoProvider implements VideoProvider {
           aspect_ratio: input.aspectRatio,
           resolution: input.resolution,
           output_format: 'mp4',
-          ...(ref ? { ref_images: [{ url: ref }] } : {}),
+          ...(refImages.length ? { ref_images: refImages } : {}),
         }],
       }),
     }, signal);

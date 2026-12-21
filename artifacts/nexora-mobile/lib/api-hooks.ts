@@ -3,6 +3,12 @@ import {
   swipeRequestSchema,
   userSwipeResponseSchema,
   type AiCharacter,
+  type AuthorPageResponse,
+  type MyAuthorResponse,
+  type MyUserWorldsResponse,
+  type ShortFeedResponse,
+  type UserWorldDetailResponse,
+  type UserWorldListResponse,
   type CreatorPublicCard,
   type CreatorStatsResponse,
   type SwipeAction,
@@ -41,6 +47,31 @@ export function usePublicCreatorsQuery() {
 }
 export function usePublicCreatorQuery(id: string | undefined) {
   return useQuery<{ character: CreatorPublicCard }>({ queryKey: ['/v1/creator/public', id ?? ''], enabled: Boolean(id) });
+}
+
+/** 작가 페이지 (누구나 볼 수 있다) */
+export function useAuthorQuery(id: string | undefined) {
+  return useQuery<AuthorPageResponse>({ queryKey: ['/v1/authors', id ?? ''], enabled: Boolean(id), retry: false });
+}
+/** 내 작가 프로필 (회원만. 없으면 author: null) */
+export function useMyAuthorQuery(enabled: boolean) {
+  return useQuery<MyAuthorResponse>({ queryKey: ['/v1/authors/me'], enabled, staleTime: 30_000, retry: false });
+}
+
+/** 내 세계관 (회원만) */
+export function useMyWorldsQuery(enabled: boolean) {
+  return useQuery<MyUserWorldsResponse>({ queryKey: ['/v1/worlds/mine'], enabled, staleTime: 30_000, retry: false });
+}
+/** 숏츠 피드 첫 페이지 (홈의 숏츠 줄) */
+export function useShortsQuery() {
+  return useQuery<ShortFeedResponse>({ queryKey: ['/v1/shorts'], staleTime: 60_000 });
+}
+/** 공개된 사용자 세계관 목록 / 상세 */
+export function usePublicWorldsQuery() {
+  return useQuery<UserWorldListResponse>({ queryKey: ['/v1/worlds/public'], staleTime: 60_000 });
+}
+export function usePublicWorldQuery(id: string | undefined) {
+  return useQuery<UserWorldDetailResponse>({ queryKey: ['/v1/worlds/public', id ?? ''], enabled: Boolean(id), retry: false });
 }
 
 /** 내 캐릭터 성과 (대화 수·대화한 사람·리믹스·처리 전 신고) */

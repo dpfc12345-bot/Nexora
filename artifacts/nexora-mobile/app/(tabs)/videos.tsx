@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useChat, type ChatThread, type ChatVideo } from '@/contexts/ChatContext';
@@ -11,9 +11,13 @@ import { Avatar, StatePanel, W, relativeTime } from '@/components/NexoraUI';
 import { mediaUri } from '@/lib/media';
 import { useVideoPolling } from '@/components/ChatVideo';
 import { VideoPlayer, VideoViewer } from '@/components/VideoPlayer';
+import { useIsFocused } from 'expo-router';
+import { ShortsFeed } from '@/components/ShortsFeed';
+import { ShortPublishRow, useMyShorts } from '@/components/ShortPublish';
+import { SHORTS_COPY } from '@/components/shorts-copy';
 
 /**
- * 영상모음: 채팅방별로 묶어서 본다 (한 채팅방에서 영상을 여러 개 만들 수 있으므로).
+ * 숏츠 탭: 공개 숏츠 피드 + 내 영상(채팅방별로 묶어서 본다 — 한 채팅방에서 영상을 여러 개 만들 수 있으므로).
  * 최근에 영상을 만든 채팅방이 위로, 채팅방 안에서는 먼저 만든 영상이 왼쪽부터 (가로로 넘겨 본다).
  * 만들지 못한 영상(실패·차단)은 보여 주지 않는다 (채팅방 안에는 그대로 남는다).
  * 영상 목록은 채팅과 함께 이 기기에 저장된다 (채팅방마다 최근 30개).
@@ -38,12 +42,30 @@ export default function VideosScreen() {
   const topInset = Platform.OS === 'web' ? Math.max(insets.top, 8) : insets.top;
   const ta = isRTL ? 'right' as const : 'left' as const;
   const [open, setOpen] = useState<Item | null>(null);
+  // 숏츠(공개 피드) / 내 영상
+  const params = useLocalSearchParams<{ tab?: string; short?: string }>();
+  const [tab, setTab] = useState<'shorts' | 'mine'>(params.tab === 'mine' ? 'mine' : 'shorts');
+  // 홈에서 넘어올 때: ?tab=mine 이면 내 영상, ?short=ID 면 숏츠에서 그 영상부터
+  useEffect(() => { if (params.tab === 'mine') setTab('mine'); }, [params.tab]);
+  useEffect(() => { if (params.short) setTab('shorts'); }, [params.short]);
+  // 아래 탭의 '숏츠'를 누르면 항상 숏츠 피드(전체)로. 홈에서 넘겨받은 주소 값도 지운다
+  const navigation = useNavigation();
+  useEffect(() => {
+    const off = navigation.addListener('tabPress' as never, () => {
+      setTab('shorts');
+      if (params.tab || params.short) router.setParams({ tab: undefined, short: undefined });
+    });
+    return off;
+  }, [navigation, params.tab, params.short, router]);
+  const focused = useIsFocused();
+  const sc = pick(locale, SHORTS_COPY);
+  const myShorts = useMyShorts();
   const copy = pick(locale, {
-    ko: { title: '영상모음', note: '채팅방별로 모아 보여요 · 이 기기에 저장돼요', empty: '아직 만든 영상이 없어요', emptyBody: '채팅 화면의 🎥 동그라미 버튼을 눌러 대화를 영상으로 만들어 보세요.', go: '채팅으로 가기', running: '만드는 중…', failed: '만들지 못했어요', chat: '대화 보기' , count: (n: number) => `영상 ${n}개` },
-    en: { title: 'Videos', note: 'Grouped by chat, saved on this device', empty: 'No videos yet', emptyBody: 'Tap the round 🎥 button in a chat to turn the conversation into a video.', go: 'Go to chats', running: 'Making…', failed: 'Couldn’t be made', chat: 'Open chat' , count: (n: number) => `${n} video${n === 1 ? '' : 's'}` },
-    ja: { title: '動画', note: 'チャットごとにまとめて表示（この端末に保存）', empty: 'まだ動画がありません', emptyBody: 'チャット画面の丸い 🎥 ボタンで会話を動画にしてみよう。', go: 'チャットへ', running: '作成中…', failed: '作成できませんでした', chat: '会話を見る' , count: (n: number) => `動画 ${n}本` },
-    zh: { title: '视频合集', note: '按聊天分组 · 保存在此设备上', empty: '还没有视频', emptyBody: '在聊天页面点圆形 🎥 按钮，把对话做成视频吧。', go: '去聊天', running: '制作中…', failed: '未能生成', chat: '查看对话' , count: (n: number) => `${n} 个视频` },
-    ar: { title: 'الفيديوهات', note: 'مجمّعة حسب المحادثة ومحفوظة على هذا الجهاز', empty: 'لا فيديوهات بعد', emptyBody: 'اضغط زر 🎥 الدائري في المحادثة لتحويلها إلى فيديو.', go: 'إلى المحادثات', running: 'جارٍ الإنشاء…', failed: 'تعذّر الإنشاء', chat: 'فتح المحادثة' , count: (n: number) => `${n} فيديو` },
+    ko: { title: '숏츠', all: '전체', note: '채팅방별로 모아 보여요 · 완성된 영상은 ‘공개하기’로 숏츠에 올릴 수 있어요', empty: '아직 만든 영상이 없어요', emptyBody: '채팅 화면의 🎥 동그라미 버튼을 눌러 대화를 영상으로 만들어 보세요.', go: '채팅으로 가기', running: '만드는 중…', failed: '만들지 못했어요', chat: '대화 보기' , count: (n: number) => `영상 ${n}개` },
+    en: { title: 'Shorts', all: 'All', note: 'Grouped by chat · Use “Publish” to post a finished video to Shorts', empty: 'No videos yet', emptyBody: 'Tap the round 🎥 button in a chat to turn the conversation into a video.', go: 'Go to chats', running: 'Making…', failed: 'Couldn’t be made', chat: 'Open chat' , count: (n: number) => `${n} video${n === 1 ? '' : 's'}` },
+    ja: { title: 'ショート', all: 'すべて', note: 'チャットごとにまとめて表示 · 完成した動画は「公開する」でショートに投稿できます', empty: 'まだ動画がありません', emptyBody: 'チャット画面の丸い 🎥 ボタンで会話を動画にしてみよう。', go: 'チャットへ', running: '作成中…', failed: '作成できませんでした', chat: '会話を見る' , count: (n: number) => `動画 ${n}本` },
+    zh: { title: '短视频', all: '全部', note: '按聊天分组 · 完成的视频可以点“公开”发布到短视频', empty: '还没有视频', emptyBody: '在聊天页面点圆形 🎥 按钮，把对话做成视频吧。', go: '去聊天', running: '制作中…', failed: '未能生成', chat: '查看对话' , count: (n: number) => `${n} 个视频` },
+    ar: { title: 'المقاطع', all: 'الكل', note: 'مجمّعة حسب المحادثة · استخدم «نشر» لنشر الفيديو المكتمل في المقاطع القصيرة', empty: 'لا فيديوهات بعد', emptyBody: 'اضغط زر 🎥 الدائري في المحادثة لتحويلها إلى فيديو.', go: 'إلى المحادثات', running: 'جارٍ الإنشاء…', failed: 'تعذّر الإنشاء', chat: 'فتح المحادثة' , count: (n: number) => `${n} فيديو` },
   });
 
   const groups = useMemo<Group[]>(() => threads
@@ -61,14 +83,27 @@ export default function VideosScreen() {
     <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: topInset }}>
       <StatusBar style="light" />
       {threads.map((t) => (t.videos?.length ? <ThreadPoller key={t.character.id} thread={t} /> : null))}
+      {/* 제목 + 두 칸: 숏츠(모두가 공개한 영상) / 내 영상(내가 만든 영상, 공개 신청) */}
+      <View style={[styles.top, isRTL && { flexDirection: 'row-reverse' }]}>
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.foreground, textAlign: ta }]}>{copy.title}</Text>
+        <View testID="videos-tabs" style={[styles.tabs, { backgroundColor: colors.glass, borderColor: colors.glassLine }, isRTL && { flexDirection: 'row-reverse' }]}>
+          {(['shorts', 'mine'] as const).map((k) => (
+            <Pressable key={k} testID={`videos-tab-${k}`} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} onPress={() => setTab(k)}
+              style={[styles.tab, tab === k && { backgroundColor: colors.primarySoft, borderColor: colors.primaryLine }, isRTL && { flexDirection: 'row-reverse' }]}>
+              <Ionicons name={k === 'shorts' ? 'play-circle-outline' : 'film-outline'} size={15} color={tab === k ? colors.primary : colors.mutedForeground} />
+              <Text style={{ color: tab === k ? colors.primary : colors.secondaryForeground, fontSize: 13.5, fontWeight: W.bold }}>{k === 'shorts' ? copy.all : sc.tabMine}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+      {tab === 'shorts' ? <ShortsFeed focused={focused} {...(params.short ? { firstId: params.short } : {})} /> : (
       <FlatList
         data={groups}
         keyExtractor={(g) => g.thread.character.id}
         contentContainerStyle={styles.list}
         ListHeaderComponent={
-          <View style={{ marginBottom: 12, marginTop: 8 }}>
-            <Text style={[styles.title, { color: colors.foreground, textAlign: ta }]}>{copy.title}</Text>
-            <Text style={{ color: colors.mutedForeground, fontSize: 12, marginTop: 2, textAlign: ta }}>{copy.note}</Text>
+          <View style={{ marginBottom: 14, marginTop: 2 }}>
+            <Text style={{ color: colors.mutedForeground, fontSize: 12.5, lineHeight: 18, textAlign: ta }}>{copy.note}</Text>
           </View>
         }
         ListEmptyComponent={
@@ -110,6 +145,7 @@ export default function VideosScreen() {
                       </Pressable>
                       <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 13, fontWeight: W.semibold, marginTop: 6, textAlign: ta }}>{video.title ?? name}</Text>
                       <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 2, textAlign: ta }}>{relativeTime(video.createdAt, locale)}</Text>
+                      {done ? <ShortPublishRow jobId={video.id} defaultTitle={video.title ?? name} mine={myShorts.byJob.get(video.id)} member={myShorts.member} /> : null}
                     </View>
                   );
                 })}
@@ -118,6 +154,7 @@ export default function VideosScreen() {
           );
         }}
       />
+      )}
       <VideoViewer src={open ? mediaUri(open.video.url) ?? null : null} {...(open?.video.title ? { title: open.video.title } : {})} onClose={() => setOpen(null)} />
     </View>
   );
@@ -125,7 +162,8 @@ export default function VideosScreen() {
 
 const styles = StyleSheet.create({
   list: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24, width: '100%', maxWidth: 960, alignSelf: 'center' },
-  title: { fontSize: 30, fontWeight: W.bold, letterSpacing: -0.6 },
+  title: { fontSize: 26, fontWeight: W.bold, letterSpacing: -0.5 },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, paddingHorizontal: 16, paddingTop: 6, paddingBottom: 10, width: '100%', maxWidth: 960, alignSelf: 'center' },
   thumb: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   play: { position: 'absolute', alignSelf: 'center', top: '42%', width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' },
@@ -133,4 +171,6 @@ const styles = StyleSheet.create({
   groupHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
   chatLink: { flexDirection: 'row', alignItems: 'center', gap: 2, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
   row: { gap: 12, paddingRight: 4 },
+  tabs: { flexDirection: 'row', gap: 4, borderWidth: 1, borderRadius: 999, padding: 3 },
+  tab: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderColor: 'transparent', borderRadius: 999, paddingHorizontal: 13, paddingVertical: 6 },
 });

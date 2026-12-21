@@ -31,8 +31,41 @@ export interface SceneWriterParams {
   /** 이 채팅방 앞선 영상에 나온 인물 */
   cast?: ScenePerson[];
   /** 스토리보드 이어 찍기: 바로 앞 영상 (장소·시간·빛·마지막 장면) */
-  previous?: { title: string; setting: string; time: string; lighting: string; ending: string };
+  previous?: { title: string; setting: string; time: string; lighting: string; ending: string; endState?: string };
+  /** 지금 장면 상태 (서버가 대화 전체에서 뽑아 최신으로 유지한 것) */
+  state?: SceneState;
 }
+
+export interface SceneState { place?: string; time?: string; characterOutfit?: string; userOutfit?: string }
+
+/**
+ * 지금 장면 상태: 대화가 길어져 옛 메시지가 밀려나도 최신 장소·시간·옷차림을 영상에 쓴다.
+ * 막는 문제: 대화 초반에 빨간 옷이었다가 파란 옷으로 갈아입었는데, 영상에는 예전 빨간 옷(또는 앞 영상의 옷)이 나옴.
+ * 옷차림은 앞 영상·대표 의상보다 이 상태가 우선한다. 아래 채팅에서 더 최근에 바뀌었으면 채팅이 우선한다.
+ */
+export function stateRules(characterName: string, state?: SceneState): string {
+  const lines = [
+    state?.place ? `- Place right now: ${state.place}` : '',
+    state?.time ? `- Time right now: ${state.time}` : '',
+    state?.characterOutfit ? `- ${characterName} is now wearing: ${state.characterOutfit}` : '',
+    state?.userOutfit ? `- The user (the partner) is now wearing: ${state.userOutfit}` : '',
+  ].filter(Boolean);
+  if (!lines.length) return '';
+  return `Current state of the story (kept up to date from the whole conversation, including parts not shown below):
+${lines.join('\n')}
+- Use this place, time and these clothes. Clothes listed here replace the outfit from earlier videos and from the usual look. Only if the chat below clearly changed something more recently, follow the chat.
+
+`;
+}
+
+/**
+ * 장면 상태를 뽑는 지시 (장기 기억을 뽑는 LLM 호출에 함께 넣는다 — 호출 수를 늘리지 않는다).
+ * 바뀐 항목만 적게 한다. 영상 장면 정리에 쓰이므로 값은 영어로.
+ */
+export const STORY_STATE_EXTRACT_RULE =
+  'Also track the current scene state for future videos. Add "state" ONLY for items that the new messages clearly set or changed: ' +
+  '{"place":"where they are now","time":"time of day now","characterOutfit":"what the character is wearing now","userOutfit":"what the user is wearing now"}. ' +
+  'Write state values in English, short and visual (e.g. "a light blue summer dress", "rooftop of the school at sunset"). Omit items that did not change; omit "state" entirely when nothing changed. Never guess.';
 
 /**
  * 이어 찍기 규칙: 앞 영상의 마지막 순간에서 바로 시작하고, 장소·시간·빛·옷차림을 유지한다.
@@ -43,7 +76,10 @@ export function continuityRules(previous?: SceneWriterParams['previous']): strin
   return `This video is the NEXT clip of a storyboard. It must continue directly from the previous clip:
 - Previous clip: "${previous.title}" — ${previous.setting}; ${previous.time}; ${previous.lighting}
 - The previous clip ended with: ${previous.ending}
-- Shot 1 starts exactly where that ending left off (same positions, same props in hand), then the story moves forward with what happens next in the chat. Do not replay the previous clip.
+${previous.endState ? `- The previous clip's final frame (the next clip starts from this picture) shows: ${previous.endState}
+- Shot 1 begins in exactly that state: same poses, same left/right positions, same hairstyle (where the hair is tied) and clothes. Repeat those details in the setting, the people's appearance and shot 1.
+` : ''}- Shot 1 starts exactly where that ending left off (same positions, same props in hand), then the story moves forward with what happens next in the chat. Do not replay the previous clip.
+- In shot 1, write out where each person is and their body pose (e.g. "both still lying side by side on the bed"); keep that pose until a shot says someone sits up, stands or moves.
 - Keep the same place, time of day, lighting and everyone's outfit and hairstyle, unless the chat clearly moved somewhere else; if it did, show the move in shot 1.
 
 `;
@@ -53,6 +89,16 @@ export function continuityRules(previous?: SceneWriterParams['previous']): strin
 export function shotCountFor(durationSec: number): { min: number; max: number } {
   if (durationSec <= 5) return { min: 2, max: 2 };
   if (durationSec <= 10) return { min: 3, max: 3 };
+  return { min: 3, max: 5 };
+}
+
+/**
+ * 대사 줄 수: 나중에 영상을 이어 붙여 드라마처럼 볼 수 있게 대부분의 샷에서 말한다.
+ * 막는 문제: 15초 영상에 대사가 한마디뿐이라 이야기가 이어지지 않음.
+ */
+export function dialogueLinesFor(durationSec: number): { min: number; max: number } {
+  if (durationSec <= 5) return { min: 1, max: 2 };
+  if (durationSec <= 10) return { min: 2, max: 3 };
   return { min: 3, max: 5 };
 }
 
@@ -90,6 +136,11 @@ export function partnerRule(c: WriterCharacter): string {
   return `The user appears in the scene as ${c.name}'s partner: an adult whose looks are not described in chat. Give the partner ONE concrete, clearly different look (gender as the chat suggests, otherwise a ${c.gender === 'male' ? 'woman' : 'man'}; exact hair length, hairstyle and colour, build, outfit) that does NOT share ${c.name}'s hairstyle, hair colour or outfit — the video model must never mix the two people up. Use what the chat says about the partner if it says anything. Never write "the user" or "the viewer" anywhere: call them "${pronoun} partner" or by a short visual description ("the man in the dark shirt").`;
 }
 
+const linesText = (dur: number) => {
+  const n = dialogueLinesFor(dur);
+  return n.min === n.max ? `${n.min}` : `${n.min}–${n.max}`;
+};
+
 /** 촬영 규칙 (인물 유지·투샷·좌우 고정·대사 언어) */
 export function shotRules(characterName: string, durationSec: number, language: string): string[] {
   return [
@@ -101,9 +152,12 @@ export function shotRules(characterName: string, durationSec: number, language: 
     'Give every small object its real-world size in words (e.g. "a small lipstick tube, about finger length", "a tiny silver key") so the video model does not draw it oversized.',
     'Each shot may have its own camera (shot size + movement). Vary them: e.g. wide → medium → close-up.',
     'Keep the same people from start to end: no one turns into someone else, no one appears twice. Every shot names who is in it.',
+    'The last shot says where each person is and their body pose (lying, sitting, standing), so the next clip can continue from it.',
+    `Every shot says where each person in it is (e.g. "the partner stands by the door"). Put someone on a bed, sofa or in a bath only if the chat says THAT person is there: if only ${characterName} lies down or rests, the partner stays standing or sitting beside it, fully dressed, never lying next to ${characterName}. If the partner does nothing in a shot, leave them out of that shot.`,
     'When both people are in frame (a hug, a kiss), use a medium two-shot from the side where both faces and both outfits stay visible and clearly different. Close-ups show only ONE person\'s face.',
     `Screen positions are fixed: ${characterName} is always on the LEFT of the frame and the partner on the RIGHT. Never move the camera to the other side of them (no reverse angles); an over-the-shoulder shot must keep the same left/right sides. Change shots with smooth camera moves (push in, pull back, slow arc) rather than hard cuts.`,
-    `At most two shots have a short spoken line. Every line MUST be written in ${language} (the language of this chat) — natural spoken ${language}, taken from or close to the chat; never translate it into English. Set "speaker" to "character" if ${characterName} says it, or "partner" if the partner says it.`,
+    `This is a scene of a drama, so people talk: ${linesText(durationSec)} shots have a spoken line (most shots, at least ${dialogueLinesFor(durationSec).min}). Let the two people talk back and forth when both are there — a line from ${characterName}, an answer from the partner — carrying the story forward, not just reacting. Each line must fit inside its own shot when spoken at a natural pace (about 3 words or 4 Korean syllables per second, so a 3-second shot holds a line of about 8–12 syllables); write the action of that shot as what the speaker does while talking. Every line MUST be written in ${language} (the language of this chat) — natural spoken ${language}, taken from or close to the chat; never translate it into English. Set "speaker" to "character" if ${characterName} says it, or "partner" if the partner says it.`,
+    `Lines sound like real people talking, not written text: keep the same speech level and manner ${characterName} and the partner use in the chat (casual or polite, their pet words), short spoken phrases, natural fillers, trailing off or cutting in when it fits${language === 'Korean' ? ' (e.g. "아, 진짜…", "그러니까 내 말은…", "…뭐야, 왜 웃어요?")' : ''}; never stiff, explanatory or translated-sounding, and never narrate what is visible. Give every line a "delivery": 2–5 English words for how it is said, matching the moment (e.g. "teasing whisper", "voice shaking", "laughing under breath", "sleepy murmur", "sharp, annoyed").`,
   ];
 }
 
@@ -124,7 +178,7 @@ The character:
 ${p.look ? `- Looks: ${p.look} — keep exactly this hair colour, hair length and hairstyle in every shot and every video; never change them.\n` : ''}${c.world ? `- World: ${c.world.name} (${c.world.genre}) — ${c.world.setting}\n` : ''}- Visual style: ${p.style}
 ${partnerRule(c)}
 
-${castRules(c.name, p.cast)}${continuityRules(p.previous)}Pick the moment:
+${castRules(c.name, p.cast)}${continuityRules(p.previous)}${stateRules(c.name, p.state)}Pick the moment:
 - ${p.focus ? `The user asked for this moment: "${p.focus}". Use it if the chat supports it.` : 'Use the most vivid, emotional recent moment of the chat.'}
 - Text between asterisks (*…*) or parentheses is action/narration: that is what happens on screen.
 - Everyone in the scene is an adult. ${ADULTS_ONLY_RULE}
@@ -142,7 +196,7 @@ Return ONLY a JSON object, no markdown:
  "setting": "concrete place with 2-3 visible details",
  "time": "time of day / season",
  "lighting": "light source, color temperature",
- "shots": [{"start": 0, "end": 3, "camera": "wide shot, slow dolly in", "action": "${c.name} ...", "line": "optional short line or omit", "speaker": "character"}, ...],
+ "shots": [{"start": 0, "end": 3, "camera": "wide shot, slow dolly in", "action": "${c.name} ...", "line": "what is said in this shot (most shots have one)", "speaker": "character", "delivery": "teasing whisper"}, ...],
  "mood": "emotional tone",
  "camera": "overall camera feel, e.g. 'handheld, intimate, shallow focus'"}`;
 }

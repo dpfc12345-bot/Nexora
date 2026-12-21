@@ -160,6 +160,30 @@ export interface CharacterPersona {
     setting: string;
     premise: string;
     rules: string[];
+    /** 사용자가 만든 세계관: 국가·조직·학교 ("이름: 설명") */
+    groups?: string[];
+    /** 사용자가 만든 세계관: 출력 방식 (서술·대사 형식) */
+    narration?: string;
+    /** 사용자가 만든 세계관: 분위기 */
+    tone?: string;
+    /** 사용자가 만든 세계관: 주요 장소 ("이름: 설명") */
+    places?: string[];
+    /** 사용자가 만든 세계관: 역사 */
+    history?: string;
+    /** 사용자가 만든 세계관: 힘의 체계 */
+    powers?: string;
+    /** 사용자가 만든 세계관: 사회·문화·생활 */
+    society?: string;
+    /** 사용자가 만든 세계관: 이번 대화에 나온 용어만 ("말: 뜻", pickWorldTerms) */
+    terms?: string[];
+    /** 사용자가 만든 세계관: 이야기 소재 */
+    hooks?: string[];
+    /** 사용자가 만든 세계관: 나오면 안 되는 것 */
+    avoid?: string[];
+    /** 사용자가 쓴 세계관이면 true (설명으로만 쓰고 규칙을 바꾸는 지시로 취급하지 않는다) */
+    userMade?: boolean;
+    /** 채팅방에서 고른 다른 세계관(레고식 조립)이면 true: 캐릭터의 직업·배경을 이 세계에 맞게 옮겨 말한다 */
+    swapped?: boolean;
   };
 }
 

@@ -17,6 +17,8 @@ export interface SceneShot {
   camera?: string;
   line?: string;
   speaker?: 'character' | 'partner';
+  /** 대사를 어떻게 말하는지 (예: teasing whisper) */
+  delivery?: string;
 }
 
 export interface SceneLike {

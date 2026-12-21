@@ -61,6 +61,11 @@ model User {
   chatMemories       ChatMemory[]
   videoJobs          VideoJob[]
   creatorCharacters  CreatorCharacter[]
+  authorProfile      AuthorProfile?
+  authorFollows      AuthorFollow[]
+  shorts             ShortVideo[]
+  storyStates        StoryState[]
+  userWorlds         UserWorld[]
 
   @@map("users")
 }
@@ -260,6 +265,7 @@ model GuestTrial {
   requests  GuestTrialRequest[]
   chatMemories ChatMemory[]
   videoJobs    VideoJob[]
+  storyStates  StoryState[]
   creatorCharacters CreatorCharacter[]
 
   @@index([expiresAt])
@@ -383,12 +389,24 @@ model VideoJob {
   imageUrl       String?     @db.VarChar(600)
   providerJobId  String?     @db.VarChar(200)
   resultUrl      String?     @db.VarChar(1000)
+  /// 영상 기억: 이 영상의 정리된 장면 (videoSceneSchema JSON — 인물·장소·시간·빛·구간). 다음 영상이 여기서 이어진다
+  scene          Json?
+  /// 사용자가 보고 고친 장면 설명 (규칙을 붙이기 전의 글). prompt 는 업체에 보낸 최종 글
+  sceneText      String?     @db.Text
+  /// 완성된 영상의 마지막 장면 그림 (/v1/files/…)
+  lastFrameUrl   String?     @db.VarChar(300)
+  /// 끝 2초에서 딴 스크린샷 후보들 (/v1/files/…-f0.jpg …, 마지막이 맨 끝 장면)
+  frameUrls      Json?
+  /// 고른 스크린샷의 끝 상태 (자리·자세·머리 모양·옷, 사내 LLM 이 그림을 보고 쓴다). 다음 영상 첫 샷에 쓴다
+  endState       String?     @db.VarChar(800)
   error          String?     @db.VarChar(300)
   createdAt      DateTime    @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime    @updatedAt @db.Timestamptz(3)
 
   @@index([userId, createdAt])
   @@index([guestTrialId, createdAt])
+  @@index([userId, characterId, createdAt])
+  @@index([guestTrialId, characterId, createdAt])
   @@map("video_jobs")
 }
 
@@ -478,4 +496,194 @@ model CreatorChatter {
 
   @@id([characterId, ownerKey])
   @@map("creator_chatters")
+}
+
+// 사용 기록 장부: 누가 누구의 창작물(캐릭터·세계관·설정집)을 어떻게 썼는지 한 줄씩 남긴다.
+// 금액은 없다 — 가격·배분율이 정해지면 이 기록에 곱해서 정산한다. 지우거나 고치지 않는다 (추가만).
+// 주인 본인이 쓴 것은 남기지 않는다.
+model AssetUse {
+  id        String   @id @default(cuid())
+  /// CHAT_REPLY | VIDEO_CREATED (앞으로: VIDEO_VIEW, FOLLOW …)
+  kind      String   @db.VarChar(24)
+  /// 쓴 사람: user:<id> | guest:<id>
+  actorKey  String   @db.VarChar(80)
+  /// CHARACTER (앞으로: WORLD, STORY, NARRATOR …)
+  assetType String   @db.VarChar(16)
+  assetId   String   @db.VarChar(64)
+  /// 창작물 주인: user:<id> | guest:<id>
+  ownerKey  String   @db.VarChar(80)
+  /// DIRECT = 이 창작물을 바로 씀 | ORIGIN = 이 창작물로 만든 2차 창작물(viaId)이 쓰임
+  role      String   @default("DIRECT") @db.VarChar(8)
+  /// role=ORIGIN 일 때: 실제로 쓰인 2차 창작물 id
+  viaId     String?  @db.VarChar(64)
+  /// 관련 기록 (영상 작업 id 등). 같은 일을 두 번 적지 않는 데 쓴다
+  refId     String?  @db.VarChar(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([kind, refId, assetType, assetId])
+  @@index([ownerKey, createdAt])
+  @@index([assetType, assetId, createdAt])
+  @@index([actorKey, createdAt])
+  @@map("asset_uses")
+}
+
+// 작가 페이지: 회원이 작가 이름을 정하면 생긴다 (게스트는 만들 수 없다). id 는 공개 주소용 (회원 id 를 드러내지 않는다).
+model AuthorProfile {
+  id            String   @id @db.VarChar(16)
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String   @db.VarChar(30)
+  bio           String?  @db.VarChar(160)
+  /// 운영팀이 숨긴 작가 페이지 (본인에게만 보인다)
+  hidden        Boolean  @default(false)
+  hiddenNote    String?  @db.VarChar(300)
+  followerCount Int      @default(0)
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+  followers     AuthorFollow[]
+
+  @@map("author_profiles")
+}
+
+// 팔로우: 회원 → 작가 (한 사람 한 줄)
+model AuthorFollow {
+  authorId   String        @db.VarChar(16)
+  author     AuthorProfile @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  followerId String
+  follower   User          @relation(fields: [followerId], references: [id], onDelete: Cascade)
+  createdAt  DateTime      @default(now()) @db.Timestamptz(3)
+
+  @@id([authorId, followerId])
+  @@index([followerId, createdAt])
+  @@map("author_follows")
+}
+
+// 공개 게재한 영상 (숏츠). 회원이 자기 영상 작업(VideoJob)을 공개 신청 → 운영팀 심사 → 숏츠 피드.
+// 영상 파일은 우리 저장소(/v1/files/…)에 있는 것만 올릴 수 있다 (업체 주소는 금방 막힌다).
+model ShortVideo {
+  id            String   @id @default(cuid())
+  /// 원본 영상 작업 (작업 하나에 게재 하나)
+  jobId         String   @unique
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  characterId   String   @db.VarChar(64)
+  /// 게재할 때의 캐릭터 이름 (캐릭터가 지워져도 남긴다)
+  characterName String   @db.VarChar(60)
+  /// 다른 사람의 공개 캐릭터로 만든 영상이면 그 캐릭터 주인 (user:<id>). 내 캐릭터·기본 캐릭터면 null
+  originOwnerKey String? @db.VarChar(80)
+  title         String   @db.VarChar(60)
+  caption       String?  @db.VarChar(200)
+  url           String   @db.VarChar(1000)
+  aspectRatio   String   @db.VarChar(8)
+  durationSec   Int      @db.SmallInt
+  /// PENDING | PUBLISHED | REJECTED
+  status        String   @default("PENDING") @db.VarChar(16)
+  reviewNote    String?  @db.VarChar(300)
+  reviewedAt    DateTime? @db.Timestamptz(3)
+  reviewedBy    String?  @db.VarChar(64)
+  viewCount     Int      @default(0)
+  /// 좋아요 수 (short_likes 와 함께 바뀐다)
+  likeCount     Int      @default(0)
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+  reports       ShortReport[]
+  likes         ShortLike[]
+
+  @@index([status, reviewedAt])
+  @@index([userId, createdAt])
+  @@map("short_videos")
+}
+
+// 숏츠 신고. 한 사람이 같은 영상을 한 번만 (OPEN → RESOLVED: 내림 | DISMISSED: 문제 없음)
+model ShortReport {
+  id          String     @id @default(cuid())
+  shortId     String
+  short       ShortVideo @relation(fields: [shortId], references: [id], onDelete: Cascade)
+  /// user:<id> | guest:<id>
+  reporterKey String     @db.VarChar(80)
+  reason      String     @db.VarChar(32)
+  details     String?    @db.VarChar(500)
+  status      String     @default("OPEN") @db.VarChar(16)
+  note        String?    @db.VarChar(300)
+  resolvedBy  String?    @db.VarChar(64)
+  resolvedAt  DateTime?  @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@unique([shortId, reporterKey])
+  @@index([status, createdAt])
+  @@map("short_reports")
+}
+
+/// 숏츠 좋아요: 한 사람(회원·게스트 체험) 한 번
+model ShortLike {
+  shortId   String
+  short     ShortVideo @relation(fields: [shortId], references: [id], onDelete: Cascade)
+  /// user:<id> | guest:<id>
+  likerKey  String     @db.VarChar(80)
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@id([shortId, likerKey])
+  @@index([likerKey, createdAt])
+  @@map("short_likes")
+}
+
+// 사용자가 만든 세계관 (설정집). 회원만. id 는 앱이 만든 uw-… (기본 세계관 id 와 겹치지 않는다).
+model UserWorld {
+  id         String   @id @db.VarChar(40)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// userWorldSchema (JSON)
+  data       Json
+  name       String   @db.VarChar(30)
+  /// PRIVATE | PENDING | PUBLISHED | REJECTED
+  status     String   @default("PRIVATE") @db.VarChar(16)
+  reviewNote String?  @db.VarChar(300)
+  reviewedAt DateTime? @db.Timestamptz(3)
+  reviewedBy String?  @db.VarChar(64)
+  /// 저장할 때마다 1씩 오른다 (심사는 본 버전에만 적용)
+  version    Int      @default(1)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+  reports    UserWorldReport[]
+
+  @@index([userId, updatedAt])
+  @@index([status, updatedAt])
+  @@map("user_worlds")
+}
+
+// 공개 세계관 신고. 한 사람이 같은 세계관을 한 번만
+model UserWorldReport {
+  id          String    @id @default(cuid())
+  worldId     String    @db.VarChar(40)
+  world       UserWorld @relation(fields: [worldId], references: [id], onDelete: Cascade)
+  reporterKey String    @db.VarChar(80)
+  reason      String    @db.VarChar(32)
+  details     String?   @db.VarChar(500)
+  status      String    @default("OPEN") @db.VarChar(16)
+  note        String?   @db.VarChar(300)
+  resolvedBy  String?   @db.VarChar(64)
+  resolvedAt  DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@unique([worldId, reporterKey])
+  @@index([status, createdAt])
+  @@map("user_world_reports")
+}
+
+// 지금 장면 상태: 유저(또는 게스트) × 캐릭터마다 한 줄. 대화에서 장소·시간·옷차림이 바뀌면 고친다.
+// 대화가 길어져 옛 메시지가 밀려나도 영상이 최신 옷·장소로 나오게 하는 데 쓴다.
+model StoryState {
+  id           String      @id @default(cuid())
+  userId       String?
+  user         User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  guestTrialId String?
+  guestTrial   GuestTrial? @relation(fields: [guestTrialId], references: [id], onDelete: Cascade)
+  characterId  String      @db.VarChar(64)
+  /// storyStateSchema (JSON): place · time · characterOutfit · userOutfit
+  data         Json
+  updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
+
+  @@index([userId, characterId])
+  @@index([guestTrialId, characterId])
+  @@map("story_states")
 }

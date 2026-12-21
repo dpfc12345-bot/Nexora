@@ -16,8 +16,7 @@ import {
   type VideoModelsResponse,
   type VideoResolution,
   type VideoShot,
-  VIDEO_DURATIONS,
-} from '@nexora/shared';
+  VIDEO_DURATIONS, type VideoStoryResponse } from '@nexora/shared';
 import { ApiError, apiRequest } from '@/lib/query-client';
 import { mediaUri } from '@/lib/media';
 import { useColors } from '@/hooks/useColors';
@@ -43,6 +42,7 @@ type Copy = {
   failed: string; limit: string; promptBlocked: string; checkUnavailable: string;
   bubbleRunning: string; bubbleFailed: string; bubbleBlocked: string; expand: string;
   board: string; boardHint: string; cont: string; contSub: (title: string) => string; contOff: string; contNote: (n: number, title: string) => string; clip: (n: number) => string;
+  startFrame: string; startFrameHint: string; startFrameBusy: string; frameN: (n: number) => string;
   status: Record<ChatVideo['status'], string>;
 };
 
@@ -66,6 +66,7 @@ const KO: Copy = {
   expand: '크게 보기', bubbleRunning: '영상 만드는 중…', bubbleFailed: '영상을 만들지 못했어요', bubbleBlocked: '영상으로 만들 수 없는 장면이에요',
   board: '스토리보드', boardHint: '이 채팅방에서 만든 영상이 순서대로 이어져요', cont: '앞 영상에서 이어 찍기', contSub: (t) => `'${t}'의 마지막 장면에서 바로 이어져요. 장소·시간·옷차림도 그대로예요`,
   contOff: '새 장면으로 따로 찍기', contNote: (n, t) => `${n}번째 장면 · '${t}'에서 이어져요`, clip: (n) => `${n}`,
+  startFrame: '이어서 시작할 장면', startFrameHint: 'AI가 앞 영상 끝에서 얼굴이 잘 보이는 장면을 골랐어요. 다른 장면을 누르면 바꿀 수 있어요.', startFrameBusy: '장면을 읽는 중…', frameN: (n) => `${n}번째 장면`,
   status: { QUEUED: '대기', RUNNING: '만드는 중', SUCCEEDED: '완성', FAILED: '실패', BLOCKED: '불가' },
 };
 const EN: Copy = {
@@ -88,6 +89,7 @@ const EN: Copy = {
   expand: 'Full screen', bubbleRunning: 'Making your video…', bubbleFailed: 'The video couldn’t be made', bubbleBlocked: 'This scene can’t be made into a video',
   board: 'Storyboard', boardHint: 'Videos from this chat, in order', cont: 'Continue from the last video', contSub: (t) => `Picks up right where '${t}' ended, in the same place, time and outfits`,
   contOff: 'Shoot a separate scene', contNote: (n, t) => `Scene ${n} · continues from '${t}'`, clip: (n) => `${n}`,
+  startFrame: 'Start from this frame', startFrameHint: 'AI picked a clear frame from the end of the last video. Tap another one to change it.', startFrameBusy: 'Reading the frame…', frameN: (n) => `Frame ${n}`,
   status: { QUEUED: 'Queued', RUNNING: 'Making', SUCCEEDED: 'Done', FAILED: 'Failed', BLOCKED: 'Blocked' },
 };
 const useCopy = () => (useLocale().locale === 'ko' ? KO : EN);
@@ -165,6 +167,28 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
   const prevClip = [...board].reverse().find((v) => v.continuity);
   const [continueOn, setContinueOn] = useState(true);
   const continuing = continueOn && !!prevClip?.continuity;
+  /** 이어서 시작할 장면: 앞 영상 끝 2초 스크린샷 후보와 지금 고른 것 (서버가 자동으로 고르고, 유저가 바꿀 수 있다) */
+  const [startFrames, setStartFrames] = useState<{ frames: string[]; chosen?: string } | null>(null);
+  const [frameBusy, setFrameBusy] = useState(false);
+  useEffect(() => {
+    if (!visible || !prevClip) { setStartFrames(null); return; }
+    let alive = true;
+    apiRequest(`v1/video/jobs/${encodeURIComponent(prevClip.id)}`).then((r) => {
+      const { job } = videoJobResponseSchema.parse(r);
+      if (alive) setStartFrames(job.frames?.length ? { frames: job.frames, ...(job.lastFrameUrl ? { chosen: job.lastFrameUrl } : {}) } : null);
+    }).catch(() => { if (alive) setStartFrames(null); });
+    return () => { alive = false; };
+  }, [visible, prevClip?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function chooseFrame(index: number) {
+    if (!prevClip || frameBusy) return;
+    setFrameBusy(true);
+    try {
+      const { job } = videoJobResponseSchema.parse(await apiRequest(`v1/video/jobs/${encodeURIComponent(prevClip.id)}/frame`, { method: 'POST', body: JSON.stringify({ index }) }));
+      setStartFrames((old) => (old ? { ...old, ...(job.lastFrameUrl ? { chosen: job.lastFrameUrl } : {}) } : old));
+      // 장면을 바꿨으면 초안도 그 장면에서 다시 정리해야 한다
+      if (draft) setDraft(null);
+    } catch { setError(copy.failed); } finally { setFrameBusy(false); }
+  }
   /** 지금 초안에 쓴 장면 설명 (길이를 바꿔 다시 나눌 때 그대로 쓴다) */
   const [usedFocus, setUsedFocus] = useState('');
 
@@ -178,6 +202,7 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
         method: 'POST',
         body: JSON.stringify({
           characterId, locale, messages: recentMessages(),
+          ...(thread.worldId ? { worldId: thread.worldId } : {}),
           ...(thread.memory ? { memory: thread.memory.slice(0, 2000) } : {}),
           ...(thread.character.custom ? { customCharacter: thread.character.custom } : {}),
         }),
@@ -215,8 +240,9 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
         method: 'POST',
         body: JSON.stringify({
           characterId, model, locale, messages, durationSec,
+          ...(thread.worldId ? { worldId: thread.worldId } : {}),
           ...(castFrom(chatVideos(thread)).length ? { cast: castFrom(chatVideos(thread)) } : {}),
-          ...(continuing ? { previous: prevClip!.continuity } : {}),
+          ...(continuing ? { previous: prevClip!.continuity, afterJobId: prevClip!.id } : {}),
           ...(thread.memory ? { memory: thread.memory.slice(0, 2000) } : {}),
           ...(sceneFocus ? { focus: sceneFocus.slice(0, 300) } : {}),
           ...(thread.character.custom ? { customCharacter: thread.character.custom } : {}),
@@ -272,6 +298,8 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
           characterId, model: draftNow.model, prompt: current.prompt.trim(), ...(draftNow.scene ? { scene: draftNow.scene } : {}), durationSec: duration, aspectRatio: ratio, requestId: newRequestId(),
           ...(resolution ?? info?.resolutions[0] ? { resolution: resolution ?? info?.resolutions[0] } : {}),
           ...(draftNow.negativePrompt ? { negativePrompt: draftNow.negativePrompt } : {}),
+          // 이어지는 영상: 서버가 앞 영상의 마지막 장면 그림을 함께 보내 얼굴·자세·머리 모양을 이어 간다
+          ...(continuing && prevClip ? { afterJobId: prevClip.id } : {}),
         }),
       }));
       chat.upsertVideo(characterId, toChatVideo(job, draftNow.scene?.title, draftNow.scene?.characters, {
@@ -334,6 +362,25 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
                   style={[styles.contOpt, { flex: 0.6, borderColor: !continueOn ? colors.accent : colors.glassLine, backgroundColor: !continueOn ? colors.primarySoft : colors.glass }]}>
                   <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: W.semibold }}>{copy.contOff}</Text>
                 </Pressable>
+              </View>
+            ) : null}
+            {continuing && startFrames ? (
+              <View testID="video-start-frames" style={{ marginTop: 10 }}>
+                <Text style={{ color: colors.foreground, fontSize: 12.5, fontWeight: W.semibold }}>{copy.startFrame}</Text>
+                <Text style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 2, lineHeight: 16 }}>{frameBusy ? copy.startFrameBusy : copy.startFrameHint}</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingTop: 6 }}>
+                  {startFrames.frames.map((f, i) => {
+                    const on = f === startFrames.chosen;
+                    return (
+                      <Pressable key={f} testID={`video-start-frame-${i}`} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: frameBusy }} accessibilityLabel={copy.frameN(i + 1)}
+                        disabled={frameBusy} onPress={() => void chooseFrame(i)}
+                        style={[styles.frame, { borderColor: on ? colors.accent : colors.glassLine, opacity: frameBusy && !on ? 0.5 : 1 }]}>
+                        <Image source={{ uri: mediaUri(f) }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                        {on ? <View style={[styles.frameCheck, { backgroundColor: colors.accent }]}><Ionicons name="checkmark" size={12} color="#fff" /></View> : null}
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
               </View>
             ) : null}
           </> : null}
@@ -456,6 +503,37 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
 }
 
 /** 진행 중인 영상은 몇 초마다 상태를 물어 갱신한다 */
+/**
+ * 영상 기억 되살리기: 서버에 남아 있는 이 캐릭터와의 완성 영상(장면·인물·마지막 순간 포함)을 불러와,
+ * 이 기기에 없는 것만 채팅방에 다시 넣는다. 기기를 바꾸거나 브라우저 저장소를 지워도 영상과 이어 찍기가 이어진다.
+ * 채팅방을 열 때 한 번만 부른다 (실패해도 채팅에는 영향 없음).
+ */
+export function useVideoRestore(characterId: string | undefined, ready: boolean) {
+  const chat = useChat();
+  const chatRef = useRef(chat);
+  chatRef.current = chat;
+  const done = useRef<string | null>(null);
+  useEffect(() => {
+    if (!characterId || !ready || done.current === characterId) return;
+    done.current = characterId;
+    let alive = true;
+    apiRequest<VideoStoryResponse>(`v1/video/story?characterId=${encodeURIComponent(characterId)}`)
+      .then((res) => {
+        if (!alive) return;
+        const have = new Set((chatRef.current.getThread(characterId)?.videos ?? []).map((v) => v.id));
+        for (const clip of res.clips) {
+          if (have.has(clip.id)) continue;
+          chatRef.current.upsertVideo(characterId, {
+            id: clip.id, createdAt: Date.parse(clip.createdAt) || Date.now(), model: clip.model, status: 'SUCCEEDED', url: clip.url, error: null,
+            aspectRatio: clip.aspectRatio, title: clip.title, cast: clip.cast, continuity: clip.continuity,
+          });
+        }
+      })
+      .catch(() => { done.current = null; });
+    return () => { alive = false; };
+  }, [characterId, ready]);
+}
+
 export function useVideoPolling(characterId: string | undefined, videos: ChatVideo[] | undefined) {
   const chat = useChat();
   const pending = (videos ?? []).filter((v) => v.status === 'QUEUED' || v.status === 'RUNNING').map((v) => v.id).join(',');
@@ -522,6 +600,8 @@ export function VideoBubble({ video }: { video: ChatVideo }) {
 }
 
 const styles = StyleSheet.create({
+  frame: { width: 54, height: 96, borderRadius: 8, borderWidth: 2, overflow: 'hidden', backgroundColor: '#000' },
+  frameCheck: { position: 'absolute', top: 4, right: 4, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   clip: { width: 112, minHeight: 56, borderWidth: 1, borderRadius: 12, padding: 8 },
   contOpt: { flex: 1, borderWidth: 1.5, borderRadius: 12, padding: 10 },
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)' },

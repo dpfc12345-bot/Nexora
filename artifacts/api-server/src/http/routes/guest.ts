@@ -10,6 +10,8 @@ import { notePublicChat, publishedSheet } from '../../creator/published';
 import { rateLimitPerMinute, sendError } from '../middleware';
 import type { MemoryService } from '../../memory/service';
 import { memoryTurn } from '../../memory/turn';
+import { playableWorldId } from '../../worlds/cache';
+import { noteWorldUse } from '../../usage/ledger';
 
 export const GUEST_COOKIE = 'justu_trial';
 const hashToken = (token: string, secret: string) => sessionTokenHash(`guest:${token}`, secret);
@@ -65,7 +67,7 @@ export function guestRouter({ store, session, chat }: GuestDependencies, memory?
     if (!trial) return sendError(res, 401, 'TRIAL_SESSION_REQUIRED', 'Start a guest preview session first.');
     const body = parsed.data;
     const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? (body.customCharacter ?? publishedSheet(body.characterId)) : undefined;
-    const persona = characterPersona(body.characterId, body.locale, custom);
+    const persona = characterPersona(body.characterId, body.locale, custom, { worldAccess: body.customCharacter ? 'own' : 'public' });
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), 30_000);
     res.on('close', () => { if (!res.writableEnded) abort.abort(); });
@@ -118,8 +120,10 @@ export function guestRouter({ store, session, chat }: GuestDependencies, memory?
     const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? (body.customCharacter ?? publishedSheet(body.characterId)) : undefined;
     const character = custom ? { id: body.characterId, gender: custom.gender } : findCharacter(body.characterId);
     if (!character) return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Character not found.');
+    // 레고식 조립: 채팅방에서 고른 세계관 (게스트는 기본 세계관과 공개된 세계관만)
+    const playWorld = playableWorldId(body.worldId, null);
     const creator = creatorTurn(custom, body.creatorState, body.messages, body.scenarioId);
-    const persona = characterPersona(character.id, body.locale, custom, { recentText: recentTextOf(body.messages), ...(body.scenarioId ? { scenarioId: body.scenarioId } : {}), ...(creator ? { state: creator.lines } : {}) });
+    const persona = characterPersona(character.id, body.locale, custom, { worldAccess: body.customCharacter ? 'own' : 'public', ...(playWorld ? { worldId: playWorld } : {}), recentText: recentTextOf(body.messages), ...(body.scenarioId ? { scenarioId: body.scenarioId } : {}), ...(creator ? { state: creator.lines } : {}) });
     const withState = creator ? { creatorState: creator.state } : {};
     if (body.messages.at(-1)?.role !== 'user') {
       return sendError(res, 400, 'INVALID_TRIAL_MESSAGE', 'The last message must be yours. System messages are not accepted.');
@@ -137,6 +141,7 @@ export function guestRouter({ store, session, chat }: GuestDependencies, memory?
       return res.json({ reply: reservation.request.reply, trial: summary(trial), ...withState });
     }
     if (custom && !body.customCharacter) notePublicChat(body.characterId, `guest:${trial.id}`);
+    noteWorldUse('CHAT_REPLY', `guest:${trial.id}`, playWorld, body.characterId);
     const turn = memory
       ? memoryTurn(memory, {
           owner: { kind: 'guest', id: trial.id },

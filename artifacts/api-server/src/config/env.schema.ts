@@ -94,11 +94,15 @@ export const apiEnvShape = {
 
   // ── 채팅 → 영상 만들기 ──
   /** 영상 생성 업체 어댑터. none = 미연결(생성 불가), mock = 개발용 테스트 영상(비용 0) */
+  /** 완성된 영상의 마지막 장면 그림을 뽑는 도구 (비우면 PATH 의 ffmpeg, 없으면 뽑지 않는다) */
+  FFMPEG_PATH: z.string().optional(),
   VIDEO_PROVIDER: z.enum(['none', 'mock', 'vivix', 'minimax', 'pruna', 'vidu', 'pixverse', 'magi', 'kling', 'wan']).default('mock'),
   /** 회원·게스트 1명당 24시간 최대 생성 수 */
   VIDEO_DAILY_LIMIT: z.coerce.number().int().min(0).default(10),
   /** 테스트 기간: 하루 생성 수 제한을 끈다 (영상마다 업체 비용이 나가므로 기본은 꺼짐) */
   VIDEO_UNLIMITED: booleanString().default(false),
+  /** 테스트 기간: true 면 숏츠 공개 신청이 심사 없이 바로 피드에 올라간다 (신고 누적 시 자동 내림은 그대로) */
+  SHORTS_AUTO_PUBLISH: booleanString().default(false),
   /** Vivix 영상 생성 API 키 (어댑터 연결 전까지는 읽기만 한다. 값은 .env 에만) */
   VIVIX_API_KEY: z.string().min(1).optional(),
   /** Vivix 모델: vivix-w1.2(가장 저렴) / -fast / -ultrafast / -auto */

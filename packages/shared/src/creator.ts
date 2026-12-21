@@ -192,6 +192,8 @@ export interface CreatorPublicCard {
   remixOfName?: string;
   /** 대화한 사람 수 */
   chatters?: number;
+  /** 만든 작가 (작가 페이지가 있고 숨겨지지 않은 경우) */
+  author?: { id: string; name: string };
   publishedAt: string;
 }
 
@@ -258,6 +260,24 @@ export interface CreatorStatsItem {
   /** 처리되지 않은 신고 수 */
   openReports: number;
   remixOf?: { id: string; name: string } | null;
+}
+/** 사용 기록 장부 요약: 내 창작물이 다른 사람에게 쓰인 횟수 (금액 없음) */
+export interface CreatorUsageItem {
+  assetType: 'CHARACTER';
+  id: string;
+  name: string;
+  /** 직접 쓰임: 다른 사람이 보낸 대화 수 · 대화한 사람 수 · 만든 영상 수 */
+  chats: number;
+  chatters: number;
+  videos: number;
+  /** 2차 창작물(리믹스)을 통해 쓰임 */
+  viaRemix: { chats: number; videos: number };
+}
+export interface CreatorUsageResponse {
+  /** 집계 기간 (일). 0 이면 전체 */
+  days: number;
+  items: CreatorUsageItem[];
+  totals: { chats: number; videos: number; viaRemixChats: number; viaRemixVideos: number };
 }
 export interface CreatorStatsResponse { items: CreatorStatsItem[]; totals: { chats: number; chatters: number; remixes: number } }
 

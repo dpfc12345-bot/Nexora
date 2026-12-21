@@ -26,12 +26,17 @@ import { characterPersona, creativityOptions, creatorTurn, recentTextOf } from '
 import { pickLore } from '@nexora/prompt-rules';
 import { publicCards, publishedCard, refreshPublished } from '../../creator/published';
 import { appSettings } from '../../content/state';
+import type { AssetUseStore } from '../../usage/store';
+import { usageSummary } from '../../usage/summary';
+import { canAttachUserWorld, isUserWorldId } from '../../worlds/cache';
 import type { MemoryOwner } from '../../memory/store';
 import { rateLimitPerMinute, sendError } from '../middleware';
 import { ownerResolver, rejectCrossSite, type OwnerDeps } from '../owner';
 
 export interface CreatorRouteDeps extends OwnerDeps {
   store: CreatorStore;
+  /** 사용 기록 장부 (없으면 /usage 는 0 으로 답한다) */
+  usage?: AssetUseStore;
   /** AI 제작 도우미 (사내 LLM). 없으면 /generate·/edit·/interview 는 503 */
   writer?: CreatorWriter;
   /** 미리보기 대화 (채팅과 같은 대화 엔진) */
@@ -58,7 +63,7 @@ const IMAGE_MAGIC: Record<string, (b: Buffer) => boolean> = {
   webp: (b) => b.subarray(0, 4).toString('ascii') === 'RIFF' && b.subarray(8, 12).toString('ascii') === 'WEBP',
 };
 
-export function creatorRouter({ store, writer, chat, maxPerOwner: fixedMax, uploadsDir, ...ownerDeps }: CreatorRouteDeps): Router {
+export function creatorRouter({ store, usage, writer, chat, maxPerOwner: fixedMax, uploadsDir, ...ownerDeps }: CreatorRouteDeps): Router {
   const router = Router();
   const settings = () => appSettings().operations.creator;
   const limitOf = () => fixedMax ?? settings().maxCharacters ?? CREATOR_MAX_CHARACTERS;
@@ -94,6 +99,10 @@ export function creatorRouter({ store, writer, chat, maxPerOwner: fixedMax, uplo
     const owner = await requireOwner(req, res);
     if (!owner) return;
     const { data, publishing, note } = parsed.data;
+    // 사용자가 만든 세계관은 내 것이거나 공개된 것만 붙일 수 있다
+    if (isUserWorldId(data.worldId) && !canAttachUserWorld(data.worldId, owner.kind === 'user' ? owner.id : null)) {
+      return sendError(res, 409, 'WORLD_NOT_AVAILABLE', 'This world is not available. Choose another world.');
+    }
     const before = await store.get(owner, id.data);
     const maxPerOwner = limitOf();
     const saved = await store.save(owner, id.data, data, publishing, note, maxPerOwner);
@@ -225,6 +234,18 @@ export function creatorRouter({ store, writer, chat, maxPerOwner: fixedMax, uplo
     return res.json(body);
   });
 
+  // 사용 기록 장부 요약 (?days=30 · 0 이면 전체). 금액은 없다
+  router.get('/usage', rateLimitPerMinute(30), async (req, res) => {
+    const owner = await requireOwner(req, res);
+    if (!owner) return;
+    const days = Math.min(365, Math.max(0, Math.trunc(Number(req.query.days ?? 30)) || 0));
+    const [rows, counts] = await Promise.all([
+      store.stats(owner),
+      usage ? usage.countsForOwner(ownerKeyOf(owner), days ? new Date(Date.now() - days * 86_400_000) : undefined) : Promise.resolve([]),
+    ]);
+    res.json(usageSummary(rows.map((r) => ({ id: r.id, name: r.name })), counts, days));
+  });
+
   // ── AI 제작 도우미 ──
   const withTimeout = async <T>(req: Request, res: Response, run: (signal: AbortSignal) => Promise<T>) => {
     const abort = new AbortController();
@@ -291,7 +312,7 @@ export function creatorRouter({ store, writer, chat, maxPerOwner: fixedMax, uplo
     if (blocked) return res.json({ blocked });
     if (!(await aiOwner(req, res))) return;
     const turn = creatorTurn(data, creatorState, messages, scenarioId);
-    const persona = characterPersona('my-preview', locale, data, { recentText: recentTextOf(messages), ...(scenarioId ? { scenarioId } : {}), ...(turn ? { state: turn.lines } : {}) });
+    const persona = characterPersona('my-preview', locale, data, { worldAccess: 'own', recentText: recentTextOf(messages), ...(scenarioId ? { scenarioId } : {}), ...(turn ? { state: turn.lines } : {}) });
     const result = await withTimeout(req, res, (signal) => chat.chat(messages, {
       mode: 'caring', appLocale: locale ?? 'ko', arabicDialect: 'white', signal, ...creativityOptions(data),
       companionGender: data.gender === 'MALE' ? 'male' : 'female',
