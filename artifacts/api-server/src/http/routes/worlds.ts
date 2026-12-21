@@ -1,23 +1,23 @@
 import { Router, type Request, type Response } from 'express';
 import {
-  USER_WORLD_LIMITS, saveUserWorldSchema, userWorldIdSchema, userWorldReportSchema, userWorldSchema,
-  type AuthorRef, type MyUserWorld, type MyUserWorldsResponse, type UserWorld, type UserWorldCard, type UserWorldDetailResponse, type UserWorldListResponse, type UserWorldSaveResponse, type UserWorldStatus,
+  USER_WORLD_LIMITS, saveUserWorldSchema, userWorldDraftSchema, userWorldIdSchema, userWorldReportSchema, userWorldSchema,
+  type AuthorRef, type MyUserWorld, type MyUserWorldsResponse, type UserWorldCard, type UserWorldDetailResponse, type UserWorldListResponse, type UserWorldSaveResponse, type UserWorldStatus,
 } from '@nexora/shared';
 import type { AuthorStore } from '../../authors/store';
 import { publicCountByWorld } from '../../creator/published';
 import { inputBlockReason } from '../../creator/writer';
+import { worldText, type WorldWriter } from '../../worlds/writer';
 import { publishedUserWorld, publishedUserWorlds, refreshUserWorlds, type PublishedWorld } from '../../worlds/cache';
 import type { UserWorldRow, UserWorldStore } from '../../worlds/store';
 import { ownerResolver, rejectCrossSite, type OwnerDeps } from '../owner';
 import { rateLimitPerMinute, sendError } from '../middleware';
 
-export interface WorldsRouteDeps extends OwnerDeps { store: UserWorldStore; authors?: AuthorStore }
+export interface WorldsRouteDeps extends OwnerDeps { store: UserWorldStore; authors?: AuthorStore; /** 세계관 AI 초안 (사내 LLM). 없으면 /draft 는 503 */ writer?: WorldWriter }
 
 const SEVERE_HOLD_AT = 3;
+const DRAFT_TIMEOUT_MS = 120_000;
 
-/** 세계관에 쓴 글 전부 (미성년·실존 인물 검사용) */
-export const worldText = (w: UserWorld) =>
-  [w.name, w.genre, w.tagline, w.era, w.place, w.premise, w.narration, ...(w.rules ?? []), ...(w.groups ?? []).flatMap((g) => [g.name, g.about])].filter(Boolean).join('\n');
+export { worldText };
 
 const toMine = (r: UserWorldRow): MyUserWorld | null => {
   const data = userWorldSchema.safeParse(r.data);
@@ -45,8 +45,9 @@ export async function toWorldCards(worlds: PublishedWorld[], authors?: AuthorSto
  *   GET    /v1/worlds/public            공개된 세계관 (누구나)
  *   GET    /v1/worlds/public/:id        세계관 상세
  *   POST   /v1/worlds/public/:id/report 신고 (한 사람 한 번)
+ *   POST   /v1/worlds/draft             AI 초안: 아이디어 → 설정집 (회원. 이미 쓴 칸은 그대로)
  */
-export function worldsRouter({ store, authors, ...ownerDeps }: WorldsRouteDeps): Router {
+export function worldsRouter({ store, authors, writer, ...ownerDeps }: WorldsRouteDeps): Router {
   const router = Router();
   router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   const { ownerOf } = ownerResolver(ownerDeps);
@@ -108,6 +109,27 @@ export function worldsRouter({ store, authors, ...ownerDeps }: WorldsRouteDeps):
       if (await store.hold(id, 'Hidden after several reports — waiting for review.')) await refreshUserWorlds(store);
     }
     return res.json({ ok: true, ...(out === 'already' ? { already: true } : {}) });
+  });
+
+  router.post('/draft', rateLimitPerMinute(6), async (req, res) => {
+    if (!req.is('application/json')) return sendError(res, 415, 'JSON_REQUIRED', 'Send this request as JSON.');
+    if (rejectCrossSite(req, res)) return;
+    const parsed = userWorldDraftSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_DRAFT', 'Write your idea in a sentence or two.');
+    const userId = await member(req, res);
+    if (!userId) return;
+    if (!writer) return sendError(res, 503, 'WORLD_AI_OFF', 'The world writer is not available right now.');
+    const abort = new AbortController();
+    const timeout = setTimeout(() => abort.abort(), DRAFT_TIMEOUT_MS);
+    res.on('close', () => { if (!res.writableEnded) abort.abort(); });
+    try {
+      const out = await writer.draft(parsed.data, abort.signal);
+      if (res.headersSent || res.destroyed) return;
+      return res.json(out);
+    } catch (e) {
+      console.error(`[worlds] draft failed: ${e instanceof Error ? e.name : 'error'}`);
+      if (!res.headersSent) return sendError(res, abort.signal.aborted ? 504 : 502, 'WORLD_AI_FAILED', 'The world writer could not finish. Try again.');
+    } finally { clearTimeout(timeout); }
   });
 
   router.put('/:id', rateLimitPerMinute(30), async (req, res) => {

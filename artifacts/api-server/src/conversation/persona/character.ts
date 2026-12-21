@@ -1,7 +1,7 @@
 import { CUSTOM_CHARACTER_PREFIX, localizeCharacter, worldCopy, type CreatorState, type CustomCharacter } from '@nexora/shared';
 import { findCharacter, findWorld as findCharacterWorld } from '../../content/state';
 import { isUserWorldId, userWorldFor, type WorldAccess } from '../../worlds/cache';
-import { advanceCreatorState, castLines, pickLore, profileLines, scenarioLines, stateLines, styleDirectives, traitDirectives } from '@nexora/prompt-rules';
+import { advanceCreatorState, castLines, pickLore, pickWorldTerms, profileLines, scenarioLines, stateLines, styleDirectives, traitDirectives } from '@nexora/prompt-rules';
 import type { CharacterPersona } from '../types';
 
 /** 이번 턴 정보: 키워드북은 최근 대화에 키워드가 나올 때만, 서사는 채팅방에서 고른 것 */
@@ -22,7 +22,7 @@ export interface PersonaContext {
 
 type PersonaWorld = NonNullable<CharacterPersona['world']>;
 /** 캐릭터의 세계관: 운영팀 기본 세계관 또는 사용자가 만든 세계관(uw-…) */
-function worldOf(worldId: string | undefined, locale: string | undefined, access: WorldAccess): PersonaWorld | undefined {
+function worldOf(worldId: string | undefined, locale: string | undefined, access: WorldAccess, recentText?: string): PersonaWorld | undefined {
   if (isUserWorldId(worldId)) {
     const u = userWorldFor(worldId, access);
     if (!u) return undefined;
@@ -32,6 +32,14 @@ function worldOf(worldId: string | undefined, locale: string | undefined, access
       premise: u.premise ?? '', rules: u.rules ?? [],
       ...(u.groups?.length ? { groups: u.groups.map((g) => `${g.name}: ${g.about}`) } : {}),
       ...(u.narration ? { narration: u.narration } : {}),
+      ...(u.tone ? { tone: u.tone } : {}),
+      ...(u.places?.length ? { places: u.places.map((p) => `${p.name}: ${p.about}`) } : {}),
+      ...(u.history ? { history: u.history } : {}),
+      ...(u.powers ? { powers: u.powers } : {}),
+      ...(u.society ? { society: u.society } : {}),
+      ...(() => { const terms = pickWorldTerms(u.terms, recentText); return terms.length ? { terms } : {}; })(),
+      ...(u.hooks?.length ? { hooks: u.hooks } : {}),
+      ...(u.avoid?.length ? { avoid: u.avoid } : {}),
       userMade: true,
     };
   }
@@ -89,7 +97,7 @@ export function characterPersona(
   const c = localizeCharacter(raw, locale ?? 'en');
   // 채팅방에서 고른 세계관이 있으면 그 세계관의 사람으로 (없으면 원래 세계관)
   const swapped = !!context?.worldId && context.worldId !== raw.worldId;
-  const picked = worldOf(context?.worldId ?? raw.worldId, locale, 'own');
+  const picked = worldOf(context?.worldId ?? raw.worldId, locale, 'own', context?.recentText);
   const world = picked && swapped ? { ...picked, swapped: true } : picked;
   const w = world;
   return {
@@ -120,7 +128,7 @@ export function characterPersona(
  * 캐릭터 '설명'으로만 쓰인다. 정직성·안전 규칙은 composer 가 항상 서버 쪽 문구로 덧붙인다.
  */
 function customPersona(id: string, c: CustomCharacter, locale?: string, context?: PersonaContext): CharacterPersona {
-  const pickedWorld = context?.worldId ? worldOf(context.worldId, locale, 'own') : worldOf(c.worldId, locale, context?.worldAccess ?? 'public');
+  const pickedWorld = context?.worldId ? worldOf(context.worldId, locale, 'own', context.recentText) : worldOf(c.worldId, locale, context?.worldAccess ?? 'public', context?.recentText);
   const world = pickedWorld && context?.worldId && context.worldId !== c.worldId ? { ...pickedWorld, swapped: true } : pickedWorld;
   // 서사: 채팅방에서 고른 것, 없으면 첫 번째. 서사의 첫 장면이 있으면 그것이 첫 대사를 대신한다.
   const scenario = c.scenarios?.find((s) => s.id === context?.scenarioId) ?? c.scenarios?.[0];

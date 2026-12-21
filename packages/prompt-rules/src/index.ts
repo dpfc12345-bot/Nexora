@@ -10,6 +10,7 @@ export * from './video/scene-writer';
 export * from './video/ideas-writer';
 export * from './creator/writer';
 export * from './creator/image-reader';
+export * from './creator/world-writer';
 export * from './media/image-prompt';
 
 // 채팅 규칙

@@ -65,11 +65,19 @@ function Worlds({ status }: { status: UserWorldStatus }) {
                 <span className="adm-small adm-muted">{w.ownerEmail} · v{w.version} · {formatDate(w.updatedAt, true)}</span>
               </div>
               {w.data.tagline ? <Row label="한 줄 소개">{w.data.tagline}</Row> : null}
+              {w.data.tone ? <Row label="분위기">{w.data.tone}</Row> : null}
               {w.data.era ? <Row label="시대">{w.data.era}</Row> : null}
               <Row label="장소 · 배경">{w.data.place}</Row>
-              {w.data.groups?.length ? <Row label="국가 · 조직 · 학교">{w.data.groups.map((g) => `${g.name}: ${g.about}`).join('\n')}</Row> : null}
+              {w.data.places?.length ? <Row label="주요 장소">{w.data.places.map((p) => `${p.name}: ${p.about}`).join('\n')}</Row> : null}
+              {w.data.history ? <Row label="역사">{w.data.history}</Row> : null}
+              {w.data.powers ? <Row label="힘의 체계">{w.data.powers}</Row> : null}
+              {w.data.society ? <Row label="사회와 생활">{w.data.society}</Row> : null}
+              {w.data.groups?.length ? <Row label="세력">{w.data.groups.map((g) => `${g.name}: ${g.about}`).join('\n')}</Row> : null}
+              {w.data.terms?.length ? <Row label={`용어집 (${w.data.terms.length})`}>{w.data.terms.map((t) => `${t.word}: ${t.meaning}`).join('\n')}</Row> : null}
               {w.data.premise ? <Row label="지금 벌어지는 이야기">{w.data.premise}</Row> : null}
+              {w.data.hooks?.length ? <Row label="이야기 소재">{w.data.hooks.map((h, i) => `${i + 1}. ${h}`).join('\n')}</Row> : null}
               {w.data.rules?.length ? <Row label="규칙">{w.data.rules.map((r, i) => `${i + 1}. ${r}`).join('\n')}</Row> : null}
+              {w.data.avoid?.length ? <Row label="나오면 안 되는 것">{w.data.avoid.join(', ')}</Row> : null}
               {w.data.narration ? <Row label="출력 방식">{w.data.narration}</Row> : null}
               {w.reviewNote ? <Row label="메모">{w.reviewNote}</Row> : null}
               <input className="adm-input" placeholder="반려 사유 (만든 사람에게 보여요)" value={notes[w.id] ?? ''} maxLength={300} onChange={(e) => setNotes((n) => ({ ...n, [w.id]: e.target.value }))} />

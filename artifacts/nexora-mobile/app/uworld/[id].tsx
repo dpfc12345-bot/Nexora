@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { WORLD_COPY } from '@/components/world-copy';
+import { WORLD_EDIT_COPY } from '@/components/world-edit-copy';
 import { UserWorldCover } from '@/components/UserWorldArt';
 import { ReportSheet } from '@/components/ShortsFeed';
 import { Skeleton, StatePanel, W } from '@/components/NexoraUI';
@@ -24,6 +25,7 @@ export default function UserWorldScreen() {
   const ta = isRTL ? 'right' as const : 'left' as const;
   const row = { flexDirection: isRTL ? 'row-reverse' as const : 'row' as const };
   const c = pick(locale, WORLD_COPY);
+  const e = pick(locale, WORLD_EDIT_COPY);
   const query = usePublicWorldQuery(id);
   const [reporting, setReporting] = useState(false);
   const w = query.data?.world;
@@ -33,6 +35,27 @@ export default function UserWorldScreen() {
     <View style={[styles.block, { borderColor: colors.border }]}>
       <Text style={[styles.label, { color: colors.mutedForeground, textAlign: ta }]}>{label}</Text>
       {typeof body === 'string' ? <Text style={{ color: colors.secondaryForeground, fontSize: 15, lineHeight: 22, textAlign: ta }}>{body}</Text> : body}
+    </View>
+  );
+
+  const pairs = (list: { title: string; body: string }[]) => (
+    <View style={{ gap: 8 }}>
+      {list.map((g, i) => (
+        <View key={`${g.title}-${i}`}>
+          <Text style={{ color: colors.foreground, fontSize: 14.5, fontWeight: W.semibold, textAlign: ta }}>{g.title}</Text>
+          <Text style={{ color: colors.secondaryForeground, fontSize: 14, lineHeight: 20, textAlign: ta }}>{g.body}</Text>
+        </View>
+      ))}
+    </View>
+  );
+  const numbered = (list: string[]) => (
+    <View>
+      {list.map((r, i) => (
+        <View key={`${r}-${i}`} style={[row, { gap: 10, marginTop: i ? 8 : 0 }]}>
+          <Text style={{ color: colors.primary, fontWeight: W.semibold, fontSize: 13, width: 16 }}>{i + 1}</Text>
+          <Text style={{ flex: 1, color: colors.secondaryForeground, fontSize: 15, lineHeight: 22, textAlign: ta }}>{r}</Text>
+        </View>
+      ))}
     </View>
   );
 
@@ -74,29 +97,19 @@ export default function UserWorldScreen() {
                 <Text style={{ color: colors.onImageMuted, fontSize: 12 }}>{c.usedBy(w.characters)}</Text>
               </View>
             </View>
+            {w.data.tone ? section(e.tone, w.data.tone) : null}
             {w.data.era ? section(c.era, w.data.era) : null}
             {section(c.place, w.data.place)}
-            {w.data.groups?.length ? section(c.groups, (
-              <View style={{ gap: 8 }}>
-                {w.data.groups.map((g) => (
-                  <View key={g.name}>
-                    <Text style={{ color: colors.foreground, fontSize: 14.5, fontWeight: W.semibold, textAlign: ta }}>{g.name}</Text>
-                    <Text style={{ color: colors.secondaryForeground, fontSize: 14, lineHeight: 20, textAlign: ta }}>{g.about}</Text>
-                  </View>
-                ))}
-              </View>
-            )) : null}
+            {w.data.places?.length ? section(e.places, pairs(w.data.places.map((p) => ({ title: p.name, body: p.about })))) : null}
+            {w.data.history ? section(e.history, w.data.history) : null}
+            {w.data.powers ? section(e.powers, w.data.powers) : null}
+            {w.data.society ? section(e.society, w.data.society) : null}
+            {w.data.groups?.length ? section(c.groups, pairs(w.data.groups.map((g) => ({ title: g.name, body: g.about })))) : null}
             {w.data.premise ? section(c.premise, w.data.premise) : null}
-            {w.data.rules?.length ? section(c.rules, (
-              <View>
-                {w.data.rules.map((r, i) => (
-                  <View key={r} style={[row, { gap: 10, marginTop: i ? 8 : 0 }]}>
-                    <Text style={{ color: colors.primary, fontWeight: W.semibold, fontSize: 13, width: 16 }}>{i + 1}</Text>
-                    <Text style={{ flex: 1, color: colors.secondaryForeground, fontSize: 15, lineHeight: 22, textAlign: ta }}>{r}</Text>
-                  </View>
-                ))}
-              </View>
-            )) : null}
+            {w.data.hooks?.length ? section(e.hooks, numbered(w.data.hooks)) : null}
+            {w.data.rules?.length ? section(c.rules, numbered(w.data.rules)) : null}
+            {w.data.avoid?.length ? section(e.avoid, w.data.avoid.join(' · ')) : null}
+            {w.data.terms?.length ? section(e.terms, pairs(w.data.terms.map((t) => ({ title: t.word, body: t.meaning })))) : null}
             {w.data.narration ? section(c.narration, w.data.narration) : null}
           </View>
         </ScrollView>

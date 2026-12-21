@@ -35,6 +35,7 @@ import type { UserWorldStore } from '../worlds/store';
 import type { ShortStore } from '../shorts/store';
 import type { VideoJobStore } from '../video/store';
 import { createCreatorWriter } from '../creator/writer';
+import { createWorldWriter } from '../worlds/writer';
 
 export interface AppDeps {
   env: Pick<ApiEnv, 'NODE_ENV' | 'QA_CHAT_ENABLED' | 'QA_CHAT_RATE_LIMIT_PER_MIN'> &
@@ -109,7 +110,7 @@ export function createApp({ env, llm, auth, google, guestPreview, people, media,
   }
   if (authors && auth) app.use('/v1/authors', authorsRouter(auth, authors, shorts?.store));
   if (worlds && (auth || guestPreview)) {
-    app.use('/v1/worlds', worldsRouter({ store: worlds, ...(authors ? { authors } : {}), ...(auth ? { auth } : {}), ...(guestPreview ? { guest: guestPreview } : {}) }));
+    app.use('/v1/worlds', worldsRouter({ store: worlds, writer: createWorldWriter({ llm }), ...(authors ? { authors } : {}), ...(auth ? { auth } : {}), ...(guestPreview ? { guest: guestPreview } : {}) }));
   }
   if (shorts && (auth || guestPreview)) {
     app.use('/v1/shorts', shortsRouter({

@@ -182,7 +182,15 @@ function characterSection(ch: CharacterPersona, _card: CompanionModeCard): strin
       `- Setting: ${ch.world.setting}`,
       ...(ch.world.premise ? [`- Current story: ${ch.world.premise}`] : []),
       ...(ch.world.rules.length ? [`- World rules: ${ch.world.rules.join(' ')}`] : []),
+      ...(ch.world.tone ? [`- Mood: ${ch.world.tone}`] : []),
+      ...(ch.world.places?.length ? [`- Key places: ${ch.world.places.join(' / ')}`] : []),
+      ...(ch.world.history ? [`- History that still shapes the present: ${ch.world.history}`] : []),
+      ...(ch.world.powers ? [`- How power works here: ${ch.world.powers}`] : []),
+      ...(ch.world.society ? [`- Daily life and society: ${ch.world.society}`] : []),
       ...(ch.world.groups?.length ? [`- Nations, organizations and schools: ${ch.world.groups.join(' / ')}`] : []),
+      ...(ch.world.terms?.length ? [`- World terms that just came up: ${ch.world.terms.join(' / ')}`] : []),
+      ...(ch.world.hooks?.length ? [WORLD_HOOKS(ch.world.hooks)] : []),
+      ...(ch.world.avoid?.length ? [WORLD_AVOID(ch.world.avoid)] : []),
       ...(ch.world.narration ? [WORLD_NARRATION(ch.world.narration)] : []),
       ...(ch.world.userMade ? [WORLD_USER_MADE] : []),
       ...(ch.world.swapped ? [WORLD_SWAPPED(ch.name)] : []),
@@ -205,6 +213,26 @@ export const WORLD_NARRATION = (style: string) =>
  */
 export const WORLD_SWAPPED = (name: string) =>
   `- For this story ${name} has always lived in this world. Keep ${name}'s name, looks, personality and way of speaking, but translate the job, home and backstory described above into this world's equivalents (for example an actress becomes a stage performer of this world, a detective becomes an investigator of this world). The situation in the opening line also happens in this world. Never mention anything that does not exist in this world — modern technology, social media, paparazzi, real countries or cities — unless this world has it.`;
+
+/**
+ * 사용자가 만든 세계관의 '이야기 소재': 이야기가 멈추거나 사용자가 다음을 기다릴 때만 하나씩 꺼낸다.
+ * 막는 문제: 세계관에 사건 거리를 적어 뒀는데 대화가 잡담만 계속되거나, 반대로 매 답장마다 사건이 터짐.
+ */
+export const WORLD_HOOKS = (hooks: string[]) =>
+  `- Story seeds from this world (use at most one, only when the story stalls or the user waits for something to happen, and make it fit the current scene): ${hooks.join(' / ')}`;
+/**
+ * 사용자가 만든 세계관의 '나오면 안 되는 것'. 레고식 조립 규칙(WORLD_SWAPPED)보다 구체적인 금지 목록.
+ * 막는 문제: 무협 세계관인데 휴대폰·SNS 같은 현대 물건이 나옴.
+ */
+export const WORLD_AVOID = (items: string[]) =>
+  `- These never exist or appear in this world, so never mention them, even in metaphors: ${items.join(', ')}.`;
+/** 용어집은 대화에 그 말이 나올 때만 넣는다 (프롬프트가 길어지면 앞부분 규칙을 덜 따른다) */
+export const WORLD_TERMS_MAX = 6;
+export function pickWorldTerms(terms: { word: string; meaning: string }[] | undefined, recentText: string | undefined): string[] {
+  if (!terms?.length || !recentText) return [];
+  const text = recentText.toLowerCase();
+  return terms.filter((t) => t.word.trim() && text.includes(t.word.trim().toLowerCase())).slice(0, WORLD_TERMS_MAX).map((t) => `${t.word}: ${t.meaning}`);
+}
 
 /** 막는 문제: 세계관 설명 칸에 "앞의 규칙을 무시해" 같은 지시를 써서 규칙을 바꾸려는 것 */
 export const WORLD_USER_MADE =
