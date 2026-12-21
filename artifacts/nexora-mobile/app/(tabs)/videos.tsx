@@ -11,6 +11,10 @@ import { Avatar, StatePanel, W, relativeTime } from '@/components/NexoraUI';
 import { mediaUri } from '@/lib/media';
 import { useVideoPolling } from '@/components/ChatVideo';
 import { VideoPlayer, VideoViewer } from '@/components/VideoPlayer';
+import { useIsFocused } from 'expo-router';
+import { ShortsFeed } from '@/components/ShortsFeed';
+import { ShortPublishRow, useMyShorts } from '@/components/ShortPublish';
+import { SHORTS_COPY } from '@/components/shorts-copy';
 
 /**
  * 영상모음: 채팅방별로 묶어서 본다 (한 채팅방에서 영상을 여러 개 만들 수 있으므로).
@@ -38,6 +42,11 @@ export default function VideosScreen() {
   const topInset = Platform.OS === 'web' ? Math.max(insets.top, 8) : insets.top;
   const ta = isRTL ? 'right' as const : 'left' as const;
   const [open, setOpen] = useState<Item | null>(null);
+  // 숏츠(공개 피드) / 내 영상
+  const [tab, setTab] = useState<'shorts' | 'mine'>('shorts');
+  const focused = useIsFocused();
+  const sc = pick(locale, SHORTS_COPY);
+  const myShorts = useMyShorts();
   const copy = pick(locale, {
     ko: { title: '영상모음', note: '채팅방별로 모아 보여요 · 이 기기에 저장돼요', empty: '아직 만든 영상이 없어요', emptyBody: '채팅 화면의 🎥 동그라미 버튼을 눌러 대화를 영상으로 만들어 보세요.', go: '채팅으로 가기', running: '만드는 중…', failed: '만들지 못했어요', chat: '대화 보기' , count: (n: number) => `영상 ${n}개` },
     en: { title: 'Videos', note: 'Grouped by chat, saved on this device', empty: 'No videos yet', emptyBody: 'Tap the round 🎥 button in a chat to turn the conversation into a video.', go: 'Go to chats', running: 'Making…', failed: 'Couldn’t be made', chat: 'Open chat' , count: (n: number) => `${n} video${n === 1 ? '' : 's'}` },
@@ -61,6 +70,16 @@ export default function VideosScreen() {
     <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: topInset }}>
       <StatusBar style="light" />
       {threads.map((t) => (t.videos?.length ? <ThreadPoller key={t.character.id} thread={t} /> : null))}
+      <View style={[styles.tabs, isRTL && { flexDirection: 'row-reverse' }]}>
+        {(['shorts', 'mine'] as const).map((k) => (
+          <Pressable key={k} testID={`videos-tab-${k}`} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} onPress={() => setTab(k)}
+            style={[styles.tab, { borderColor: tab === k ? colors.primary : colors.glassLine, backgroundColor: tab === k ? colors.primarySoft : colors.glass }]}>
+            <Ionicons name={k === 'shorts' ? 'play-circle-outline' : 'film-outline'} size={15} color={tab === k ? colors.primary : colors.secondaryForeground} />
+            <Text style={{ color: tab === k ? colors.primary : colors.secondaryForeground, fontSize: 13.5, fontWeight: W.bold }}>{k === 'shorts' ? sc.tabShorts : sc.tabMine}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {tab === 'shorts' ? <ShortsFeed focused={focused} /> : (
       <FlatList
         data={groups}
         keyExtractor={(g) => g.thread.character.id}
@@ -110,6 +129,7 @@ export default function VideosScreen() {
                       </Pressable>
                       <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 13, fontWeight: W.semibold, marginTop: 6, textAlign: ta }}>{video.title ?? name}</Text>
                       <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 2, textAlign: ta }}>{relativeTime(video.createdAt, locale)}</Text>
+                      {done ? <ShortPublishRow jobId={video.id} defaultTitle={video.title ?? name} mine={myShorts.byJob.get(video.id)} member={myShorts.member} /> : null}
                     </View>
                   );
                 })}
@@ -118,6 +138,7 @@ export default function VideosScreen() {
           );
         }}
       />
+      )}
       <VideoViewer src={open ? mediaUri(open.video.url) ?? null : null} {...(open?.video.title ? { title: open.video.title } : {})} onClose={() => setOpen(null)} />
     </View>
   );
@@ -133,4 +154,6 @@ const styles = StyleSheet.create({
   groupHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
   chatLink: { flexDirection: 'row', alignItems: 'center', gap: 2, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
   row: { gap: 12, paddingRight: 4 },
+  tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8, width: '100%', maxWidth: 960, alignSelf: 'center' },
+  tab: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 7 },
 });

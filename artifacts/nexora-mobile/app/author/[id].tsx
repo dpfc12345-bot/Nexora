@@ -4,7 +4,9 @@ import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import type { AuthorFollowResponse, AuthorPageResponse } from '@nexora/shared';
+import type { AuthorFollowResponse, AuthorPageResponse, ShortItem } from '@nexora/shared';
+import { SHORTS_COPY } from '@/components/shorts-copy';
+import { VideoPlayer, VideoViewer } from '@/components/VideoPlayer';
 import { AUTHOR_COPY } from '@/components/author-copy';
 import { Portrait, Shade, Skeleton, StatePanel, W } from '@/components/NexoraUI';
 import { useAuth } from '@/contexts/AuthContext';
@@ -35,6 +37,8 @@ export default function AuthorScreen() {
   const query = useAuthorQuery(id);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [playing, setPlaying] = useState<ShortItem | null>(null);
+  const sc = pick(locale, SHORTS_COPY);
   const author = query.data?.author;
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -145,8 +149,30 @@ export default function AuthorScreen() {
               ))}
             </View>
           )}
+
+          {author.shorts.length > 0 ? (
+            <>
+              <Text style={[styles.section, { color: colors.foreground, textAlign: ta }]}>{c.videos}</Text>
+              <View style={[row, { flexWrap: 'wrap', gap: 10 }]}>
+                {author.shorts.map((s) => {
+                  const src = mediaUri(s.url);
+                  return (
+                    <Pressable key={s.id} testID={`author-short-${s.id}`} accessibilityRole="button" accessibilityLabel={s.title} disabled={!src} onPress={() => setPlaying(s)} style={{ width: cardW }}>
+                      <View style={{ height: Math.round(cardW * 1.6), borderRadius: 16, overflow: 'hidden', backgroundColor: colors.secondary, borderWidth: 1, borderColor: colors.glassLine }}>
+                        {src ? <View pointerEvents="none" style={StyleSheet.absoluteFill}><VideoPlayer src={src} mode="thumb" /></View> : null}
+                        <View pointerEvents="none" style={styles.play}><Ionicons name="play" size={18} color="#fff" /></View>
+                      </View>
+                      <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 13, fontWeight: W.semibold, marginTop: 6, textAlign: ta }}>{s.title}</Text>
+                      <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 2, textAlign: ta }}>{s.character.name} · {sc.views(s.views)}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </>
+          ) : null}
         </View>
       </ScrollView>
+      <VideoViewer src={playing ? mediaUri(playing.url) ?? null : null} {...(playing ? { title: playing.title } : {})} onClose={() => setPlaying(null)} />
     </View>
   );
 }
@@ -160,5 +186,6 @@ const styles = StyleSheet.create({
   action: { marginTop: 12, height: 44, borderRadius: 22, borderWidth: 1, alignItems: 'center', justifyContent: 'center', gap: 6 },
   actionWide: { alignSelf: 'flex-start', minWidth: 200, paddingHorizontal: 24 },
   section: { fontSize: 17, fontWeight: W.bold, marginTop: 22, marginBottom: 10 },
+  play: { position: 'absolute', alignSelf: 'center', top: '42%', width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: 7, borderWidth: 1, borderRadius: 9, paddingHorizontal: 6, paddingVertical: 2 },
 });

@@ -6,6 +6,7 @@ import { CharactersPage } from './pages/CharactersPage';
 import { CreatorReviewPage } from './pages/CreatorReviewPage';
 import { CreatorReportsPage } from './pages/CreatorReportsPage';
 import { AuthorsPage } from './pages/AuthorsPage';
+import { ShortsPage } from './pages/ShortsPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { HomeNoticePage } from './pages/HomeNoticePage';
 import { OperationsPage } from './pages/OperationsPage';
@@ -28,6 +29,7 @@ const NAV: { key: string; label: string; icon: string }[] = [
   { key: 'creator', label: '크리에이터 심사', icon: '✓' },
   { key: 'creator-reports', label: '캐릭터 신고', icon: '⚑' },
   { key: 'authors', label: '작가', icon: '✎' },
+  { key: 'shorts', label: '숏츠 심사', icon: '▶' },
   { key: 'home', label: '홈 화면 · 공지', icon: '⌂' },
   { key: 'users', label: '회원', icon: '♟' },
   { key: 'operations', label: '운영 설정', icon: '⚙' },
@@ -191,6 +193,9 @@ function Shell({ email, adminId, onLogout }: { email: string; adminId: string; o
       break;
     case 'authors':
       page = <AuthorsPage />;
+      break;
+    case 'shorts':
+      page = <ShortsPage />;
       break;
     case 'home':
       page = <HomeNoticePage />;
