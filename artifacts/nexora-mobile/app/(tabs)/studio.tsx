@@ -12,7 +12,8 @@ import { useAudience } from '@/contexts/AudienceContext';
 import { useMyCharacters } from '@/contexts/MyCharactersContext';
 import { pick, useLocale } from '@/contexts/LocaleContext';
 import { useColors } from '@/hooks/useColors';
-import { useCreatorStatsQuery, useDiscoveryQuery, useMyAuthorQuery, usePublicCreatorsQuery } from '@/lib/api-hooks';
+import { useCreatorStatsQuery, useDiscoveryQuery, useMyAuthorQuery, useMyWorldsQuery, usePublicCreatorsQuery, usePublicWorldsQuery } from '@/lib/api-hooks';
+import { WORLD_COPY } from '@/components/world-copy';
 import { AUTHOR_COPY } from '@/components/author-copy';
 import { useAuth } from '@/contexts/AuthContext';
 import { WorldCover } from '@/components/WorldCover';
@@ -45,6 +46,10 @@ function StudioInner() {
   // 내 작가 페이지 (회원만)
   const { user } = useAuth();
   const myAuthor = useMyAuthorQuery(!!user);
+  // 내 세계관 · 공개된 크리에이터 세계관
+  const myWorlds = useMyWorldsQuery(!!user);
+  const publicWorlds = usePublicWorldsQuery();
+  const otherWorlds = (publicWorlds.data?.worlds ?? []).filter((w) => !(myWorlds.data?.worlds ?? []).some((m) => m.id === w.id));
   const { worlds } = useContent();
   const router = useRouter();
   /** 편집기에서 저장하고 오면 ?saved=<id>: 위쪽에 저장 알림, 그 카드 강조 */
@@ -53,6 +58,7 @@ function StudioInner() {
   const colors = useColors();
   const { locale, isRTL } = useLocale();
   const ac = pick(locale, AUTHOR_COPY);
+  const wc = pick(locale, WORLD_COPY);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const topInset = Platform.OS === 'web' ? Math.max(insets.top, 8) : insets.top;
@@ -257,6 +263,49 @@ function StudioInner() {
         </>
       ) : null}
 
+      {/* 내 세계관: 회원이 만드는 설정집 (공개 신청 전까지는 나만 쓴다) */}
+      <View style={[row, styles.sectionHead]}>
+        <Text style={[styles.section, { color: colors.foreground }]}>{wc.myWorlds}</Text>
+        <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.mutedForeground, fontSize: 12 }}>{wc.myWorldsSub}</Text>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[row, { gap: 10 }]}>
+        <Pressable testID="studio-world-create" accessibilityRole="button" accessibilityLabel={wc.newWorld} onPress={() => router.push(user ? '/world-edit' : '/auth?mode=login')}
+          style={({ pressed }) => [styles.worldCard, { alignItems: 'center', justifyContent: 'center', borderStyle: 'dashed', borderColor: colors.primaryLine, backgroundColor: colors.primarySoft, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
+          <Ionicons name="planet-outline" size={22} color={colors.primary} />
+          <Text style={{ color: colors.primary, fontSize: 13, fontWeight: W.bold, marginTop: 6 }}>{wc.newWorld}</Text>
+          {!user ? <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 4, textAlign: 'center', paddingHorizontal: 8 }}>{wc.memberOnly}</Text> : null}
+        </Pressable>
+        {(myWorlds.data?.worlds ?? []).map((w) => (
+          <Pressable key={w.id} testID={`studio-myworld-${w.id}`} accessibilityRole="button" accessibilityLabel={w.data.name} onPress={() => router.push(`/world-edit?id=${encodeURIComponent(w.id)}`)}
+            style={({ pressed }) => [styles.worldCard, { borderColor: colors.glassLine, backgroundColor: colors.card, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
+            <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11.5, fontWeight: W.semibold, textAlign: ta }}>{w.data.genre}</Text>
+            <Text numberOfLines={2} style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold, marginTop: 3, textAlign: ta }}>{w.data.name}</Text>
+            <Text numberOfLines={2} style={{ flex: 1, color: colors.mutedForeground, fontSize: 12, lineHeight: 16, marginTop: 4, textAlign: ta }}>{w.data.tagline || w.data.place}</Text>
+            <Text style={{ color: w.status === 'PUBLISHED' ? colors.primary : w.status === 'REJECTED' ? colors.destructive : colors.secondaryForeground, fontSize: 11.5, fontWeight: W.bold, textAlign: ta }}>{wc.status[w.status]}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+
+      {otherWorlds.length > 0 ? (
+        <>
+          <View style={[row, styles.sectionHead]}>
+            <Text style={[styles.section, { color: colors.foreground }]}>{wc.creatorWorlds}</Text>
+            <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.mutedForeground, fontSize: 12 }}>{wc.creatorWorldsSub}</Text>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[row, { gap: 10 }]}>
+            {otherWorlds.map((w) => (
+              <Pressable key={w.id} testID={`studio-uworld-${w.id}`} accessibilityRole="button" accessibilityLabel={w.name} onPress={() => router.push({ pathname: '/uworld/[id]', params: { id: w.id } })}
+                style={({ pressed }) => [styles.worldCard, { borderColor: colors.glassLine, backgroundColor: colors.card, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
+                <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11.5, fontWeight: W.semibold, textAlign: ta }}>{w.genre}</Text>
+                <Text numberOfLines={2} style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold, marginTop: 3, textAlign: ta }}>{w.name}</Text>
+                <Text numberOfLines={2} style={{ flex: 1, color: colors.mutedForeground, fontSize: 12, lineHeight: 16, marginTop: 4, textAlign: ta }}>{w.tagline ?? ''}</Text>
+                {w.author ? <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11, textAlign: ta }}>{ac.by(w.author.name)}</Text> : null}
+              </Pressable>
+            ))}
+          </ScrollView>
+        </>
+      ) : null}
+
       <View style={[row, styles.sectionHead]}>
         <Text style={[styles.section, { color: colors.foreground }]}>{copy.worlds}</Text>
         <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{copy.worldsSub}</Text>
@@ -379,6 +428,7 @@ const styles = StyleSheet.create({
   worldBody: { position: 'absolute', left: 14, right: 14, bottom: 12 },
   card: { borderRadius: 16, overflow: 'hidden' },
   publicCard: { width: 140, height: 190, borderRadius: 16, overflow: 'hidden' },
+  worldCard: { width: 168, height: 132, borderRadius: 16, borderWidth: 1, padding: 12 },
   mineCard: { width: 108, height: 144, borderRadius: 16, overflow: 'hidden' },
   createCard: { borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', padding: 8 },
   plus: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },

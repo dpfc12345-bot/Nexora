@@ -151,13 +151,13 @@ export function ShortsFeed({ focused = true }: { focused?: boolean }) {
           }}
         />
       ) : null}
-      <ReportSheet item={reporting} onClose={() => setReporting(null)} />
+      <ReportSheet endpoint={reporting ? `/v1/shorts/${encodeURIComponent(reporting.id)}/report` : null} onClose={() => setReporting(null)} />
     </View>
   );
 }
 
-/** 신고: 사유를 고르고 보낸다 (한 사람 한 번) */
-function ReportSheet({ item, onClose }: { item: ShortItem | null; onClose: () => void }) {
+/** 신고: 사유를 고르고 보낸다 (한 사람 한 번). endpoint = 신고를 보낼 API 주소 (null 이면 닫힘) */
+export function ReportSheet({ endpoint, onClose, alreadyText }: { endpoint: string | null; onClose: () => void; alreadyText?: string }) {
   const colors = useColors();
   const { locale, isRTL } = useLocale();
   const c = pick(locale, SHORTS_COPY);
@@ -169,15 +169,15 @@ function ReportSheet({ item, onClose }: { item: ShortItem | null; onClose: () =>
   const [done, setDone] = useState(false);
   const close = () => { setReason(null); setDetails(''); setMessage(null); setDone(false); onClose(); };
   const send = async () => {
-    if (!item || !reason || busy) return;
+    if (!endpoint || !reason || busy) return;
     setBusy(true); setMessage(null);
     try {
-      const res = await apiRequest<ShortReportResponse>(`/v1/shorts/${encodeURIComponent(item.id)}/report`, { method: 'POST', body: JSON.stringify({ reason, ...(details.trim() ? { details: details.trim() } : {}) }) });
-      setMessage(res.already ? c.already : c.thanks); setDone(true);
+      const res = await apiRequest<ShortReportResponse>(endpoint, { method: 'POST', body: JSON.stringify({ reason, ...(details.trim() ? { details: details.trim() } : {}) }) });
+      setMessage(res.already ? (alreadyText ?? c.already) : c.thanks); setDone(true);
     } catch (e) { setMessage(e instanceof ApiError && e.status === 401 ? c.signInFirst : c.fail); } finally { setBusy(false); }
   };
   return (
-    <Modal visible={!!item} transparent animationType="fade" onRequestClose={close}>
+    <Modal visible={!!endpoint} transparent animationType="fade" onRequestClose={close}>
       <Pressable accessibilityLabel={c.close} onPress={close} style={styles.backdrop}>
         <Pressable testID="short-report-sheet" onPress={() => undefined} style={[styles.sheet, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
           <Text style={{ color: colors.foreground, fontSize: 16, fontWeight: W.bold, textAlign: ta }}>{c.report}</Text>

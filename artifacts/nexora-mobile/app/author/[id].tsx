@@ -150,6 +150,22 @@ export default function AuthorScreen() {
             </View>
           )}
 
+          {author.worlds.length > 0 ? (
+            <>
+              <Text style={[styles.section, { color: colors.foreground, textAlign: ta }]}>{c.worlds}</Text>
+              <View style={[row, { flexWrap: 'wrap', gap: 10 }]}>
+                {author.worlds.map((w) => (
+                  <Pressable key={w.id} testID={`author-world-${w.id}`} accessibilityRole="button" accessibilityLabel={w.name} onPress={() => router.push({ pathname: '/uworld/[id]', params: { id: w.id } })}
+                    style={({ pressed }) => [{ width: wide ? Math.floor((wrapW - 32 - 20) / 3) : wrapW - 32, borderWidth: 1, borderRadius: 16, padding: 12, borderColor: colors.glassLine, backgroundColor: colors.card, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
+                    <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11.5, fontWeight: W.semibold, textAlign: ta }}>{w.genre}</Text>
+                    <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold, marginTop: 3, textAlign: ta }}>{w.name}</Text>
+                    {w.tagline ? <Text numberOfLines={2} style={{ color: colors.mutedForeground, fontSize: 12.5, lineHeight: 17, marginTop: 4, textAlign: ta }}>{w.tagline}</Text> : null}
+                  </Pressable>
+                ))}
+              </View>
+            </>
+          ) : null}
+
           {author.shorts.length > 0 ? (
             <>
               <Text style={[styles.section, { color: colors.foreground, textAlign: ta }]}>{c.videos}</Text>

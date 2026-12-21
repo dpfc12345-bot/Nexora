@@ -23,6 +23,8 @@ import {
   type CreatorVariable,
   type CustomCharacter,
 } from '@nexora/shared';
+import { useAuth } from '@/contexts/AuthContext';
+import { useMyWorldsQuery, usePublicWorldsQuery } from '@/lib/api-hooks';
 import { useContent } from '@/contexts/ContentContext';
 import { FeatureOffScreen } from '@/components/FeatureOff';
 import { useMyCharacters } from '@/contexts/MyCharactersContext';
@@ -93,6 +95,19 @@ function Editor() {
   const c = STUDIO_COPY[locale];
   const mine = useMyCharacters();
   const { worlds, creator: creatorOps } = useContent();
+  // 고를 수 있는 세계관: 운영팀 기본 세계관 + 내 세계관(반려 제외) + 공개된 크리에이터 세계관
+  const { user: authUser } = useAuth();
+  const myWorlds = useMyWorldsQuery(!!authUser);
+  const publicWorlds = usePublicWorldsQuery();
+  const worldChoices = useMemo(() => {
+    const mineList = (myWorlds.data?.worlds ?? []).filter((w) => w.status !== 'REJECTED').map((w) => ({ id: w.id, name: w.data.name }));
+    const seen = new Set(mineList.map((w) => w.id));
+    return [
+      ...worlds.map((w) => ({ id: w.id, name: worldCopy(w, locale).name })),
+      ...mineList,
+      ...(publicWorlds.data?.worlds ?? []).filter((w) => !seen.has(w.id)).slice(0, 30).map((w) => ({ id: w.id, name: w.name })),
+    ];
+  }, [worlds, locale, myWorlds.data, publicWorlds.data]);
   const editing = mine.get(params.id);
 
   const initial = useMemo<SheetDraft>(() => {
@@ -190,9 +205,9 @@ function Editor() {
 
         {mode === 'beginner' ? (
           <BeginnerPane aiWriter={creatorOps.aiWriter} c={c} sheet={sheet} setSheet={(s, note) => { setSheet(s); setDirty(true); noteRef.current = note; }} set={set} ageText={ageText} setAgeText={(v) => { setAgeText(v); setDirty(true); }}
-            worlds={worlds.map((w) => ({ id: w.id, name: worldCopy(w, locale).name }))} locale={locale} ta={ta} row={row} />
+            worlds={worldChoices} locale={locale} ta={ta} row={row} />
         ) : null}
-        {mode === 'advanced' || mode === 'professional' ? <AdvancedPane aiWriter={creatorOps.aiWriter} pro={mode === 'professional'} c={c} x={x} sheet={sheet} set={set} ageText={ageText} setAgeText={(v) => { setAgeText(v); setDirty(true); }} worlds={worlds.map((w) => ({ id: w.id, name: worldCopy(w, locale).name }))} /> : null}
+        {mode === 'advanced' || mode === 'professional' ? <AdvancedPane aiWriter={creatorOps.aiWriter} pro={mode === 'professional'} c={c} x={x} sheet={sheet} set={set} ageText={ageText} setAgeText={(v) => { setAgeText(v); setDirty(true); }} worlds={worldChoices} /> : null}
         {mode === 'professional' ? <ProPane x={x} c={c} sheet={sheet} set={set} savedId={savedId} validate={validate} onRestored={(d) => { setSheet(d); setAgeText(String(d.age)); setDirty(false); }} /> : null}
 
         {error ? <Text accessibilityRole="alert" style={{ color: colors.destructive, fontSize: 13, marginTop: 14, textAlign: ta }}>{error}</Text> : null}
