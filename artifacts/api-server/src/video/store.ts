@@ -28,6 +28,10 @@ export interface VideoJobRow {
   scene?: unknown;
   sceneText?: string | null;
   lastFrameUrl?: string | null;
+  /** 끝 2초 스크린샷 후보 (JSON 배열) */
+  frameUrls?: unknown;
+  /** 고른 스크린샷의 끝 상태 글 */
+  endState?: string | null;
   error: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -36,7 +40,7 @@ export interface VideoJobRow {
 export type NewVideoJob = Pick<VideoJobRow, 'requestId' | 'characterId' | 'model' | 'provider' | 'providerModel' | 'prompt' | 'durationSec' | 'aspectRatio'> &
   Partial<Pick<VideoJobRow, 'negativePrompt' | 'imageUrl' | 'status' | 'error' | 'resolution' | 'sceneText'>> & { scene?: VideoScene };
 
-export type VideoJobPatch = Partial<Pick<VideoJobRow, 'status' | 'providerJobId' | 'resultUrl' | 'error' | 'lastFrameUrl'>>;
+export type VideoJobPatch = Partial<Pick<VideoJobRow, 'status' | 'providerJobId' | 'resultUrl' | 'error' | 'lastFrameUrl' | 'endState'>> & { frameUrls?: string[] };
 
 export interface VideoJobStore {
   findByRequestId(requestId: string): Promise<VideoJobRow | null>;
@@ -67,7 +71,13 @@ export const toVideoJob = (r: VideoJobRow): VideoJob => ({
   url: r.resultUrl,
   error: r.error,
   createdAt: r.createdAt.toISOString(),
+  ...(r.lastFrameUrl ? { lastFrameUrl: r.lastFrameUrl } : {}),
+  ...(frameList(r).length ? { frames: frameList(r) } : {}),
 });
+
+/** 저장된 스크린샷 후보 목록 (깨졌으면 빈 배열) */
+export const frameList = (r: Pick<VideoJobRow, 'frameUrls'>): string[] =>
+  Array.isArray(r.frameUrls) ? r.frameUrls.filter((u): u is string => typeof u === 'string' && /^\/v1\/files\/[A-Za-z0-9._-]+\.jpg$/.test(u)).slice(0, 8) : [];
 
 /** 저장된 장면 → 영상 기억 한 편 (장면이 없거나 깨졌으면 null) */
 export function toStoryClip(r: VideoJobRow): VideoStoryClip | null {
@@ -81,6 +91,7 @@ export function toStoryClip(r: VideoJobRow): VideoStoryClip | null {
     cast: scene.characters.map((c) => ({ name: c.name, who: c.who, appearance: c.appearance })),
     continuity: { title: scene.title.slice(0, 120), setting: scene.setting.slice(0, 300), time: scene.time.slice(0, 80), lighting: scene.lighting.slice(0, 120), ending: `${last?.action ?? ''}${last?.line ? ` ("${last.line}")` : ''}`.slice(0, 400) },
     ...(r.lastFrameUrl ? { lastFrameUrl: r.lastFrameUrl } : {}),
+    ...(frameList(r).length ? { frames: frameList(r) } : {}),
   };
 }
 

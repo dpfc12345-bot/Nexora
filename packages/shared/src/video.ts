@@ -95,6 +95,8 @@ export const videoDraftRequestSchema = z.object({
   durationSec: durationSchema.optional(),
   /** 스토리보드 이어 찍기: 바로 앞 영상의 장소·시간·빛과 마지막 장면. 새 영상은 그 순간에서 바로 이어진다 */
   previous: videoContinuitySchema.optional(),
+  /** 이어지는 영상: 앞 영상 작업 id (서버가 고른 출발 스크린샷의 끝 상태 글을 장면 정리에 넣는다) */
+  afterJobId: z.string().min(1).max(64).optional(),
 }).strict();
 export type VideoDraftRequest = z.input<typeof videoDraftRequestSchema>;
 
@@ -136,6 +138,8 @@ export const videoShotSchema = z.object({
   line: z.string().max(120).optional(),
   /** 대사를 말하는 사람: character(캐릭터) / partner(상대역). 비우면 캐릭터 */
   speaker: z.enum(['character', 'partner']).optional(),
+  /** 대사를 어떻게 말하는지 (영어 2~5단어, 예: teasing whisper, voice shaking) */
+  delivery: z.string().max(60).optional(),
 });
 export type VideoShot = z.infer<typeof videoShotSchema>;
 
@@ -229,6 +233,8 @@ export interface VideoStoryClip {
   cast: { name: string; who: 'character' | 'user' | 'other'; appearance: string }[];
   continuity: { title: string; setting: string; time: string; lighting: string; ending: string };
   lastFrameUrl?: string;
+  /** 끝 2초 스크린샷 후보 (lastFrameUrl 이 그중 고른 것) */
+  frames?: string[];
 }
 export interface VideoStoryResponse { clips: VideoStoryClip[] }
 
@@ -250,7 +256,12 @@ export const videoJobSchema = z.object({
   url: z.string().nullable(),
   error: z.string().nullable(),
   createdAt: z.string(),
+  /** 이어지는 영상의 출발 스크린샷 (자동으로 고른 것 또는 유저가 고른 것) */
+  lastFrameUrl: z.string().optional(),
+  /** 끝 2초 스크린샷 후보 */
+  frames: z.array(z.string()).optional(),
 });
 export type VideoJob = z.infer<typeof videoJobSchema>;
 
 export const videoJobResponseSchema = z.object({ job: videoJobSchema });
+export const videoFramePickSchema = z.object({ index: z.number().int().min(0).max(7) }).strict();

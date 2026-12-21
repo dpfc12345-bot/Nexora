@@ -395,6 +395,10 @@ model VideoJob {
   sceneText      String?     @db.Text
   /// 완성된 영상의 마지막 장면 그림 (/v1/files/…)
   lastFrameUrl   String?     @db.VarChar(300)
+  /// 끝 2초에서 딴 스크린샷 후보들 (/v1/files/…-f0.jpg …, 마지막이 맨 끝 장면)
+  frameUrls      Json?
+  /// 고른 스크린샷의 끝 상태 (자리·자세·머리 모양·옷, 사내 LLM 이 그림을 보고 쓴다). 다음 영상 첫 샷에 쓴다
+  endState       String?     @db.VarChar(800)
   error          String?     @db.VarChar(300)
   createdAt      DateTime    @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime    @updatedAt @db.Timestamptz(3)

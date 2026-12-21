@@ -27,7 +27,7 @@ export interface SceneInput {
   /** 앱 언어 (대화에서 언어를 알 수 없을 때만) */
   locale?: string;
   /** 스토리보드 이어 찍기: 바로 앞 영상 */
-  previous?: VideoContinuity;
+  previous?: VideoContinuity & { endState?: string };
   /** 대표 이미지를 참조 이미지로 보낸다 → 캐릭터 외모는 글로 지어내지 않고 이미지를 따르게 한다 */
   referenceImage?: boolean;
   /** 지금 장면 상태 (서버가 대화 전체에서 뽑아 둔 최신 장소·시간·옷차림) */
@@ -189,7 +189,7 @@ export function parseScene(raw: string, durationSec = 5, language?: DialogueLang
             action: clip(x.action, 240),
             ...(typeof x.camera === 'string' && x.camera.trim() ? { camera: clip(x.camera, 120) } : {}),
             ...(typeof x.line === 'string' && x.line.trim() && (!language || lineMatches(x.line, language))
-              ? { line: clip(x.line, 120), speaker: x.speaker === 'partner' ? 'partner' : 'character' } : {}),
+              ? { line: clip(x.line, 120), speaker: x.speaker === 'partner' ? 'partner' : 'character', ...(typeof x.delivery === 'string' && x.delivery.trim() ? { delivery: clip(x.delivery.replace(/[()"\n]/g, ' ').replace(/\s+/g, ' ').trim(), 60) } : {}) } : {}),
           }))
       : d.shots,
     characters: Array.isArray(d.characters)

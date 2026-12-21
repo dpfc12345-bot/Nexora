@@ -179,11 +179,11 @@ export const people = (scene: SceneLike) =>
  */
 export const spokenLine = (scene: SceneLike, shot: SceneShot) =>
   shot.line
-    ? ` ${shot.speaker === 'partner' ? 'Their partner' : characterName(scene)} says softly${scene.dialogueLanguage ? ` in ${scene.dialogueLanguage}` : ''}: "${shot.line.replace(/"/g, "'")}"`
+    ? ` ${shot.speaker === 'partner' ? 'Their partner' : characterName(scene)} says${shot.delivery ? ` (${shot.delivery.replace(/[()"]/g, '')})` : ''}${scene.dialogueLanguage ? ` in ${scene.dialogueLanguage}` : ''}: "${shot.line.replace(/"/g, "'")}"`
     : '';
 
 /** 대사가 있으면 언어·발음·입 모양을 못 박는다 (한국어 채팅 → 한국어 대사) */
 export const dialogueNote = (scene: SceneLike) =>
   scene.dialogueLanguage && scene.shots.some((s) => s.line)
-    ? `All spoken dialogue is in ${scene.dialogueLanguage}, exactly as written in quotes, with natural native ${scene.dialogueLanguage} pronunciation and matching lip sync.`
+    ? `All spoken dialogue is in ${scene.dialogueLanguage}, exactly as written in quotes, with natural native ${scene.dialogueLanguage} pronunciation and matching lip sync. People talk like real people in a drama, not reading aloud: natural rhythm, small pauses and breaths, the emotion of each line in the voice as described in brackets; the two voices clearly differ.`
     : '';

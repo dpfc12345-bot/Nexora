@@ -20,7 +20,7 @@ import { createMemoryService } from './memory/service';
 import { createVideoProvider } from './video/provider';
 import { createVideoJobStore } from './video/store';
 import { createVideoService } from './video/service';
-import { extractLastFrame } from './video/last-frame';
+import { extractEndFrames } from './video/last-frame';
 import { videoMemoryText } from './video/memory-note';
 import { saveVideoFile } from './video/result-file';
 import { createCreatorStore } from './creator/store';
@@ -72,9 +72,10 @@ const video = createVideoService({
   // 업체 결과 주소는 금방 막히므로 완성된 영상은 우리 저장소(/v1/files/…)로 받아 둔다
   saveResult: (jobId, res) => saveVideoFile(uploadsDir, jobId, res),
   // 시각 기억: 완성된 영상의 마지막 장면 그림 (ffmpeg 가 없으면 건너뛴다)
-  lastFrame: (_jobId, videoUrl) => extractLastFrame(uploadsDir, videoUrl, env.FFMPEG_PATH || 'ffmpeg'),
+  // 끝 2초 스크린샷 후보 → 사내 LLM 이 다음 영상의 출발 장면을 고른다
+  endFrames: (_jobId, videoUrl) => extractEndFrames(uploadsDir, videoUrl, env.FFMPEG_PATH || 'ffmpeg'),
   // 이어지는 영상: 앞 영상의 마지막 장면 그림을 다음 영상의 참조로
-  framePath: (url) => { const m = /^\/v1\/files\/([A-Za-z0-9._-]+-last\.jpg)$/.exec(url); return m ? `${uploadsDir}/${m[1]}` : null; },
+  framePath: (url) => { const m = /^\/v1\/files\/([A-Za-z0-9._-]+-(?:last|f\d)\.jpg)$/.exec(url); return m ? `${uploadsDir}/${m[1]}` : null; },
   // 영상 기억: 함께 찍은 장면을 장기 기억에 남긴다 (대화에서 캐릭터가 그 장면을 안다)
   onSucceeded: (job) => {
     const text = videoMemoryText(job);

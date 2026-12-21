@@ -59,7 +59,7 @@ describe('video prompts', () => {
     expect(prompt).toMatch(/^Cinematic live-action/);
     const lines = prompt.split('\n');
     expect(lines[1]).toBe('[0-3s] Wide shot, slow dolly in: Yuna peeks out from behind the counter, eyes darting to the door.');
-    expect(lines[2]).toBe('[3-7s] Medium close-up: She lets out a relieved laugh and slumps against the counter. Yuna Rose says softly: "갔다… 고마워요"');
+    expect(lines[2]).toBe('[3-7s] Medium close-up: She lets out a relieved laugh and slumps against the counter. Yuna Rose says: "갔다… 고마워요"');
     expect(lines[3]).toBe('[7-10s] Yuna reaches for the barista’s hand and smiles shyly.');
     expect(negativePrompt).toBeUndefined();
   });
@@ -81,8 +81,8 @@ describe('video prompts', () => {
   });
   it('says who speaks each line', () => {
     const withPartner: VideoScene = { ...scene, shots: [scene.shots[0]!, { ...scene.shots[1]!, line: '갔어요', speaker: 'partner' }, scene.shots[2]!] };
-    expect(formatVideoPrompt('vivix', withPartner).prompt).toContain('Their partner says softly: "갔어요"');
-    expect(formatVideoPrompt('vivix', scene).prompt).toContain('Yuna Rose says softly: "갔다… 고마워요"');
+    expect(formatVideoPrompt('vivix', withPartner).prompt).toContain('Their partner says: "갔어요"');
+    expect(formatVideoPrompt('vivix', scene).prompt).toContain('Yuna Rose says: "갔다… 고마워요"');
   });
   it('uses the reference image for the character look instead of invented text', () => {
     const out = withReferenceLook(scene, true);
@@ -110,8 +110,12 @@ describe('video prompts', () => {
     expect('scene' in r && r.scene.shots.map((x) => x.line)).toEqual(['같이 가요', undefined]);
     expect('scene' in r && r.scene.dialogueLanguage).toBe('Korean');
     const prompt = 'scene' in r ? formatVideoPrompt('vivix', r.scene).prompt : '';
-    expect(prompt).toContain('Yuna Rose says softly in Korean: "같이 가요"');
+    expect(prompt).toContain('Yuna Rose says in Korean: "같이 가요"');
     expect(prompt).toContain('All spoken dialogue is in Korean, exactly as written in quotes, with natural native Korean pronunciation and matching lip sync.');
+    expect(prompt).toContain('not reading aloud');
+    const toned = parseScene(raw.replace('"line":"같이 가요"', '"line":"같이 가요","delivery":"teasing (whisper)"'), 10, 'Korean');
+    expect('scene' in toned && formatVideoPrompt('vivix', toned.scene).prompt).toContain('Yuna Rose says (teasing whisper) in Korean: "같이 가요"');
+    expect(sys).toContain('Give every line a "delivery"');
   });
   it('locks the cast so the partner never turns into the character', () => {
     const ref = withReferenceLook(scene, true);
@@ -138,6 +142,8 @@ describe('video prompts', () => {
     expect(sys).toContain("Close-ups show only ONE person's face");
     expect(sys).toContain('never lying next to Yuna Rose');
     expect(sys).toMatch(/people talk: \d(–\d)? shots have a spoken line/);
+    const cont = buildSceneMessages({ character: yuna, messages: [{ role: 'user', content: 'hi' }], previous: { title: 't', setting: 's', time: 'night', lighting: 'dim', ending: 'e', endState: 'Both lie on the bed, low ponytail.' } })[0]!.content;
+    expect(cont).toContain("The previous clip's final frame (the next clip starts from this picture) shows: Both lie on the bed, low ponytail.");
   });
   it('splits any length into example cuts', () => {
     expect(exampleCuts(7)).toBe('0-2, 2-5, 5-7');
@@ -698,7 +704,7 @@ describe('video memory: scene state, long-term memories, stored scenes, last fra
     const svc = createVideoService({
       llm: fakeLlm('', 'FICTIONAL'), provider: fake, store, dailyLimit: 5,
       saveResult: async (jobId) => `/v1/files/video-${jobId}.mp4`,
-      lastFrame: async (jobId, url) => { frames.push(url); await new Promise((r) => setTimeout(r, 10)); return `/v1/files/video-${jobId}-last.jpg`; },
+      endFrames: async (jobId, url) => { frames.push(url); await new Promise((r) => setTimeout(r, 10)); return [`/v1/files/video-${jobId}-last.jpg`]; },
       onSucceeded: (job) => { notes.push(videoMemoryText(job) ?? ''); },
     });
     const owner = { kind: 'guest' as const, id: 't' };
@@ -720,6 +726,56 @@ describe('video memory: scene state, long-term memories, stored scenes, last fra
     expect(await svc.story({ kind: 'guest', id: 'someone-else' }, 'yuna')).toEqual([]);
     expect(await svc.story(owner, 'nora')).toEqual([]);
   });
+  it('picks the best end frame with the in-house LLM, lets the user change it, and hands the end state to the next scene', async () => {
+    const seen: { system: string; images: number }[] = [];
+    let reply = '{"pick": 1, "endState": "Both lie on the bed; Yuna Rose on the LEFT with a low ponytail at the nape, the partner on the RIGHT."}';
+    const llm: LlmAdapter = {
+      name: 'fake', model: 'fake', supportsStreaming: false,
+      async chat(req) {
+        if (req.messages[0]?.content.includes('prevent deepfakes')) return { content: 'FICTIONAL', model: 'fake' };
+        seen.push({ system: req.messages[0]!.content, images: req.messages[1]?.images?.length ?? 0 });
+        return { content: reply, model: 'fake' };
+      },
+      async *streamChat() { yield ''; },
+    };
+    const fake = {
+      name: 'vivix', models: () => new MockVideoProvider(0).models().filter((m) => m.id === 'vivix'),
+      submit: async () => ({ providerJobId: 'p1' }),
+      status: async () => ({ state: 'succeeded' as const, url: 'https://vendor.example/v.mp4' }),
+      download: async () => new Response('x'),
+    };
+    const svc = createVideoService({
+      llm, provider: fake, store: createInMemoryVideoJobStore(), dailyLimit: 9,
+      saveResult: async (jobId) => `/v1/files/video-${jobId}.mp4`,
+      endFrames: async (jobId) => [0, 1, 2, 3].map((i) => `/v1/files/video-${jobId}-${i === 3 ? 'last' : `f${i}`}.jpg`),
+      framePath: (url) => `/uploads/${url.split('/').pop()}`,
+      readFrame: async () => new Uint8Array([0xff, 0xd8]),
+    });
+    const owner = { kind: 'guest' as const, id: 't' };
+    const r = await svc.createJob(owner, { requestId: 'req_pick00000001', characterId: 'yuna', model: 'vivix', prompt: videoSceneText('vivix', scene), scene, durationSec: 6, aspectRatio: '9:16' });
+    if (r.kind !== 'ok') throw new Error(r.kind);
+    const done = await svc.getJob(owner, r.job.id);
+    // 바로는 맨 끝 장면, 사내 LLM 이 고르면 그 장면으로
+    expect(done?.lastFrameUrl).toBe(`/v1/files/video-${r.job.id}-last.jpg`);
+    expect(await svc.endStateOf(owner, r.job.id, 'yuna')).toContain('low ponytail at the nape');
+    expect((await svc.getJob(owner, r.job.id))?.lastFrameUrl).toBe(`/v1/files/video-${r.job.id}-f1.jpg`);
+    expect(seen[0]).toMatchObject({ images: 4 });
+    expect(seen[0]!.system).toContain('pick the LATER one');
+    expect(seen[0]!.system).toContain('Call Yuna Rose by name');
+    expect(await svc.endStateOf(owner, r.job.id, 'nora')).toBeUndefined();
+    expect(await svc.endStateOf({ kind: 'guest', id: 'x' }, r.job.id, 'yuna')).toBeUndefined();
+    // 유저가 다른 장면을 고르면 그 장면만 다시 읽는다
+    reply = '{"pick": 0, "endState": "Yuna Rose sits up on the LEFT; the partner stands on the RIGHT."}';
+    const chosen = await svc.chooseFrame(owner, r.job.id, 3);
+    expect(chosen?.lastFrameUrl).toBe(`/v1/files/video-${r.job.id}-last.jpg`);
+    expect(chosen?.endState).toContain('sits up');
+    expect(seen.at(-1)).toMatchObject({ images: 1 });
+    expect(await svc.chooseFrame(owner, r.job.id, 9)).toBeNull();
+    // 사내 LLM 답이 깨지면 장면은 그대로, 끝 상태는 비운다
+    reply = 'not json';
+    expect((await svc.chooseFrame(owner, r.job.id, 2))?.lastFrameUrl).toBe(`/v1/files/video-${r.job.id}-f2.jpg`);
+    expect(await svc.endStateOf(owner, r.job.id, 'yuna')).toBeUndefined();
+  });
   it('a continuing clip passes the previous clip\'s last frame (only my own clip of the same character)', async () => {
     const submitted: { previousFramePath?: string }[] = [];
     const fake = {
@@ -731,7 +787,8 @@ describe('video memory: scene state, long-term memories, stored scenes, last fra
     const svc = createVideoService({
       llm: fakeLlm('', 'FICTIONAL'), provider: fake, store: createInMemoryVideoJobStore(), dailyLimit: 9,
       saveResult: async (jobId) => `/v1/files/video-${jobId}.mp4`,
-      lastFrame: async (jobId) => `/v1/files/video-${jobId}-last.jpg`,
+      endFrames: async (jobId) => [`/v1/files/video-${jobId}-last.jpg`],
+      readFrame: async () => new Uint8Array([1]),
       framePath: (url) => `/uploads/${url.split('/').pop()}`,
     });
     const owner = { kind: 'guest' as const, id: 't' };

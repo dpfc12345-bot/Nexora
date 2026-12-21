@@ -1,5 +1,5 @@
 import { Router, type Request } from 'express';
-import { CUSTOM_CHARACTER_PREFIX, videoDraftRequestSchema, videoFormatRequestSchema, videoIdeasRequestSchema, videoJobRequestSchema, type VideoModelsResponse, type VideoStoryResponse } from '@nexora/shared';
+import { CUSTOM_CHARACTER_PREFIX, videoDraftRequestSchema, videoFormatRequestSchema, videoFramePickSchema, videoIdeasRequestSchema, videoJobRequestSchema, type VideoModelsResponse, type VideoStoryResponse } from '@nexora/shared';
 import type { AuthDependencies } from '../../auth/dependencies';
 import type { GuestDependencies } from '../../guest/dependencies';
 import { findCharacter } from '../../content/state';
@@ -121,6 +121,8 @@ export function videoRouter({ video, memory, auth, guest }: VideoRouteDeps): Rou
           memory.store.getState(owner, body.characterId).catch(() => ({})),
         ])
       : ['', {}];
+    // 이어지는 영상: 앞 영상에서 고른 출발 스크린샷의 끝 상태 (자리·자세·머리 모양·옷)
+    const endState = body.previous && body.afterJobId ? await video.endStateOf(owner, body.afterJobId, body.characterId).catch(() => undefined) : undefined;
     try {
       const draft = await video.draft({
         ...(recalled ? { recalled } : {}),
@@ -135,7 +137,7 @@ export function videoRouter({ video, memory, auth, guest }: VideoRouteDeps): Rou
         ...(body.locale ? { locale: body.locale } : {}),
         ...(body.durationSec ? { durationSec: body.durationSec } : {}),
         ...(body.cast?.length ? { cast: body.cast } : {}),
-        ...(body.previous ? { previous: body.previous } : {}),
+        ...(body.previous ? { previous: { ...body.previous, ...(endState ? { endState } : {}) } } : {}),
         referenceImage: !!referenceFor(req, registered),
       }, abort.signal);
       return res.json(draft);
@@ -212,6 +214,19 @@ export function videoRouter({ video, memory, auth, guest }: VideoRouteDeps): Rou
     if (!owner) return;
     const job = await video.getJob(owner, String(req.params.id).slice(0, 64));
     if (!job) return sendError(res, 404, 'NOT_FOUND', 'Video not found.');
+    return res.json({ job: toVideoJob(job) });
+  });
+
+  // 이어지는 영상의 출발 장면을 유저가 고른다 (끝 2초 스크린샷 중 하나). 사내 LLM 이 그 장면을 다시 읽는다 (비용 0)
+  router.post('/jobs/:id/frame', rateLimitPerMinute(20), async (req, res) => {
+    if (!req.is('application/json')) return sendError(res, 415, 'JSON_REQUIRED', 'Send this request as JSON.');
+    if (crossSite(req, res)) return;
+    const parsed = videoFramePickSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_FRAME', 'Choose one of the frames.');
+    const owner = await requireOwner(req, res);
+    if (!owner) return;
+    const job = await video.chooseFrame(owner, String(req.params.id).slice(0, 64), parsed.data.index);
+    if (!job) return sendError(res, 404, 'NOT_FOUND', 'Video or frame not found.');
     return res.json({ job: toVideoJob(job) });
   });
 
