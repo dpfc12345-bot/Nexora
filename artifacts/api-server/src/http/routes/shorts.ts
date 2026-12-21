@@ -20,6 +20,8 @@ export interface ShortsRouteDeps extends OwnerDeps {
   videoJobs: VideoJobStore;
   creator?: CreatorStore;
   authors?: AuthorStore;
+  /** 예전 영상(업체 주소만 남은 것)을 공개 전에 우리 저장소로 받아 둔다 (video 서비스의 keepStored) */
+  keepStored?: (userId: string, jobId: string) => Promise<{ resultUrl: string | null } | null>;
 }
 
 /** 미성년자·실존 인물 신고가 이만큼 쌓이면 심사 전까지 피드에서 내린다 */
@@ -51,7 +53,7 @@ const toMine = (r: ShortRow): MyShort => ({
  *   POST   /v1/shorts/:id/view       조회 1회 (같은 사람은 6시간에 한 번)
  *   POST   /v1/shorts/:id/report     신고 (한 사람 한 번)
  */
-export function shortsRouter({ store, videoJobs, creator, authors, ...ownerDeps }: ShortsRouteDeps): Router {
+export function shortsRouter({ store, videoJobs, creator, authors, keepStored, ...ownerDeps }: ShortsRouteDeps): Router {
   const router = Router();
   router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   const { ownerOf } = ownerResolver(ownerDeps);
@@ -91,8 +93,11 @@ export function shortsRouter({ store, videoJobs, creator, authors, ...ownerDeps 
     const { jobId, title, caption } = parsed.data;
     const job = await videoJobs.get({ kind: 'user', id: userId }, jobId);
     if (!job || job.status !== 'SUCCEEDED' || !job.resultUrl) return sendError(res, 404, 'VIDEO_NOT_READY', 'Only your finished videos can be published.');
+    // 예전 영상은 업체 주소만 남아 있다: 아직 받을 수 있으면 지금 우리 저장소로 받아 둔다
+    let resultUrl = job.resultUrl;
+    if (keepStored && !resultUrl.startsWith('/')) resultUrl = (await keepStored(userId, jobId).catch(() => null))?.resultUrl ?? resultUrl;
     // 업체 주소는 금방 막힌다: 우리 저장소에 받아 둔 영상만 올린다
-    if (!/^\/v1\/files\/[A-Za-z0-9._-]+$/.test(job.resultUrl)) return sendError(res, 409, 'VIDEO_NOT_STORED', 'This video is no longer available to publish.');
+    if (!/^\/v1\/files\/[A-Za-z0-9._-]+$/.test(resultUrl)) return sendError(res, 409, 'VIDEO_NOT_STORED', 'This video is no longer available to publish.');
     const blocked = inputBlockReason(`${title}\n${caption ?? ''}`);
     if (blocked === 'real_person') return sendError(res, 422, 'SHORT_REAL_PERSON_BLOCKED', 'Titles cannot name real people.');
     if (blocked === 'minor') return sendError(res, 422, 'SHORT_MINOR_BLOCKED', 'This text suggests a minor and cannot be published.');
@@ -115,7 +120,7 @@ export function shortsRouter({ store, videoJobs, creator, authors, ...ownerDeps 
 
     const row = await store.submit({
       jobId, userId, characterId: job.characterId, characterName: characterName.slice(0, 60), originOwnerKey,
-      title, caption: caption || null, url: job.resultUrl, aspectRatio: job.aspectRatio, durationSec: job.durationSec,
+      title, caption: caption || null, url: resultUrl, aspectRatio: job.aspectRatio, durationSec: job.durationSec,
     });
     if (row === 'exists') return sendError(res, 409, 'ALREADY_SUBMITTED', 'This video was already submitted.');
     const body: ShortSubmitResponse = { short: toMine(row) };

@@ -6,6 +6,7 @@ import {
   type AuthorPageResponse,
   type MyAuthorResponse,
   type MyUserWorldsResponse,
+  type ShortFeedResponse,
   type UserWorldDetailResponse,
   type UserWorldListResponse,
   type CreatorPublicCard,
@@ -60,6 +61,10 @@ export function useMyAuthorQuery(enabled: boolean) {
 /** 내 세계관 (회원만) */
 export function useMyWorldsQuery(enabled: boolean) {
   return useQuery<MyUserWorldsResponse>({ queryKey: ['/v1/worlds/mine'], enabled, staleTime: 30_000, retry: false });
+}
+/** 숏츠 피드 첫 페이지 (홈의 숏츠 줄) */
+export function useShortsQuery() {
+  return useQuery<ShortFeedResponse>({ queryKey: ['/v1/shorts'], staleTime: 60_000 });
 }
 /** 공개된 사용자 세계관 목록 / 상세 */
 export function usePublicWorldsQuery() {

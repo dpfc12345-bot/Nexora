@@ -237,6 +237,17 @@ export function createVideoService({ llm, provider, store, dailyLimit, unlimited
     draft,
     createJob,
     getJob,
+    /**
+     * 예전 영상: 저장소로 받기 전(업체 주소만 남은) 완성 영상을 지금 받아 둔다. 업체 주소가 이미 막혔으면 그대로 둔다.
+     * 숏츠 공개처럼 오래 남아야 하는 곳에 올리기 전에 쓴다. 돌려주는 값은 (바뀌었으면 새) 작업.
+     */
+    async keepStored(owner: VideoOwner, id: string): Promise<VideoJobRow | null> {
+      const job = await store.get(owner, id);
+      if (!job || job.status !== 'SUCCEEDED' || !job.resultUrl || job.resultUrl.startsWith('/')) return job;
+      const ref = { id: job.id, providerJobId: job.providerJobId ?? '', createdAt: job.createdAt, aspectRatio: job.aspectRatio, provider: job.provider };
+      const url = await keepResult(ref, job.resultUrl);
+      return url === job.resultUrl ? job : store.update(job.id, { resultUrl: url });
+    },
     /** 영상 기억: 이 캐릭터와 만든 완성 영상들 (장면 포함) */
     story: (owner: VideoOwner, characterId: string) => store.story(owner, characterId, 30),
   };

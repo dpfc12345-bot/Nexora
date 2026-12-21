@@ -115,6 +115,7 @@ export function createApp({ env, llm, auth, google, guestPreview, people, media,
   if (shorts && (auth || guestPreview)) {
     app.use('/v1/shorts', shortsRouter({
       ...shorts, ...(creator ? { creator } : {}), ...(authors ? { authors } : {}),
+      ...(video ? { keepStored: (userId: string, jobId: string) => video.keepStored({ kind: 'user', id: userId }, jobId) } : {}),
       ...(auth ? { auth } : {}), ...(guestPreview ? { guest: guestPreview } : {}),
     }));
   }

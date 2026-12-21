@@ -16,7 +16,8 @@ import { ApiError, apiRequest } from '@/lib/query-client';
  * 숏츠 피드: 공개된 영상을 세로로 한 편씩 넘겨 본다. 화면에 보이는 영상만 재생한다.
  * PC 웹에서는 가운데 세로 칸(9:16)에 보여 준다. 조회는 영상이 화면에 1초 넘게 머물면 한 번 센다.
  */
-export function ShortsFeed({ focused = true }: { focused?: boolean }) {
+/** firstId: 이 숏츠부터 보여 준다 (홈의 숏츠 줄에서 누른 영상) */
+export function ShortsFeed({ focused = true, firstId }: { focused?: boolean; firstId?: string }) {
   const router = useRouter();
   const colors = useColors();
   const { locale, isRTL } = useLocale();
@@ -78,6 +79,18 @@ export function ShortsFeed({ focused = true }: { focused?: boolean }) {
   }).current;
   const viewability = useRef({ itemVisiblePercentThreshold: 60 }).current;
 
+  // 고른 숏츠를 맨 앞으로 옮기고 처음으로 되감는다
+  const listRef = useRef<FlatList<ShortItem>>(null);
+  useEffect(() => {
+    if (!firstId || state !== 'ready') return;
+    setItems((old) => {
+      const hit = old.find((s) => s.id === firstId);
+      return hit && old[0]?.id !== firstId ? [hit, ...old.filter((s) => s.id !== firstId)] : old;
+    });
+    setActive(0);
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [firstId, state]);
+
   const loadMore = () => {
     if (!cursor || more) return;
     setMore(true);
@@ -95,6 +108,7 @@ export function ShortsFeed({ focused = true }: { focused?: boolean }) {
     <View ref={boxRef} testID="shorts-feed" style={{ flex: 1, backgroundColor: '#000' }} onLayout={(e) => setBox({ w: Math.round(e.nativeEvent.layout.width), h: Math.round(e.nativeEvent.layout.height) })}>
       {box.h > 0 ? (
         <FlatList
+          ref={listRef}
           data={items}
           keyExtractor={(s) => s.id}
           pagingEnabled

@@ -604,6 +604,32 @@ describe('several video providers together', () => {
     expect(urls.map((j) => j?.resultUrl)).toEqual(Array(3).fill(`/v1/files/video-${r.job.id}.mp4`));
     expect(downloads).toBe(1);
   });
+  it('keepStored downloads an old video that only has the vendor address; keeps it when the vendor link is gone', async () => {
+    let gone = false;
+    const fake = {
+      name: 'vivix', models: () => new MockVideoProvider(0).models().filter((m) => m.id === 'vivix'),
+      submit: async () => ({ providerJobId: 'p1' }),
+      status: async () => ({ state: 'succeeded' as const, url: 'https://vendor.example/v.mp4' }),
+      download: async () => { if (gone) throw new Error('403'); return new Response('x'); },
+    };
+    const store = createInMemoryVideoJobStore();
+    const svc = createVideoService({ llm: fakeLlm('', 'FICTIONAL'), provider: fake, store, dailyLimit: 5, saveResult: async (jobId) => `/v1/files/video-${jobId}.mp4` });
+    const owner = { kind: 'user' as const, id: 'u1' };
+    const mk = async (rid: string) => {
+      const r = await svc.createJob(owner, { requestId: rid, characterId: 'yuna', model: 'vivix', prompt: 'Yuna smiles at the camera.', durationSec: 6, aspectRatio: '9:16' });
+      if (r.kind !== 'ok') throw new Error(r.kind);
+      // 저장소가 생기기 전의 예전 영상처럼: 업체 주소만 남긴다
+      await store.update(r.job.id, { status: 'SUCCEEDED', resultUrl: 'https://vendor.example/old.mp4' });
+      return r.job.id;
+    };
+    const a = await mk('req_kkkkkkkkkk01');
+    expect((await svc.keepStored(owner, a))?.resultUrl).toBe(`/v1/files/video-${a}.mp4`);
+    expect((await svc.getJob(owner, a))?.resultUrl).toBe(`/v1/files/video-${a}.mp4`);
+    gone = true;
+    const b = await mk('req_kkkkkkkkkk02');
+    expect((await svc.keepStored(owner, b))?.resultUrl).toBe('https://vendor.example/old.mp4');
+    expect(await svc.keepStored({ kind: 'user', id: 'someone-else' }, b)).toBeNull();
+  });
 });
 
 describe('video memory: scene state, long-term memories, stored scenes, last frame', () => {
