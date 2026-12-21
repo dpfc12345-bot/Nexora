@@ -22,6 +22,13 @@ import {
   adminCreatorReportResolveSchema,
   adminAuthorHideSchema,
   adminShortReviewSchema,
+  adminUserWorldReviewSchema,
+  adminUserWorldReportResolveSchema,
+  userWorldSchema,
+  USER_WORLD_STATUSES,
+  type AdminUserWorld,
+  type AdminUserWorldReport,
+  type UserWorldStatus,
   adminShortReportResolveSchema,
   SHORT_STATUSES,
   type AdminAuthor,
@@ -44,6 +51,8 @@ import { toCreatorCharacter, type AdminCreatorRow, type CreatorStore } from '../
 import { publicCardsByOwner, refreshPublished } from '../../creator/published';
 import type { AuthorStore } from '../../authors/store';
 import type { ShortStore } from '../../shorts/store';
+import type { UserWorldStore } from '../../worlds/store';
+import { refreshUserWorlds } from '../../worlds/cache';
 
 export interface AdminDependencies {
   content: ContentStore;
@@ -59,6 +68,8 @@ export interface AdminDependencies {
   authors?: AuthorStore;
   /** 숏츠 심사·신고 */
   shorts?: ShortStore;
+  /** 사용자가 만든 세계관 심사·신고 */
+  worlds?: UserWorldStore;
 }
 
 type AdminUser = { id: string; email: string };
@@ -394,6 +405,52 @@ export function adminRouter(auth: AuthDependencies, deps: AdminDependencies): Ro
     const done = await deps.shorts.resolveReport(id, parsed.data.action, parsed.data.note, adminOf(res).email);
     if (!done) return sendError(res, 409, 'ALREADY_HANDLED', 'This report was already handled.');
     await audit(res, `short.report.${parsed.data.action}`, 'short_video', done.shortId, { report: id, note: parsed.data.note });
+    res.json({ ok: true });
+  }));
+
+  // ── 사용자가 만든 세계관 심사 · 신고 ──
+  router.get('/user-worlds', wrap(async (req, res) => {
+    if (!deps.worlds) return sendError(res, 503, 'WORLDS_OFF', 'World storage is not connected.');
+    const status = (USER_WORLD_STATUSES as readonly string[]).includes(String(req.query.status)) ? (String(req.query.status) as UserWorldStatus) : undefined;
+    const rows = await deps.worlds.adminList({ ...(status ? { status } : {}), take: 200 });
+    const worlds: AdminUserWorld[] = rows.flatMap((r) => {
+      const data = userWorldSchema.safeParse(r.data);
+      return data.success ? [{
+        id: r.id, data: data.data, status: r.status as UserWorldStatus, version: r.version, reviewNote: r.reviewNote, reviewedBy: r.reviewedBy,
+        reviewedAt: r.reviewedAt?.toISOString() ?? null, ownerEmail: r.ownerEmail, openReports: r.openReports, updatedAt: r.updatedAt.toISOString(),
+      }] : [];
+    });
+    res.json({ worlds });
+  }));
+  router.post('/user-worlds/:id/review', wrap(async (req, res) => {
+    if (!deps.worlds) return sendError(res, 503, 'WORLDS_OFF', 'World storage is not connected.');
+    const parsed = adminUserWorldReviewSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_REVIEW', parsed.error.issues.map((i) => i.message).join('; '));
+    const id = param(req, 'id');
+    const row = await deps.worlds.review(id, { status: parsed.data.status, note: parsed.data.note || null, by: adminOf(res).email, version: parsed.data.version });
+    if (!row) return sendError(res, 409, 'CHANGED_SINCE_VIEWED', 'The creator changed this world after you opened it. Reload and review the latest version.');
+    await refreshUserWorlds(deps.worlds);
+    await audit(res, `world.${parsed.data.status.toLowerCase()}`, 'user_world', id, { version: parsed.data.version, ...(parsed.data.note ? { note: parsed.data.note } : {}) });
+    res.json({ ok: true });
+  }));
+  router.get('/user-world-reports', wrap(async (_req, res) => {
+    if (!deps.worlds) return sendError(res, 503, 'WORLDS_OFF', 'World storage is not connected.');
+    const rows = await deps.worlds.adminReports(200);
+    const reports: AdminUserWorldReport[] = rows.map((r) => ({
+      id: r.id, worldId: r.worldId, name: r.name, worldStatus: r.worldStatus as UserWorldStatus, reason: r.reason as AdminUserWorldReport['reason'], details: r.details,
+      reporter: r.reporterKey.startsWith('user:') ? 'user' : 'guest', createdAt: r.createdAt.toISOString(),
+    }));
+    res.json({ reports });
+  }));
+  router.post('/user-world-reports/:id/resolve', wrap(async (req, res) => {
+    if (!deps.worlds) return sendError(res, 503, 'WORLDS_OFF', 'World storage is not connected.');
+    const parsed = adminUserWorldReportResolveSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_RESOLVE', 'Choose an action and write a short note.');
+    const id = param(req, 'id');
+    const done = await deps.worlds.resolveReport(id, parsed.data.action, parsed.data.note, adminOf(res).email);
+    if (!done) return sendError(res, 409, 'ALREADY_HANDLED', 'This report was already handled.');
+    if (parsed.data.action === 'takedown') await refreshUserWorlds(deps.worlds);
+    await audit(res, `world.report.${parsed.data.action}`, 'user_world', done.worldId, { report: id, note: parsed.data.note });
     res.json({ ok: true });
   }));
 

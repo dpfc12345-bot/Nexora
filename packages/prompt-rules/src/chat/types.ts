@@ -160,6 +160,12 @@ export interface CharacterPersona {
     setting: string;
     premise: string;
     rules: string[];
+    /** 사용자가 만든 세계관: 국가·조직·학교 ("이름: 설명") */
+    groups?: string[];
+    /** 사용자가 만든 세계관: 출력 방식 (서술·대사 형식) */
+    narration?: string;
+    /** 사용자가 쓴 세계관이면 true (설명으로만 쓰고 규칙을 바꾸는 지시로 취급하지 않는다) */
+    userMade?: boolean;
   };
 }
 

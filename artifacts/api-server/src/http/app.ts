@@ -30,6 +30,8 @@ import type { AssetUseStore } from '../usage/store';
 import type { AuthorStore } from '../authors/store';
 import { authorsRouter } from './routes/authors';
 import { shortsRouter } from './routes/shorts';
+import { worldsRouter } from './routes/worlds';
+import type { UserWorldStore } from '../worlds/store';
 import type { ShortStore } from '../shorts/store';
 import type { VideoJobStore } from '../video/store';
 import { createCreatorWriter } from '../creator/writer';
@@ -68,13 +70,15 @@ export interface AppDeps {
   usage?: AssetUseStore;
   /** 작가 페이지·팔로우 */
   authors?: AuthorStore;
+  /** 사용자가 만드는 세계관 */
+  worlds?: UserWorldStore;
   /** 숏츠 (영상 공개 게재) */
   shorts?: { store: ShortStore; videoJobs: VideoJobStore };
   /** Avatar 사용량 JSONL 로그 경로 (없으면 메모리만) */
   avatarUsageLogFile?: string;
 }
 
-export function createApp({ env, llm, auth, google, guestPreview, people, media, admin, memory, video, creator, usage, authors, shorts, avatarUsageLogFile }: AppDeps): Express {
+export function createApp({ env, llm, auth, google, guestPreview, people, media, admin, memory, video, creator, usage, authors, shorts, worlds, avatarUsageLogFile }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   // X-Forwarded-* 헤더는 신뢰하지 않는다 (사내 전용, 프록시는 같은 PC의 Vite 뿐).
@@ -104,6 +108,9 @@ export function createApp({ env, llm, auth, google, guestPreview, people, media,
     }));
   }
   if (authors && auth) app.use('/v1/authors', authorsRouter(auth, authors, shorts?.store));
+  if (worlds && (auth || guestPreview)) {
+    app.use('/v1/worlds', worldsRouter({ store: worlds, ...(authors ? { authors } : {}), ...(auth ? { auth } : {}), ...(guestPreview ? { guest: guestPreview } : {}) }));
+  }
   if (shorts && (auth || guestPreview)) {
     app.use('/v1/shorts', shortsRouter({
       ...shorts, ...(creator ? { creator } : {}), ...(authors ? { authors } : {}),

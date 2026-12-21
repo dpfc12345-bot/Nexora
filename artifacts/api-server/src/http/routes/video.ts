@@ -69,7 +69,7 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
     if (!(await requireOwner(req, res))) return;
     const body = parsed.data;
     const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? (body.customCharacter ?? publishedVideoSheet(body.characterId)) : undefined;
-    const persona = characterPersona(body.characterId, 'en', custom);
+    const persona = characterPersona(body.characterId, 'en', custom, { worldAccess: body.customCharacter ? 'own' : 'public' });
     if (!persona) return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Character not found.');
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), DRAFT_TIMEOUT_MS);
@@ -96,7 +96,7 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
     const body = parsed.data;
     const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? (body.customCharacter ?? publishedVideoSheet(body.characterId)) : undefined;
     // 장면은 영어로 정리한다 (영상 모델용). 대사 한 줄만 대화 언어로.
-    const persona = characterPersona(body.characterId, 'en', custom);
+    const persona = characterPersona(body.characterId, 'en', custom, { worldAccess: body.customCharacter ? 'own' : 'public' });
     if (!persona) return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Character not found.');
     const registered = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? undefined : findCharacter(body.characterId);
     const visualStyle = registered?.visualStyle;

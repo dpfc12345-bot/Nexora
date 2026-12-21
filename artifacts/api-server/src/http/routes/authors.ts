@@ -8,6 +8,8 @@ import { inputBlockReason } from '../../creator/writer';
 import { rejectCrossSite } from '../owner';
 import type { ShortStore } from '../../shorts/store';
 import { toShortItems } from './shorts';
+import { toWorldCards } from './worlds';
+import { publishedUserWorlds } from '../../worlds/cache';
 import { rateLimitPerMinute, sendError } from '../middleware';
 
 /**
@@ -77,6 +79,7 @@ export function authorsRouter(auth: AuthDependencies, store: AuthorStore, shorts
         mine: isMine, ...(row.hidden ? { hidden: true } : {}),
         characters: row.hidden ? [] : publicCardsByOwner(`user:${row.userId}`),
         shorts: row.hidden || !shorts ? [] : await toShortItems(await shorts.byUser(row.userId, 60)),
+        worlds: row.hidden ? [] : (await toWorldCards(publishedUserWorlds().filter((w) => w.userId === row.userId))).map(({ author: _a, ...w }) => w),
       },
     };
     return res.json(body);

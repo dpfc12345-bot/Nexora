@@ -16,3 +16,4 @@ export * from './video';
 export * from './creator';
 export * from './authors';
 export * from './shorts';
+export * from './user-worlds';

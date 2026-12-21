@@ -25,6 +25,8 @@ import { createCreatorStore } from './creator/store';
 import { setAuthorSource, startPublishedCache } from './creator/published';
 import { createAuthorStore } from './authors/store';
 import { createShortStore } from './shorts/store';
+import { createUserWorldStore } from './worlds/store';
+import { startUserWorldCache } from './worlds/cache';
 import { createAssetUseStore } from './usage/store';
 import { startAssetLedger } from './usage/ledger';
 
@@ -76,6 +78,9 @@ const creator = createCreatorStore(prisma);
 const authors = createAuthorStore(prisma);
 // 숏츠: 영상 공개 게재 (심사 후 피드에 올라간다)
 const shorts = createShortStore(prisma);
+// 사용자가 만드는 세계관 (대화·영상에서 바로 찾도록 메모리 캐시)
+const worlds = createUserWorldStore(prisma);
+startUserWorldCache(worlds);
 setAuthorSource(authors);
 startPublishedCache(creator);
 // 사용 기록 장부: 누가 누구의 창작물을 썼는지 (금액 없음)
@@ -89,6 +94,7 @@ const app = createApp({
   usage,
   authors,
   shorts: { store: shorts, videoJobs },
+  worlds,
   people: createPeopleStore(prisma),
   media: {
     credits: createCreditStore(prisma),
@@ -108,7 +114,7 @@ const app = createApp({
     session: sessionOptions,
   },
   google: { config: googleConfigFromEnv(env), users: createGoogleUserStore(prisma) },
-  admin: { content, data: adminData, uploadsDir, adminEmails: env.ADMIN_EMAILS, llm, creator, authors, shorts },
+  admin: { content, data: adminData, uploadsDir, adminEmails: env.ADMIN_EMAILS, llm, creator, authors, shorts, worlds },
   avatarUsageLogFile: fileURLToPath(new URL('../var/avatar-usage.jsonl', import.meta.url)),
 });
 

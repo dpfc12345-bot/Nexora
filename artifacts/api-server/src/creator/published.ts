@@ -105,6 +105,8 @@ export function publishedOrigin(id: string): { ownerKey: string; remixOf?: { id:
   return { ownerKey: e.ownerKey, ...(e.remixOf && origin ? { remixOf: { id: e.remixOf, ownerKey: origin } } : {}) };
 }
 export const publishedCard = (id: string): CreatorPublicCard | undefined => entries.get(id)?.card;
+/** 이 세계관 안에 있는 공개 캐릭터 수 */
+export const publicCountByWorld = (worldId: string): number => [...entries.values()].filter((e) => e.listed && e.sheet.worldId === worldId).length;
 /** 한 작가의 공개 캐릭터 (PUBLIC 만, 최근 승인 순) */
 export const publicCardsByOwner = (ownerKey: string): CreatorPublicCard[] =>
   [...entries.values()].filter((e) => e.listed && e.ownerKey === ownerKey).map((e) => e.card).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));

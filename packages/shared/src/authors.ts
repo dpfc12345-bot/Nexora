@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { CreatorPublicCard } from './creator';
 import type { ShortItem } from './shorts';
+import type { UserWorldCard } from './user-worlds';
 
 /** 작가 페이지: 회원이 작가 이름을 정하면 생긴다. 공개 캐릭터(앞으로 영상·세계관)가 여기에 모인다. */
 export const AUTHOR_LIMITS = { name: 30, bio: 160 } as const;
@@ -27,6 +28,8 @@ export interface AuthorPublic extends AuthorRef {
   characters: CreatorPublicCard[];
   /** 공개한 영상 (최근 순) */
   shorts: ShortItem[];
+  /** 공개한 세계관 */
+  worlds: UserWorldCard[];
 }
 export interface AuthorPageResponse { author: AuthorPublic }
 export interface MyAuthorResponse { author: (AuthorRef & { bio?: string; followers: number; hidden: boolean; hiddenNote?: string }) | null }

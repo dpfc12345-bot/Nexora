@@ -1,5 +1,6 @@
 import { CUSTOM_CHARACTER_PREFIX, localizeCharacter, worldCopy, type CreatorState, type CustomCharacter } from '@nexora/shared';
 import { findCharacter, findWorld as findCharacterWorld } from '../../content/state';
+import { isUserWorldId, userWorldFor, type WorldAccess } from '../../worlds/cache';
 import { advanceCreatorState, castLines, pickLore, profileLines, scenarioLines, stateLines, styleDirectives, traitDirectives } from '@nexora/prompt-rules';
 import type { CharacterPersona } from '../types';
 
@@ -10,6 +11,32 @@ export interface PersonaContext {
   scenarioId?: string;
   /** 상태창·이번 답장의 이벤트 (creatorTurn 이 만든 줄) */
   state?: string[];
+  /**
+   * 사용자가 만든 세계관을 어디까지 쓰나. 'own' = 앱이 설정을 직접 보낸 내 캐릭터 (심사 전인 내 세계관도 씀),
+   * 'public'(기본) = 다른 사람도 대화하는 공개 캐릭터 (승인된 세계관만).
+   */
+  worldAccess?: WorldAccess;
+}
+
+type PersonaWorld = NonNullable<CharacterPersona['world']>;
+/** 캐릭터의 세계관: 운영팀 기본 세계관 또는 사용자가 만든 세계관(uw-…) */
+function worldOf(worldId: string | undefined, locale: string | undefined, access: WorldAccess): PersonaWorld | undefined {
+  if (isUserWorldId(worldId)) {
+    const u = userWorldFor(worldId, access);
+    if (!u) return undefined;
+    return {
+      name: u.name, genre: u.genre,
+      setting: [u.era, u.place].filter(Boolean).join(' — '),
+      premise: u.premise ?? '', rules: u.rules ?? [],
+      ...(u.groups?.length ? { groups: u.groups.map((g) => `${g.name}: ${g.about}`) } : {}),
+      ...(u.narration ? { narration: u.narration } : {}),
+      userMade: true,
+    };
+  }
+  const w = worldId ? findCharacterWorld(worldId) : undefined;
+  if (!w) return undefined;
+  const t = worldCopy(w, locale === 'ko' || locale === 'ja' || locale === 'zh' || locale === 'ar' ? locale : 'en');
+  return { name: t.name, genre: t.genre, setting: t.setting, premise: t.premise, rules: t.rules };
 }
 
 /**
@@ -98,8 +125,7 @@ export function characterPersona(
  * 캐릭터 '설명'으로만 쓰인다. 정직성·안전 규칙은 composer 가 항상 서버 쪽 문구로 덧붙인다.
  */
 function customPersona(id: string, c: CustomCharacter, locale?: string, context?: PersonaContext): CharacterPersona {
-  const w = c.worldId ? findCharacterWorld(c.worldId) : undefined;
-  const world = w ? worldCopy(w, locale === 'ko' || locale === 'ja' || locale === 'zh' || locale === 'ar' ? locale : 'en') : undefined;
+  const world = worldOf(c.worldId, locale, context?.worldAccess ?? 'public');
   // 서사: 채팅방에서 고른 것, 없으면 첫 번째. 서사의 첫 장면이 있으면 그것이 첫 대사를 대신한다.
   const scenario = c.scenarios?.find((s) => s.id === context?.scenarioId) ?? c.scenarios?.[0];
   const openingLine = scenario?.opening || c.openingLine;
@@ -129,6 +155,6 @@ function customPersona(id: string, c: CustomCharacter, locale?: string, context?
       ...(context?.state?.length ? { state: context.state } : {}),
       ...(c.style?.narration ? { narration: c.style.narration } : {}),
     },
-    ...(world ? { world: { name: world.name, genre: world.genre, setting: world.setting, premise: world.premise, rules: world.rules } } : {}),
+    ...(world ? { world } : {}),
   };
 }

@@ -1,0 +1,146 @@
+import { Router, type Request, type Response } from 'express';
+import {
+  USER_WORLD_LIMITS, saveUserWorldSchema, userWorldIdSchema, userWorldReportSchema, userWorldSchema,
+  type AuthorRef, type MyUserWorld, type MyUserWorldsResponse, type UserWorld, type UserWorldCard, type UserWorldDetailResponse, type UserWorldListResponse, type UserWorldSaveResponse, type UserWorldStatus,
+} from '@nexora/shared';
+import type { AuthorStore } from '../../authors/store';
+import { publicCountByWorld } from '../../creator/published';
+import { inputBlockReason } from '../../creator/writer';
+import { publishedUserWorld, publishedUserWorlds, refreshUserWorlds, type PublishedWorld } from '../../worlds/cache';
+import type { UserWorldRow, UserWorldStore } from '../../worlds/store';
+import { ownerResolver, rejectCrossSite, type OwnerDeps } from '../owner';
+import { rateLimitPerMinute, sendError } from '../middleware';
+
+export interface WorldsRouteDeps extends OwnerDeps { store: UserWorldStore; authors?: AuthorStore }
+
+const SEVERE_HOLD_AT = 3;
+
+/** 세계관에 쓴 글 전부 (미성년·실존 인물 검사용) */
+export const worldText = (w: UserWorld) =>
+  [w.name, w.genre, w.tagline, w.era, w.place, w.premise, w.narration, ...(w.rules ?? []), ...(w.groups ?? []).flatMap((g) => [g.name, g.about])].filter(Boolean).join('\n');
+
+const toMine = (r: UserWorldRow): MyUserWorld | null => {
+  const data = userWorldSchema.safeParse(r.data);
+  return data.success ? {
+    id: r.id, data: data.data, status: r.status as UserWorldStatus, ...(r.reviewNote && r.status !== 'PUBLISHED' ? { reviewNote: r.reviewNote } : {}),
+    version: r.version, updatedAt: r.updatedAt.toISOString(),
+  } : null;
+};
+
+export async function toWorldCards(worlds: PublishedWorld[], authors?: AuthorStore): Promise<UserWorldCard[]> {
+  const refs = authors ? await authors.refsForUsers([...new Set(worlds.map((w) => w.userId))]).catch(() => new Map<string, AuthorRef>()) : new Map<string, AuthorRef>();
+  return worlds.map((w) => {
+    const author = refs.get(w.userId);
+    return { id: w.id, name: w.data.name, genre: w.data.genre, ...(w.data.tagline ? { tagline: w.data.tagline } : {}), ...(author ? { author } : {}), characters: publicCountByWorld(w.id) };
+  });
+}
+
+/**
+ * /v1/worlds — 사용자가 만드는 세계관.
+ *   GET    /v1/worlds/mine              내 세계관 (회원)
+ *   PUT    /v1/worlds/:id               만들기·고치기 (회원. 공개 중이던 것을 고치면 다시 심사 대기)
+ *   DELETE /v1/worlds/:id
+ *   POST   /v1/worlds/:id/submit        공개 신청 → 심사 대기
+ *   POST   /v1/worlds/:id/unpublish     비공개로
+ *   GET    /v1/worlds/public            공개된 세계관 (누구나)
+ *   GET    /v1/worlds/public/:id        세계관 상세
+ *   POST   /v1/worlds/public/:id/report 신고 (한 사람 한 번)
+ */
+export function worldsRouter({ store, authors, ...ownerDeps }: WorldsRouteDeps): Router {
+  const router = Router();
+  router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+  const { ownerOf } = ownerResolver(ownerDeps);
+  const member = async (req: Request, res: Response) => {
+    const o = await ownerOf(req);
+    if (o?.kind !== 'user') { sendError(res, 401, 'MEMBER_REQUIRED', 'Sign in to make worlds.'); return null; }
+    return o.id;
+  };
+  const idOf = (req: Request, res: Response) => {
+    const id = userWorldIdSchema.safeParse(req.params.id);
+    if (!id.success) { sendError(res, 400, 'INVALID_WORLD_ID', 'Use the world id made by the app.'); return null; }
+    return id.data;
+  };
+
+  router.get('/mine', rateLimitPerMinute(60), async (req, res) => {
+    const userId = await member(req, res);
+    if (!userId) return;
+    const body: MyUserWorldsResponse = { worlds: (await store.mine(userId)).map(toMine).filter((w): w is MyUserWorld => !!w), max: USER_WORLD_LIMITS.perOwner };
+    return res.json(body);
+  });
+
+  router.get('/public', rateLimitPerMinute(60), async (_req, res) => {
+    const body: UserWorldListResponse = { worlds: await toWorldCards(publishedUserWorlds().slice(0, 200), authors) };
+    return res.json(body);
+  });
+  router.get('/public/:id', rateLimitPerMinute(120), async (req, res) => {
+    const w = publishedUserWorld(String(req.params.id).slice(0, 40));
+    if (!w) return sendError(res, 404, 'NOT_FOUND', 'World not found.');
+    const [card] = await toWorldCards([w], authors);
+    const viewer = await ownerOf(req);
+    const body: UserWorldDetailResponse = { world: { ...card!, data: w.data, publishedAt: w.publishedAt, mine: viewer?.kind === 'user' && viewer.id === w.userId } };
+    return res.json(body);
+  });
+  router.post('/public/:id/report', rateLimitPerMinute(10), async (req, res) => {
+    if (!req.is('application/json')) return sendError(res, 415, 'JSON_REQUIRED', 'Send this request as JSON.');
+    if (rejectCrossSite(req, res)) return;
+    const parsed = userWorldReportSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_REPORT', 'Choose a reason.');
+    const owner = await ownerOf(req);
+    if (!owner) return sendError(res, 401, 'SESSION_REQUIRED', 'Sign in or start a guest preview first.');
+    const id = String(req.params.id).slice(0, 40);
+    const out = await store.report(id, `${owner.kind}:${owner.id}`, parsed.data.reason, parsed.data.details || null);
+    if (out === 'missing') return sendError(res, 404, 'NOT_FOUND', 'World not found.');
+    if (out === 'ok' && (parsed.data.reason === 'minor' || parsed.data.reason === 'real_person') && (await store.severeOpenReports(id)) >= SEVERE_HOLD_AT) {
+      if (await store.hold(id, 'Hidden after several reports — waiting for review.')) await refreshUserWorlds(store);
+    }
+    return res.json({ ok: true, ...(out === 'already' ? { already: true } : {}) });
+  });
+
+  router.put('/:id', rateLimitPerMinute(30), async (req, res) => {
+    if (!req.is('application/json')) return sendError(res, 415, 'JSON_REQUIRED', 'Send this request as JSON.');
+    if (rejectCrossSite(req, res)) return;
+    const id = idOf(req, res);
+    if (!id) return;
+    const parsed = saveUserWorldSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_WORLD', 'Check the required fields: name, genre and place.');
+    const userId = await member(req, res);
+    if (!userId) return;
+    // 실존 인물·미성년 표현이 있는 세계관은 저장하지 않는다
+    const blocked = inputBlockReason(worldText(parsed.data.data));
+    if (blocked === 'real_person') return sendError(res, 422, 'WORLD_REAL_PERSON_BLOCKED', 'Worlds cannot include real people.');
+    if (blocked === 'minor') return sendError(res, 422, 'WORLD_MINOR_BLOCKED', 'This text suggests a minor and cannot be saved.');
+    const saved = await store.save(userId, id, parsed.data.data, USER_WORLD_LIMITS.perOwner);
+    if (!saved.ok) return saved.reason === 'LIMIT' ? sendError(res, 409, 'WORLD_LIMIT', `You can keep up to ${USER_WORLD_LIMITS.perOwner} worlds.`) : sendError(res, 409, 'WORLD_ID_TAKEN', 'Use a new world id.');
+    await refreshUserWorlds(store);
+    const body: UserWorldSaveResponse = { world: toMine(saved.row)! };
+    return res.json(body);
+  });
+
+  router.delete('/:id', rateLimitPerMinute(30), async (req, res) => {
+    if (rejectCrossSite(req, res)) return;
+    const id = idOf(req, res);
+    if (!id) return;
+    const userId = await member(req, res);
+    if (!userId) return;
+    if (!(await store.remove(userId, id))) return sendError(res, 404, 'NOT_FOUND', 'World not found.');
+    await refreshUserWorlds(store);
+    return res.json({ ok: true });
+  });
+
+  const setStatus = (status: 'PENDING' | 'PRIVATE') => async (req: Request, res: Response) => {
+    if (rejectCrossSite(req, res)) return;
+    const id = idOf(req, res);
+    if (!id) return;
+    const userId = await member(req, res);
+    if (!userId) return;
+    const row = await store.setStatus(userId, id, status);
+    if (!row) return sendError(res, 404, 'NOT_FOUND', 'World not found.');
+    await refreshUserWorlds(store);
+    const body: UserWorldSaveResponse = { world: toMine(row)! };
+    return res.json(body);
+  };
+  router.post('/:id/submit', rateLimitPerMinute(10), setStatus('PENDING'));
+  router.post('/:id/unpublish', rateLimitPerMinute(10), setStatus('PRIVATE'));
+
+  return router;
+}

@@ -28,6 +28,7 @@ import { publicCards, publishedCard, refreshPublished } from '../../creator/publ
 import { appSettings } from '../../content/state';
 import type { AssetUseStore } from '../../usage/store';
 import { usageSummary } from '../../usage/summary';
+import { canAttachUserWorld, isUserWorldId } from '../../worlds/cache';
 import type { MemoryOwner } from '../../memory/store';
 import { rateLimitPerMinute, sendError } from '../middleware';
 import { ownerResolver, rejectCrossSite, type OwnerDeps } from '../owner';
@@ -98,6 +99,10 @@ export function creatorRouter({ store, usage, writer, chat, maxPerOwner: fixedMa
     const owner = await requireOwner(req, res);
     if (!owner) return;
     const { data, publishing, note } = parsed.data;
+    // 사용자가 만든 세계관은 내 것이거나 공개된 것만 붙일 수 있다
+    if (isUserWorldId(data.worldId) && !canAttachUserWorld(data.worldId, owner.kind === 'user' ? owner.id : null)) {
+      return sendError(res, 409, 'WORLD_NOT_AVAILABLE', 'This world is not available. Choose another world.');
+    }
     const before = await store.get(owner, id.data);
     const maxPerOwner = limitOf();
     const saved = await store.save(owner, id.data, data, publishing, note, maxPerOwner);
@@ -307,7 +312,7 @@ export function creatorRouter({ store, usage, writer, chat, maxPerOwner: fixedMa
     if (blocked) return res.json({ blocked });
     if (!(await aiOwner(req, res))) return;
     const turn = creatorTurn(data, creatorState, messages, scenarioId);
-    const persona = characterPersona('my-preview', locale, data, { recentText: recentTextOf(messages), ...(scenarioId ? { scenarioId } : {}), ...(turn ? { state: turn.lines } : {}) });
+    const persona = characterPersona('my-preview', locale, data, { worldAccess: 'own', recentText: recentTextOf(messages), ...(scenarioId ? { scenarioId } : {}), ...(turn ? { state: turn.lines } : {}) });
     const result = await withTimeout(req, res, (signal) => chat.chat(messages, {
       mode: 'caring', appLocale: locale ?? 'ko', arabicDialect: 'white', signal, ...creativityOptions(data),
       companionGender: data.gender === 'MALE' ? 'male' : 'female',

@@ -6,7 +6,7 @@ import type { PrismaClient } from '@nexora/db';
  */
 export const ASSET_USE_KINDS = ['CHAT_REPLY', 'VIDEO_CREATED', 'VIDEO_VIEW'] as const;
 export type AssetUseKind = (typeof ASSET_USE_KINDS)[number];
-export const ASSET_TYPES = ['CHARACTER', 'VIDEO'] as const;
+export const ASSET_TYPES = ['CHARACTER', 'VIDEO', 'WORLD'] as const;
 export type AssetType = (typeof ASSET_TYPES)[number];
 /** DIRECT = 이 창작물을 바로 씀 / ORIGIN = 이 창작물로 만든 2차 창작물이 쓰임 */
 export type AssetUseRole = 'DIRECT' | 'ORIGIN';

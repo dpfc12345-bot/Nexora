@@ -1,10 +1,12 @@
-import { publishedOrigin } from '../creator/published';
+import { publishedOrigin, publishedSheet } from '../creator/published';
+import { userWorldOwner } from '../worlds/cache';
 import type { AssetUseInput, AssetUseKind, AssetUseStore } from './store';
 
 /**
  * 사용 기록 장부에 적기. 대화·영상 라우트가 부른다 (실패해도 대화·영상에는 영향 없음).
  * 규칙:
  * - 공개된 다른 사람의 창작물을 쓸 때만 적는다. 주인 본인이 쓴 것은 적지 않는다.
+ * - 캐릭터가 다른 사람의 공개 세계관을 쓰면 세계관 주인에게도 한 줄 (assetType=WORLD, role=ORIGIN, viaId=캐릭터 id).
  * - 리믹스(2차 창작물)가 쓰이면 원작에도 한 줄 (role=ORIGIN, viaId=리믹스 id). 원작자 본인이 쓴 것은 원작 줄을 적지 않는다.
  */
 let source: AssetUseStore | null = null;
@@ -18,6 +20,12 @@ export function characterUses(kind: AssetUseKind, actorKey: string, characterId:
   const uses: AssetUseInput[] = [{ kind, actorKey, assetType: 'CHARACTER', assetId: characterId, ownerKey: own.ownerKey, role: 'DIRECT', ...ref }];
   if (own.remixOf && own.remixOf.ownerKey !== actorKey && own.remixOf.ownerKey !== own.ownerKey) {
     uses.push({ kind, actorKey, assetType: 'CHARACTER', assetId: own.remixOf.id, ownerKey: own.remixOf.ownerKey, role: 'ORIGIN', viaId: characterId, ...ref });
+  }
+  // 이 캐릭터가 다른 사람이 만든 공개 세계관 안에 있으면 세계관 주인에게도 한 줄 (캐릭터를 통해 쓰였으므로 ORIGIN)
+  const worldId = publishedSheet(characterId)?.worldId;
+  const worldOwner = userWorldOwner(worldId);
+  if (worldId && worldOwner && worldOwner !== actorKey && worldOwner !== own.ownerKey) {
+    uses.push({ kind, actorKey, assetType: 'WORLD', assetId: worldId, ownerKey: worldOwner, role: 'ORIGIN', viaId: characterId, ...ref });
   }
   return uses;
 }
