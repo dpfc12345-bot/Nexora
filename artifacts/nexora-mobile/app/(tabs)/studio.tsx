@@ -14,6 +14,7 @@ import { pick, useLocale } from '@/contexts/LocaleContext';
 import { useColors } from '@/hooks/useColors';
 import { useCreatorStatsQuery, useDiscoveryQuery, useMyAuthorQuery, useMyWorldsQuery, usePublicCreatorsQuery, usePublicWorldsQuery } from '@/lib/api-hooks';
 import { WORLD_COPY } from '@/components/world-copy';
+import { UserWorldCover } from '@/components/UserWorldArt';
 import { AUTHOR_COPY } from '@/components/author-copy';
 import { useAuth } from '@/contexts/AuthContext';
 import { WorldCover } from '@/components/WorldCover';
@@ -282,10 +283,11 @@ function StudioInner() {
         {(myWorlds.data?.worlds ?? []).map((w) => (
           <Pressable key={w.id} testID={`studio-myworld-${w.id}`} accessibilityRole="button" accessibilityLabel={w.data.name} onPress={() => router.push(`/world-edit?id=${encodeURIComponent(w.id)}`)}
             style={({ pressed }) => [styles.worldCard, { borderColor: colors.glassLine, backgroundColor: colors.card, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
+            <UserWorldCover id={w.id} cover={w.data.cover} />
             <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11.5, fontWeight: W.semibold, textAlign: ta }}>{w.data.genre}</Text>
-            <Text numberOfLines={2} style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold, marginTop: 3, textAlign: ta }}>{w.data.name}</Text>
-            <Text numberOfLines={2} style={{ flex: 1, color: colors.mutedForeground, fontSize: 12, lineHeight: 16, marginTop: 4, textAlign: ta }}>{w.data.tagline || w.data.place}</Text>
-            <Text style={{ color: w.status === 'PUBLISHED' ? colors.primary : w.status === 'REJECTED' ? colors.destructive : colors.secondaryForeground, fontSize: 11.5, fontWeight: W.bold, textAlign: ta }}>{wc.status[w.status]}</Text>
+            <Text numberOfLines={2} style={{ color: colors.onImage, fontSize: 15, fontWeight: W.bold, marginTop: 3, textAlign: ta }}>{w.data.name}</Text>
+            <Text numberOfLines={2} style={{ color: colors.onImageMuted, fontSize: 12, lineHeight: 16, marginTop: 4, textAlign: ta }}>{w.data.tagline || w.data.place}</Text>
+            <Text style={{ color: w.status === 'PUBLISHED' ? colors.primary : w.status === 'REJECTED' ? colors.destructive : colors.onImage, fontSize: 11.5, fontWeight: W.bold, textAlign: ta }}>{wc.status[w.status]}</Text>
           </Pressable>
         ))}
       </ScrollView>
@@ -300,9 +302,10 @@ function StudioInner() {
             {otherWorlds.map((w) => (
               <Pressable key={w.id} testID={`studio-uworld-${w.id}`} accessibilityRole="button" accessibilityLabel={w.name} onPress={() => router.push({ pathname: '/uworld/[id]', params: { id: w.id } })}
                 style={({ pressed }) => [styles.worldCard, { borderColor: colors.glassLine, backgroundColor: colors.card, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
+                <UserWorldCover id={w.id} cover={w.cover} />
                 <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11.5, fontWeight: W.semibold, textAlign: ta }}>{w.genre}</Text>
-                <Text numberOfLines={2} style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold, marginTop: 3, textAlign: ta }}>{w.name}</Text>
-                <Text numberOfLines={2} style={{ flex: 1, color: colors.mutedForeground, fontSize: 12, lineHeight: 16, marginTop: 4, textAlign: ta }}>{w.tagline ?? ''}</Text>
+                <Text numberOfLines={2} style={{ color: colors.onImage, fontSize: 15, fontWeight: W.bold, marginTop: 3, textAlign: ta }}>{w.name}</Text>
+                <Text numberOfLines={2} style={{ color: colors.onImageMuted, fontSize: 12, lineHeight: 16, marginTop: 4, textAlign: ta }}>{w.tagline ?? ''}</Text>
                 {w.author ? <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11, textAlign: ta }}>{ac.by(w.author.name)}</Text> : null}
               </Pressable>
             ))}
@@ -432,7 +435,7 @@ const styles = StyleSheet.create({
   worldBody: { position: 'absolute', left: 14, right: 14, bottom: 12 },
   card: { borderRadius: 16, overflow: 'hidden' },
   publicCard: { width: 140, height: 190, borderRadius: 16, overflow: 'hidden' },
-  worldCard: { width: 168, height: 132, borderRadius: 16, borderWidth: 1, padding: 12 },
+  worldCard: { width: 168, height: 132, borderRadius: 16, borderWidth: 1, padding: 12, overflow: 'hidden', justifyContent: 'flex-end' },
   mineCard: { width: 108, height: 144, borderRadius: 16, overflow: 'hidden' },
   createCard: { borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', padding: 8 },
   plus: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },

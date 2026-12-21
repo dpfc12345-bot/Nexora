@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { UserWorldListResponse } from '@nexora/shared';
 import { AUTHOR_COPY } from '@/components/author-copy';
 import { WORLD_COPY } from '@/components/world-copy';
+import { UserWorldCover } from '@/components/UserWorldArt';
 import { Chip, Skeleton, StatePanel, W } from '@/components/NexoraUI';
 import { pick, useLocale } from '@/contexts/LocaleContext';
 import { useColors } from '@/hooks/useColors';
@@ -83,11 +84,12 @@ export default function WorldMarketScreen() {
               {worlds.map((w) => (
                 <Pressable key={w.id} testID={`market-world-${w.id}`} accessibilityRole="button" accessibilityLabel={w.name} onPress={() => router.push({ pathname: '/uworld/[id]', params: { id: w.id } })}
                   style={({ pressed }) => [styles.card, { width: cardW, borderColor: colors.glassLine, backgroundColor: colors.card, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
+                  <UserWorldCover id={w.id} cover={w.cover} />
                   <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11.5, fontWeight: W.semibold, textAlign: ta }}>{w.genre}</Text>
-                  <Text numberOfLines={2} style={{ color: colors.foreground, fontSize: 15.5, fontWeight: W.bold, marginTop: 3, textAlign: ta }}>{w.name}</Text>
-                  <Text numberOfLines={3} style={{ flex: 1, color: colors.mutedForeground, fontSize: 12.5, lineHeight: 17, marginTop: 4, textAlign: ta }}>{w.tagline ?? ''}</Text>
+                  <Text numberOfLines={2} style={{ color: colors.onImage, fontSize: 15.5, fontWeight: W.bold, marginTop: 3, textAlign: ta }}>{w.name}</Text>
+                  {w.tagline ? <Text numberOfLines={2} style={{ color: colors.onImageMuted, fontSize: 12.5, lineHeight: 17, marginTop: 4, textAlign: ta }}>{w.tagline}</Text> : null}
                   {w.author ? <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11.5, textAlign: ta }}>{ac.by(w.author.name)}</Text> : null}
-                  <Text style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 2, textAlign: ta }}>{c.usedBy(w.characters)}</Text>
+                  <Text style={{ color: colors.onImageMuted, fontSize: 11.5, marginTop: 2, textAlign: ta }}>{c.usedBy(w.characters)}</Text>
                 </Pressable>
               ))}
             </View>
@@ -102,5 +104,5 @@ const styles = StyleSheet.create({
   header: { alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   search: { alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, marginTop: 12 },
-  card: { height: 158, borderWidth: 1, borderRadius: 16, padding: 12 },
+  card: { height: 178, borderWidth: 1, borderRadius: 16, padding: 12, overflow: 'hidden', justifyContent: 'flex-end' },
 });

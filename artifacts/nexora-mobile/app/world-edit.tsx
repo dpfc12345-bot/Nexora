@@ -4,7 +4,9 @@ import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { USER_WORLD_LIMITS, type MyUserWorld, type UserWorld, type UserWorldSaveResponse } from '@nexora/shared';
+import { Image } from 'expo-image';
+import { USER_WORLD_COVERS, USER_WORLD_LIMITS, type MyUserWorld, type UserWorld, type UserWorldCoverKey, type UserWorldSaveResponse } from '@nexora/shared';
+import { USER_WORLD_ART, userWorldCoverKey } from '@/components/UserWorldArt';
 import { WORLD_COPY } from '@/components/world-copy';
 import { StatePanel, W } from '@/components/NexoraUI';
 import { useAuth } from '@/contexts/AuthContext';
@@ -13,15 +15,15 @@ import { useColors } from '@/hooks/useColors';
 import { useMyWorldsQuery } from '@/lib/api-hooks';
 import { ApiError, apiRequest, queryClient } from '@/lib/query-client';
 
-type Draft = { name: string; genre: string; tagline: string; era: string; place: string; premise: string; narration: string; groups: { name: string; about: string }[]; rules: string[] };
+type Draft = { cover?: UserWorldCoverKey; name: string; genre: string; tagline: string; era: string; place: string; premise: string; narration: string; groups: { name: string; about: string }[]; rules: string[] };
 const EMPTY: Draft = { name: '', genre: '', tagline: '', era: '', place: '', premise: '', narration: '', groups: [], rules: [] };
-const toDraft = (w: UserWorld): Draft => ({ name: w.name, genre: w.genre, tagline: w.tagline ?? '', era: w.era ?? '', place: w.place, premise: w.premise ?? '', narration: w.narration ?? '', groups: w.groups ?? [], rules: w.rules ?? [] });
+const toDraft = (w: UserWorld): Draft => ({ ...(w.cover ? { cover: w.cover } : {}), name: w.name, genre: w.genre, tagline: w.tagline ?? '', era: w.era ?? '', place: w.place, premise: w.premise ?? '', narration: w.narration ?? '', groups: w.groups ?? [], rules: w.rules ?? [] });
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, ' ').trim();
 const toData = (d: Draft): UserWorld => {
   const groups = d.groups.map((g) => ({ name: oneLine(g.name), about: oneLine(g.about) })).filter((g) => g.name && g.about);
   const rules = d.rules.map(oneLine).filter(Boolean);
   return {
-    name: oneLine(d.name), genre: oneLine(d.genre), place: d.place.trim(),
+    name: oneLine(d.name), genre: oneLine(d.genre), place: d.place.trim(), ...(d.cover ? { cover: d.cover } : {}),
     ...(oneLine(d.tagline) ? { tagline: oneLine(d.tagline) } : {}), ...(oneLine(d.era) ? { era: oneLine(d.era) } : {}),
     ...(groups.length ? { groups } : {}), ...(d.premise.trim() ? { premise: d.premise.trim() } : {}), ...(rules.length ? { rules } : {}), ...(d.narration.trim() ? { narration: d.narration.trim() } : {}),
   };
@@ -116,6 +118,20 @@ export default function WorldEditScreen() {
             {current?.status === 'REJECTED' && current.reviewNote ? <Text testID="world-rejected" style={[styles.notice, { color: colors.destructive, borderColor: colors.destructive, textAlign: ta }]}>{c.rejectedWhy(current.reviewNote)}</Text> : null}
             {current?.status === 'PENDING' ? <Text style={[styles.notice, { color: colors.secondaryForeground, borderColor: colors.glassLine, textAlign: ta }]}>{c.pendingNote}</Text> : null}
             {current?.status === 'PUBLISHED' ? <Text style={[styles.notice, { color: colors.secondaryForeground, borderColor: colors.glassLine, textAlign: ta }]}>{c.publicEditNote}</Text> : null}
+
+            <Text style={[styles.label, { color: colors.foreground, textAlign: ta }]}>{c.cover}</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[row, { gap: 8 }]}>
+              {USER_WORLD_COVERS.map((k) => {
+                const on = userWorldCoverKey(id, d.cover) === k;
+                return (
+                  <Pressable key={k} testID={`world-cover-${k}`} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${c.cover} ${k}`} onPress={() => set('cover', k)}
+                    style={{ width: 112, height: 70, borderRadius: 12, overflow: 'hidden', borderWidth: 2, borderColor: on ? colors.primary : 'transparent' }}>
+                    <Image source={USER_WORLD_ART[k]} style={StyleSheet.absoluteFill} contentFit="cover" />
+                    {on ? <View style={{ position: 'absolute', right: 5, top: 5, backgroundColor: colors.primary, borderRadius: 10, padding: 2 }}><Ionicons name="checkmark" size={13} color={colors.primaryForeground} /></View> : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
 
             {input('name', c.name, c.namePh, 30)}
             {input('genre', c.genre, c.genrePh, 30)}

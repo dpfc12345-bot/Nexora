@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { WORLD_COPY } from '@/components/world-copy';
+import { UserWorldCover } from '@/components/UserWorldArt';
 import { ReportSheet } from '@/components/ShortsFeed';
 import { Skeleton, StatePanel, W } from '@/components/NexoraUI';
 import { pick, useLocale } from '@/contexts/LocaleContext';
@@ -59,9 +60,10 @@ export default function UserWorldScreen() {
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 + insets.bottom, alignItems: 'center' }}>
           <View style={{ width: '100%', maxWidth: 720 }}>
             <View style={[styles.hero, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
+              <UserWorldCover id={w.id} cover={w.cover} scrim={0.86} />
               <Text style={{ color: colors.accent, fontSize: 12.5, fontWeight: W.semibold, textAlign: ta }}>{w.genre}</Text>
-              <Text testID="uworld-name" style={{ color: colors.foreground, fontSize: 24, fontWeight: W.bold, letterSpacing: -0.4, marginTop: 4, textAlign: ta }}>{w.name}</Text>
-              {w.tagline ? <Text style={{ color: colors.secondaryForeground, fontSize: 14.5, marginTop: 4, textAlign: ta }}>{w.tagline}</Text> : null}
+              <Text testID="uworld-name" style={{ color: colors.onImage, fontSize: 24, fontWeight: W.bold, letterSpacing: -0.4, marginTop: 4, textAlign: ta }}>{w.name}</Text>
+              {w.tagline ? <Text style={{ color: colors.onImageMuted, fontSize: 14.5, marginTop: 4, textAlign: ta }}>{w.tagline}</Text> : null}
               <View style={[row, { alignItems: 'center', gap: 10, marginTop: 10, flexWrap: 'wrap' }]}>
                 {w.author ? (
                   <Pressable testID="uworld-author" accessibilityRole="link" onPress={() => router.push(`/author/${w.author!.id}`)} style={[styles.chip, row, { borderColor: colors.glassLine, backgroundColor: colors.glass }]}>
@@ -69,7 +71,7 @@ export default function UserWorldScreen() {
                     <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 12, fontWeight: W.semibold }}>{c.by(w.author.name)}</Text>
                   </Pressable>
                 ) : null}
-                <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{c.usedBy(w.characters)}</Text>
+                <Text style={{ color: colors.onImageMuted, fontSize: 12 }}>{c.usedBy(w.characters)}</Text>
               </View>
             </View>
             {w.data.era ? section(c.era, w.data.era) : null}
@@ -107,7 +109,7 @@ export default function UserWorldScreen() {
 const styles = StyleSheet.create({
   header: { alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  hero: { borderWidth: 1, borderRadius: 18, padding: 16 },
+  hero: { borderWidth: 1, borderRadius: 18, padding: 16, minHeight: 230, overflow: 'hidden', justifyContent: 'flex-end' },
   chip: { alignItems: 'center', gap: 4, maxWidth: 220, borderWidth: 1, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },
   block: { marginTop: 18, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth },
   label: { fontSize: 12.5, fontWeight: W.semibold, letterSpacing: 0.3, marginBottom: 6 },

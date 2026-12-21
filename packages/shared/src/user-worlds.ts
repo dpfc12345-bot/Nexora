@@ -11,6 +11,10 @@ export const USER_WORLD_LIMITS = { perOwner: 20, groups: 8, rules: 8 } as const;
 export const USER_WORLD_STATUSES = ['PRIVATE', 'PENDING', 'PUBLISHED', 'REJECTED'] as const;
 export type UserWorldStatus = (typeof USER_WORLD_STATUSES)[number];
 
+/** 세계관 대표 그림 (앱에 들어 있는 그림 중에서 고른다) */
+export const USER_WORLD_COVERS = ['murim', 'neon', 'campus', 'castle', 'space', 'sea', 'forest', 'city'] as const;
+export type UserWorldCoverKey = (typeof USER_WORLD_COVERS)[number];
+
 const line = (max: number) => z.string().trim().max(max).regex(/^[^\r\n\u0000-\u001f]*$/);
 const text = (max: number) => z.string().trim().max(max).regex(/^[^\u0000-\u0008\u000b\u000c\u000e-\u001f]*$/);
 
@@ -30,6 +34,8 @@ export const userWorldSchema = z.object({
   rules: z.array(line(120).min(1)).max(USER_WORLD_LIMITS.rules).optional(),
   /** 출력 방식: 서술·대사 형식 (예: 3인칭 과거형, 장면 묘사를 먼저) */
   narration: text(300).optional(),
+  /** 대표 그림 (고르지 않으면 앱이 세계관마다 하나를 정해 보여 준다) */
+  cover: z.enum(USER_WORLD_COVERS).optional(),
 }).strict();
 export type UserWorld = z.infer<typeof userWorldSchema>;
 
@@ -44,7 +50,7 @@ export type UserWorldSaveResponse = { world: MyUserWorld };
 
 /** 목록 카드 (공개된 세계관, 캐릭터 편집기의 선택 칩) */
 export interface UserWorldCard {
-  id: string; name: string; genre: string; tagline?: string;
+  id: string; name: string; genre: string; tagline?: string; cover?: UserWorldCoverKey;
   author?: { id: string; name: string };
   /** 이 세계관을 쓰는 공개 캐릭터 수 */
   characters: number;

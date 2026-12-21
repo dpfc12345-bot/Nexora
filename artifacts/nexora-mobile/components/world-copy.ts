@@ -3,7 +3,7 @@ import type { UserWorldStatus } from '@nexora/shared';
 /** 사용자가 만드는 세계관 화면 문구 (5개 언어) */
 export interface WorldCopy {
   back: string; myWorlds: string; myWorldsSub: string; newWorld: string; memberOnly: string; signIn: string; creatorWorlds: string; creatorWorldsSub: string;
-  editTitle: string; editSub: string; name: string; namePh: string; genre: string; genrePh: string; tagline: string; taglinePh: string; era: string; eraPh: string;
+  editTitle: string; editSub: string; cover: string; name: string; namePh: string; genre: string; genrePh: string; tagline: string; taglinePh: string; era: string; eraPh: string;
   place: string; placePh: string; groups: string; groupsSub: string; groupName: string; groupAbout: string; addGroup: string; remove: string;
   premise: string; premisePh: string; rules: string; rulesSub: string; rulePh: string; addRule: string; narration: string; narrationPh: string;
   save: string; saving: string; saved: string; submit: string; unpublish: string; del: string; delAsk: string; cancel: string;
@@ -18,7 +18,7 @@ export interface WorldCopy {
 export const WORLD_COPY: Record<'ko' | 'en' | 'ja' | 'zh' | 'ar', WorldCopy> = {
   ko: {
     back: '뒤로', myWorlds: '내 세계관', myWorldsSub: '캐릭터가 살아갈 배경과 규칙을 만들어요', newWorld: '새 세계관', memberOnly: '세계관은 로그인한 회원만 만들 수 있어요.', signIn: '로그인', creatorWorlds: '크리에이터 세계관', creatorWorldsSub: '사용자가 만들고 운영팀이 확인했어요',
-    editTitle: '세계관 만들기', editSub: '여기에 쓴 내용이 이 세계관의 캐릭터와 나누는 대화와 영상의 배경이 돼요. 실제 인물이나 미성년자는 쓸 수 없어요.', name: '세계관 이름', namePh: '예: 청운 무림', genre: '장르', genrePh: '예: 무협, 학원 로맨스, 사이버펑크', tagline: '한 줄 소개', taglinePh: '예: 검 한 자루로 천하를 논한다', era: '시대', eraPh: '예: 가상의 고대 중원, 2090년대 근미래',
+    editTitle: '세계관 만들기', cover: '대표 그림', editSub: '여기에 쓴 내용이 이 세계관의 캐릭터와 나누는 대화와 영상의 배경이 돼요. 실제 인물이나 미성년자는 쓸 수 없어요.', name: '세계관 이름', namePh: '예: 청운 무림', genre: '장르', genrePh: '예: 무협, 학원 로맨스, 사이버펑크', tagline: '한 줄 소개', taglinePh: '예: 검 한 자루로 천하를 논한다', era: '시대', eraPh: '예: 가상의 고대 중원, 2090년대 근미래',
     place: '장소 · 배경', placePh: '어떤 곳인지 눈에 보이게 적어 주세요', groups: '국가 · 조직 · 학교', groupsSub: '이 세계의 세력이나 단체 (최대 8개)', groupName: '이름', groupAbout: '어떤 곳인지', addGroup: '추가', remove: '삭제',
     premise: '지금 벌어지는 이야기', premisePh: '이 세계에서 지금 어떤 일이 일어나고 있나요? (선택)', rules: '세계관 규칙', rulesSub: '이 세계에서 항상 지켜지는 것 (최대 8개)', rulePh: '예: 총과 전기는 없다', addRule: '규칙 추가', narration: '출력 방식', narrationPh: '서술·대사 형식. 예: 장면 묘사를 먼저, 대사는 짧고 고풍스럽게 (선택)',
     save: '저장', saving: '저장 중…', saved: '저장했어요.', submit: '공개 신청', unpublish: '비공개로 돌리기', del: '삭제', delAsk: '이 세계관을 지울까요? 이 세계관을 쓰던 캐릭터는 세계관 없이 대화하게 돼요.', cancel: '취소',
@@ -31,7 +31,7 @@ export const WORLD_COPY: Record<'ko' | 'en' | 'ja' | 'zh' | 'ar', WorldCopy> = {
   },
   en: {
     back: 'Back', myWorlds: 'My worlds', myWorldsSub: 'Build the setting and rules your characters live in', newWorld: 'New world', memberOnly: 'Only signed-in members can make worlds.', signIn: 'Sign in', creatorWorlds: 'Creator worlds', creatorWorldsSub: 'Made by users, checked by our team',
-    editTitle: 'Make a world', editSub: 'What you write here becomes the backdrop of chats and videos with characters in this world. Real people and minors are not allowed.', name: 'World name', namePh: 'e.g. Azure Murim', genre: 'Genre', genrePh: 'e.g. wuxia, school romance, cyberpunk', tagline: 'Tagline', taglinePh: 'e.g. One sword against the world', era: 'Era', eraPh: 'e.g. a fictional ancient empire, the 2090s',
+    editTitle: 'Make a world', cover: 'Cover picture', editSub: 'What you write here becomes the backdrop of chats and videos with characters in this world. Real people and minors are not allowed.', name: 'World name', namePh: 'e.g. Azure Murim', genre: 'Genre', genrePh: 'e.g. wuxia, school romance, cyberpunk', tagline: 'Tagline', taglinePh: 'e.g. One sword against the world', era: 'Era', eraPh: 'e.g. a fictional ancient empire, the 2090s',
     place: 'Place · setting', placePh: 'Describe it so it can be pictured', groups: 'Nations · organizations · schools', groupsSub: 'Factions or groups in this world (up to 8)', groupName: 'Name', groupAbout: 'What it is', addGroup: 'Add', remove: 'Remove',
     premise: 'What is happening now', premisePh: 'What is going on in this world right now? (optional)', rules: 'World rules', rulesSub: 'Things that always hold in this world (up to 8)', rulePh: 'e.g. There are no guns or electricity', addRule: 'Add rule', narration: 'Narration format', narrationPh: 'How scenes and lines are written, e.g. describe the scene first, keep lines short and old-fashioned (optional)',
     save: 'Save', saving: 'Saving…', saved: 'Saved.', submit: 'Submit for review', unpublish: 'Make private', del: 'Delete', delAsk: 'Delete this world? Characters that used it will chat without a world.', cancel: 'Cancel',
@@ -44,7 +44,7 @@ export const WORLD_COPY: Record<'ko' | 'en' | 'ja' | 'zh' | 'ar', WorldCopy> = {
   },
   ja: {
     back: '戻る', myWorlds: 'マイ世界観', myWorldsSub: 'キャラクターが生きる舞台とルールを作ろう', newWorld: '新しい世界観', memberOnly: '世界観はログインした会員だけが作れます。', signIn: 'ログイン', creatorWorlds: 'クリエイターの世界観', creatorWorldsSub: 'ユーザーが作り、運営が確認しました',
-    editTitle: '世界観を作る', editSub: 'ここに書いた内容が、この世界観のキャラクターとの会話や動画の舞台になります。実在の人物や未成年は使えません。', name: '世界観の名前', namePh: '例: 青雲武林', genre: 'ジャンル', genrePh: '例: 武侠、学園ロマンス、サイバーパンク', tagline: 'ひとこと紹介', taglinePh: '例: 一振りの剣で天下を論ず', era: '時代', eraPh: '例: 架空の古代、2090年代の近未来',
+    editTitle: '世界観を作る', cover: 'カバー画像', editSub: 'ここに書いた内容が、この世界観のキャラクターとの会話や動画の舞台になります。実在の人物や未成年は使えません。', name: '世界観の名前', namePh: '例: 青雲武林', genre: 'ジャンル', genrePh: '例: 武侠、学園ロマンス、サイバーパンク', tagline: 'ひとこと紹介', taglinePh: '例: 一振りの剣で天下を論ず', era: '時代', eraPh: '例: 架空の古代、2090年代の近未来',
     place: '場所・舞台', placePh: 'どんな場所か目に浮かぶように書いてください', groups: '国家・組織・学校', groupsSub: 'この世界の勢力や団体（最大8つ）', groupName: '名前', groupAbout: 'どんなところか', addGroup: '追加', remove: '削除',
     premise: 'いま起きていること', premisePh: 'この世界で今どんなことが起きていますか？（任意）', rules: '世界観のルール', rulesSub: 'この世界で常に守られること（最大8つ）', rulePh: '例: 銃と電気は存在しない', addRule: 'ルールを追加', narration: '出力形式', narrationPh: '地の文とセリフの形式。例: 情景描写を先に、セリフは短く古風に（任意）',
     save: '保存', saving: '保存中…', saved: '保存しました。', submit: '公開を申請', unpublish: '非公開に戻す', del: '削除', delAsk: 'この世界観を削除しますか？使っていたキャラクターは世界観なしで会話します。', cancel: 'キャンセル',
@@ -57,7 +57,7 @@ export const WORLD_COPY: Record<'ko' | 'en' | 'ja' | 'zh' | 'ar', WorldCopy> = {
   },
   zh: {
     back: '返回', myWorlds: '我的世界观', myWorldsSub: '为角色打造生活的背景和规则', newWorld: '新建世界观', memberOnly: '只有登录的会员才能创建世界观。', signIn: '登录', creatorWorlds: '创作者世界观', creatorWorldsSub: '由用户创作，经运营团队审核',
-    editTitle: '创建世界观', editSub: '这里写的内容会成为与该世界观角色聊天和生成视频时的背景。不能出现真实人物或未成年人。', name: '世界观名称', namePh: '例如：青云武林', genre: '类型', genrePh: '例如：武侠、校园恋爱、赛博朋克', tagline: '一句话简介', taglinePh: '例如：一剑论天下', era: '时代', eraPh: '例如：架空古代、2090 年代近未来',
+    editTitle: '创建世界观', cover: '封面图', editSub: '这里写的内容会成为与该世界观角色聊天和生成视频时的背景。不能出现真实人物或未成年人。', name: '世界观名称', namePh: '例如：青云武林', genre: '类型', genrePh: '例如：武侠、校园恋爱、赛博朋克', tagline: '一句话简介', taglinePh: '例如：一剑论天下', era: '时代', eraPh: '例如：架空古代、2090 年代近未来',
     place: '地点 · 背景', placePh: '请把这个地方写得有画面感', groups: '国家 · 组织 · 学校', groupsSub: '这个世界里的势力或团体（最多 8 个）', groupName: '名称', groupAbout: '是什么样的地方', addGroup: '添加', remove: '删除',
     premise: '正在发生的故事', premisePh: '这个世界现在正在发生什么？（可选）', rules: '世界观规则', rulesSub: '这个世界里始终成立的事（最多 8 条）', rulePh: '例如：没有枪和电', addRule: '添加规则', narration: '输出方式', narrationPh: '叙述和台词的形式。例如：先写场景，台词简短古朴（可选）',
     save: '保存', saving: '保存中…', saved: '已保存。', submit: '申请公开', unpublish: '转为私密', del: '删除', delAsk: '要删除这个世界观吗？使用它的角色将在没有世界观的情况下聊天。', cancel: '取消',
@@ -70,7 +70,7 @@ export const WORLD_COPY: Record<'ko' | 'en' | 'ja' | 'zh' | 'ar', WorldCopy> = {
   },
   ar: {
     back: 'رجوع', myWorlds: 'عوالمي', myWorldsSub: 'اصنع الخلفية والقواعد التي تعيش فيها شخصياتك', newWorld: 'عالم جديد', memberOnly: 'الأعضاء المسجّلون فقط يمكنهم إنشاء العوالم.', signIn: 'تسجيل الدخول', creatorWorlds: 'عوالم المبدعين', creatorWorldsSub: 'صنعها المستخدمون وراجعها فريقنا',
-    editTitle: 'إنشاء عالم', editSub: 'ما تكتبه هنا يصبح خلفية المحادثات والفيديوهات مع شخصيات هذا العالم. لا يُسمح بأشخاص حقيقيين أو قاصرين.', name: 'اسم العالم', namePh: 'مثال: مملكة السحاب', genre: 'النوع', genrePh: 'مثال: فنون قتالية، رومانسية مدرسية، سايبربنك', tagline: 'وصف مختصر', taglinePh: 'مثال: سيف واحد في وجه العالم', era: 'العصر', eraPh: 'مثال: إمبراطورية قديمة خيالية، تسعينيات القرن الحادي والعشرين',
+    editTitle: 'إنشاء عالم', cover: 'صورة الغلاف', editSub: 'ما تكتبه هنا يصبح خلفية المحادثات والفيديوهات مع شخصيات هذا العالم. لا يُسمح بأشخاص حقيقيين أو قاصرين.', name: 'اسم العالم', namePh: 'مثال: مملكة السحاب', genre: 'النوع', genrePh: 'مثال: فنون قتالية، رومانسية مدرسية، سايبربنك', tagline: 'وصف مختصر', taglinePh: 'مثال: سيف واحد في وجه العالم', era: 'العصر', eraPh: 'مثال: إمبراطورية قديمة خيالية، تسعينيات القرن الحادي والعشرين',
     place: 'المكان · الخلفية', placePh: 'صِف المكان بحيث يمكن تخيّله', groups: 'دول · منظمات · مدارس', groupsSub: 'قوى أو جماعات في هذا العالم (حتى 8)', groupName: 'الاسم', groupAbout: 'ما هي', addGroup: 'إضافة', remove: 'حذف',
     premise: 'ما يحدث الآن', premisePh: 'ماذا يجري في هذا العالم الآن؟ (اختياري)', rules: 'قواعد العالم', rulesSub: 'أمور ثابتة دائمًا في هذا العالم (حتى 8)', rulePh: 'مثال: لا توجد أسلحة نارية ولا كهرباء', addRule: 'إضافة قاعدة', narration: 'أسلوب السرد', narrationPh: 'كيف تُكتب المشاهد والحوار، مثال: وصف المشهد أولًا وحوار قصير بأسلوب قديم (اختياري)',
     save: 'حفظ', saving: 'جارٍ الحفظ…', saved: 'تم الحفظ.', submit: 'طلب النشر', unpublish: 'جعله خاصًا', del: 'حذف', delAsk: 'حذف هذا العالم؟ الشخصيات التي تستخدمه ستتحدث بلا عالم.', cancel: 'إلغاء',

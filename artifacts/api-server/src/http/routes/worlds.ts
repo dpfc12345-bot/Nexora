@@ -31,7 +31,7 @@ export async function toWorldCards(worlds: PublishedWorld[], authors?: AuthorSto
   const refs = authors ? await authors.refsForUsers([...new Set(worlds.map((w) => w.userId))]).catch(() => new Map<string, AuthorRef>()) : new Map<string, AuthorRef>();
   return worlds.map((w) => {
     const author = refs.get(w.userId);
-    return { id: w.id, name: w.data.name, genre: w.data.genre, ...(w.data.tagline ? { tagline: w.data.tagline } : {}), ...(author ? { author } : {}), characters: publicCountByWorld(w.id) };
+    return { id: w.id, name: w.data.name, genre: w.data.genre, ...(w.data.tagline ? { tagline: w.data.tagline } : {}), ...(w.data.cover ? { cover: w.data.cover } : {}), ...(author ? { author } : {}), characters: publicCountByWorld(w.id) };
   });
 }
 

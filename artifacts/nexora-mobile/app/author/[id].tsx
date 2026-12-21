@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import type { AuthorFollowResponse, AuthorPageResponse, ShortItem } from '@nexora/shared';
 import { SHORTS_COPY } from '@/components/shorts-copy';
+import { UserWorldCover } from '@/components/UserWorldArt';
 import { VideoPlayer, VideoViewer } from '@/components/VideoPlayer';
 import { AUTHOR_COPY } from '@/components/author-copy';
 import { Portrait, Shade, Skeleton, StatePanel, W } from '@/components/NexoraUI';
@@ -156,10 +157,11 @@ export default function AuthorScreen() {
               <View style={[row, { flexWrap: 'wrap', gap: 10 }]}>
                 {author.worlds.map((w) => (
                   <Pressable key={w.id} testID={`author-world-${w.id}`} accessibilityRole="button" accessibilityLabel={w.name} onPress={() => router.push({ pathname: '/uworld/[id]', params: { id: w.id } })}
-                    style={({ pressed }) => [{ width: wide ? Math.floor((wrapW - 32 - 20) / 3) : wrapW - 32, borderWidth: 1, borderRadius: 16, padding: 12, borderColor: colors.glassLine, backgroundColor: colors.card, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
+                    style={({ pressed }) => [{ width: wide ? Math.floor((wrapW - 32 - 20) / 3) : wrapW - 32, borderWidth: 1, borderRadius: 16, padding: 12, minHeight: 120, overflow: 'hidden', justifyContent: 'flex-end', borderColor: colors.glassLine, backgroundColor: colors.card, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
+                    <UserWorldCover id={w.id} cover={w.cover} />
                     <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11.5, fontWeight: W.semibold, textAlign: ta }}>{w.genre}</Text>
-                    <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 15, fontWeight: W.bold, marginTop: 3, textAlign: ta }}>{w.name}</Text>
-                    {w.tagline ? <Text numberOfLines={2} style={{ color: colors.mutedForeground, fontSize: 12.5, lineHeight: 17, marginTop: 4, textAlign: ta }}>{w.tagline}</Text> : null}
+                    <Text numberOfLines={1} style={{ color: colors.onImage, fontSize: 15, fontWeight: W.bold, marginTop: 3, textAlign: ta }}>{w.name}</Text>
+                    {w.tagline ? <Text numberOfLines={2} style={{ color: colors.onImageMuted, fontSize: 12.5, lineHeight: 17, marginTop: 4, textAlign: ta }}>{w.tagline}</Text> : null}
                   </Pressable>
                 ))}
               </View>
