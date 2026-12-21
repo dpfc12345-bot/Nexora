@@ -118,6 +118,13 @@ export const characterName =(scene: SceneLike) => scene.characters.find((c) => c
 const partnerLabel = (p: { who: string; name: string }) => (p.who === 'user' ? 'the partner' : p.name);
 
 /**
+ * 자리 고정: 샷에 적힌 자리 그대로. 침대·소파·욕조에는 샷이 그렇다고 한 사람만.
+ * 막는 문제: 캐릭터 혼자 침대에 눕고 상대역은 옆에 서 있어야 하는데, 투샷을 맞추려고 상대역까지 침대에 같이 눕힘.
+ */
+export const PLACEMENT_RULE =
+  'Everyone stays exactly where the shots place them: only a person a shot says is lying, sitting or getting onto a bed, sofa or bath is on it; anyone else stays standing or sitting where the shots put them, never lying beside them. A shot that does not mention a person does not show them.';
+
+/**
  * 인물 고정: 몇 명인지, 참조 이미지(Image 1)는 누구에게만 쓰는지, 상대역은 다른 사람이라는 걸 못 박는다.
  * 막는 문제: 두 사람이 붙는 장면(키스 등)에서 상대역 얼굴이 캐릭터 얼굴로 바뀌어 '자기가 자기랑' 있는 영상.
  */
@@ -128,10 +135,11 @@ export function castLock(scene: SceneLike): string {
   const usesRef = scene.characters.some((c) => c.who === 'character' && /Image 1/.test(c.appearance));
   const otherNames = others.map(partnerLabel).join(' and ');
   return [
-    `Exactly ${scene.characters.length} different people in this video, the same people in every shot; nobody changes identity or is duplicated, and each keeps the same hair length, hairstyle, hair colour and outfit from the first frame to the last.`,
+    `Exactly ${scene.characters.length} different people in this video, the same people throughout (a shot may show only one of them); nobody changes identity or is duplicated, and each keeps the same hair length, hairstyle, hair colour and outfit from the first frame to the last.`,
     usesRef
       ? `Only ${main} ${CAST_FROM_IMAGE}; ${otherNames} must NOT share ${main}'s hairstyle, outfit or facial features.`
       : `${otherNames} must NOT share ${main}'s hairstyle, outfit or facial features.`,
+    PLACEMENT_RULE,
     screenSides(scene),
   ].filter(Boolean).join(' ');
 }
@@ -146,7 +154,7 @@ export function screenSides(scene: SceneLike): string {
   const main = characterName(scene);
   const other = scene.characters.find((c) => c.who !== 'character')!;
   const sides = scene.characters.length === 2
-    ? `Screen positions never change: ${main} is always on the LEFT side of the frame and ${partnerLabel(other)} on the RIGHT, in every shot. `
+    ? `Screen positions never change: ${main} is always on the LEFT side of the frame and ${partnerLabel(other)} on the RIGHT whenever both are in frame. `
     : '';
   return `${sides}The camera stays on the same side of the two people for the whole video (never crosses the line), filmed as one continuous take with smooth camera moves instead of hard cuts.`;
 }

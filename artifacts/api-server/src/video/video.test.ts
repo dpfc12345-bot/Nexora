@@ -117,7 +117,8 @@ describe('video prompts', () => {
     const ref = withReferenceLook(scene, true);
     for (const model of ['vivix', 'seedance', 'wan'] as const) {
       const p = formatVideoPrompt(model, ref).prompt;
-      expect(p, model).toContain('Exactly 2 different people in this video, the same people in every shot; nobody changes identity or is duplicated');
+      expect(p, model).toContain('Exactly 2 different people in this video, the same people throughout (a shot may show only one of them); nobody changes identity or is duplicated');
+      expect(p, model).toContain('only a person a shot says is lying, sitting or getting onto a bed, sofa or bath is on it');
       expect(p, model).toContain("Only Yuna Rose has the appearance from Image 1; the partner must NOT share Yuna Rose's hairstyle, outfit or facial features.");
       // 우리 규칙 문구가 실존 인물 검사에 걸리면 안 된다 (Ava 사례)
       expect(promptBlockReason(p), model).toBeNull();
@@ -127,7 +128,7 @@ describe('video prompts', () => {
     expect(mentionsRealPerson('make him look like my coworker')).toBe(true);
     expect(formatVideoPrompt('vivix', { ...scene, characters: [scene.characters[0]!] }).prompt).toContain('Only one person in this video: Yuna Rose.');
     const two = formatVideoPrompt('vivix', scene).prompt;
-    expect(two).toContain('Screen positions never change: Yuna Rose is always on the LEFT side of the frame and the partner on the RIGHT, in every shot.');
+    expect(two).toContain('Screen positions never change: Yuna Rose is always on the LEFT side of the frame and the partner on the RIGHT whenever both are in frame.');
     expect(two).toContain('never crosses the line), filmed as one continuous take');
     expect(formatVideoPrompt('vivix', { ...scene, characters: [scene.characters[0]!] }).prompt).not.toContain('LEFT side');
   });
@@ -135,6 +136,7 @@ describe('video prompts', () => {
     const sys = buildSceneMessages({ character: yuna, messages: [{ role: 'user', content: 'hi' }] })[0]!.content;
     expect(sys).toContain("does NOT share Yuna Rose's hairstyle, hair colour or outfit");
     expect(sys).toContain("Close-ups show only ONE person's face");
+    expect(sys).toContain('never lying next to Yuna Rose');
   });
   it('splits any length into example cuts', () => {
     expect(exampleCuts(7)).toBe('0-2, 2-5, 5-7');
