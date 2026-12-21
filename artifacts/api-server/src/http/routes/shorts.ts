@@ -22,6 +22,8 @@ export interface ShortsRouteDeps extends OwnerDeps {
   authors?: AuthorStore;
   /** 예전 영상(업체 주소만 남은 것)을 공개 전에 우리 저장소로 받아 둔다 (video 서비스의 keepStored) */
   keepStored?: (userId: string, jobId: string) => Promise<{ resultUrl: string | null } | null>;
+  /** 테스트 기간: 심사 없이 바로 공개 (SHORTS_AUTO_PUBLISH) */
+  autoPublish?: boolean;
 }
 
 /** 미성년자·실존 인물 신고가 이만큼 쌓이면 심사 전까지 피드에서 내린다 */
@@ -56,7 +58,7 @@ const toMine = (r: ShortRow): MyShort => ({
  *   DELETE /v1/shorts/:id/like       좋아요 취소
  *   POST   /v1/shorts/:id/report     신고 (한 사람 한 번)
  */
-export function shortsRouter({ store, videoJobs, creator, authors, keepStored, ...ownerDeps }: ShortsRouteDeps): Router {
+export function shortsRouter({ store, videoJobs, creator, authors, keepStored, autoPublish = false, ...ownerDeps }: ShortsRouteDeps): Router {
   const router = Router();
   router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   const { ownerOf } = ownerResolver(ownerDeps);
@@ -83,7 +85,7 @@ export function shortsRouter({ store, videoJobs, creator, authors, keepStored, .
   router.get('/mine', rateLimitPerMinute(60), async (req, res) => {
     const userId = await memberOf(req);
     if (!userId) return sendError(res, 401, 'MEMBER_REQUIRED', 'Sign in to publish videos.');
-    const body: MyShortsResponse = { shorts: (await store.mine(userId)).map(toMine) };
+    const body: MyShortsResponse = { shorts: (await store.mine(userId)).map(toMine), ...(autoPublish ? { instant: true } : {}) };
     return res.json(body);
   });
 
@@ -126,7 +128,7 @@ export function shortsRouter({ store, videoJobs, creator, authors, keepStored, .
     const row = await store.submit({
       jobId, userId, characterId: job.characterId, characterName: characterName.slice(0, 60), originOwnerKey,
       title, caption: caption || null, url: resultUrl, aspectRatio: job.aspectRatio, durationSec: job.durationSec,
-    });
+    }, { publish: autoPublish });
     if (row === 'exists') return sendError(res, 409, 'ALREADY_SUBMITTED', 'This video was already submitted.');
     const body: ShortSubmitResponse = { short: toMine(row) };
     return res.status(201).json(body);

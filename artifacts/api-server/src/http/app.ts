@@ -74,7 +74,7 @@ export interface AppDeps {
   /** 사용자가 만드는 세계관 */
   worlds?: UserWorldStore;
   /** 숏츠 (영상 공개 게재) */
-  shorts?: { store: ShortStore; videoJobs: VideoJobStore };
+  shorts?: { store: ShortStore; videoJobs: VideoJobStore; autoPublish?: boolean };
   /** Avatar 사용량 JSONL 로그 경로 (없으면 메모리만) */
   avatarUsageLogFile?: string;
 }

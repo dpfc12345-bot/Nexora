@@ -17,8 +17,9 @@ const MINE_KEY = ['/v1/shorts/mine'] as const;
 export function useMyShorts() {
   const { user } = useAuth();
   const query = useQuery<MyShortsResponse>({ queryKey: MINE_KEY, enabled: !!user, staleTime: 20_000, retry: false });
+  const instant = !!query.data?.instant;
   const byJob = new Map<string, MyShort>((query.data?.shorts ?? []).map((s) => [s.jobId, s]));
-  return { byJob, member: !!user };
+  return { byJob, member: !!user, instant };
 }
 
 /**
@@ -102,6 +103,7 @@ function PublishSheet({ visible, jobId, defaultTitle, defaultCaption, onClose }:
   const ta = isRTL ? 'right' as const : 'left' as const;
   const [title, setTitle] = useState(defaultTitle);
   const [caption, setCaption] = useState(defaultCaption ?? '');
+  const { instant } = useMyShorts();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { if (visible) { setTitle(defaultTitle.slice(0, SHORT_LIMITS.title)); setCaption(defaultCaption ?? ''); setError(null); } }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -111,9 +113,11 @@ function PublishSheet({ visible, jobId, defaultTitle, defaultCaption, onClose }:
     if ([...title.trim()].length < 2) { setError(c.titleShort); return; }
     setBusy(true); setError(null);
     try {
-      await apiRequest<ShortSubmitResponse>('/v1/shorts', { method: 'POST', body: JSON.stringify({ jobId, title: title.trim(), ...(caption.trim() ? { caption: caption.trim() } : {}) }) });
+      const res = await apiRequest<ShortSubmitResponse>('/v1/shorts', { method: 'POST', body: JSON.stringify({ jobId, title: title.trim(), ...(caption.trim() ? { caption: caption.trim() } : {}) }) });
       await queryClient.invalidateQueries({ queryKey: MINE_KEY });
-      onClose(c.submitted);
+      // 바로 공개(테스트 기간)면 피드도 새로 불러온다
+      if (res.short.status === 'PUBLISHED') await queryClient.invalidateQueries({ queryKey: ['/v1/shorts'] });
+      onClose(res.short.status === 'PUBLISHED' ? c.publishedNow : c.submitted);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : undefined;
       setError(code === 'SHORT_REAL_PERSON_BLOCKED' ? c.blockedReal : code === 'SHORT_MINOR_BLOCKED' ? c.blockedMinor : code === 'VIDEO_NOT_STORED' || code === 'VIDEO_NOT_READY' ? c.notStored
@@ -126,7 +130,7 @@ function PublishSheet({ visible, jobId, defaultTitle, defaultCaption, onClose }:
       <Pressable accessibilityLabel={c.close} onPress={() => onClose()} style={styles.backdrop}>
         <Pressable testID="short-publish-sheet" onPress={() => undefined} style={[styles.sheet, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
           <Text style={{ color: colors.foreground, fontSize: 16, fontWeight: W.bold, textAlign: ta }}>{c.publishTitle}</Text>
-          <Text style={{ color: colors.mutedForeground, fontSize: 12.5, lineHeight: 18, marginTop: 4, textAlign: ta }}>{c.publishSub}</Text>
+          <Text style={{ color: colors.mutedForeground, fontSize: 12.5, lineHeight: 18, marginTop: 4, textAlign: ta }}>{instant ? c.publishSubNow : c.publishSub}</Text>
           <Text style={[styles.label, { color: colors.foreground, textAlign: ta }]}>{c.titleLabel}</Text>
           <TextInput testID="short-title-input" value={title} onChangeText={setTitle} maxLength={SHORT_LIMITS.title} placeholder={c.titlePh} placeholderTextColor={colors.mutedForeground}
             style={[styles.input, { color: colors.foreground, borderColor: colors.glassLine, backgroundColor: colors.glass, textAlign: ta }]} />
@@ -140,7 +144,7 @@ function PublishSheet({ visible, jobId, defaultTitle, defaultCaption, onClose }:
             </Pressable>
             <Pressable testID="short-publish-submit" accessibilityRole="button" disabled={busy} onPress={() => void submit()} style={[styles.btn, { flexDirection: 'row', gap: 6, alignItems: 'center', borderColor: colors.primary, backgroundColor: colors.primary, opacity: busy ? 0.7 : 1 }]}>
               {busy ? <ActivityIndicator size="small" color={colors.primaryForeground} /> : null}
-              <Text style={{ color: colors.primaryForeground, fontSize: 14, fontWeight: W.bold }}>{busy ? c.submitting : c.submit}</Text>
+              <Text style={{ color: colors.primaryForeground, fontSize: 14, fontWeight: W.bold }}>{busy ? c.submitting : instant ? c.publish : c.submit}</Text>
             </Pressable>
           </View>
         </Pressable>

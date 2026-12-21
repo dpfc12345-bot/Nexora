@@ -139,7 +139,7 @@ function memoryAdminData(auth: MemoryAuthStore): AdminDataStore & { audits: stri
   };
 }
 
-async function setup(extra: { media?: MediaDependencies; llm?: LlmAdapter } = {}) {
+async function setup(extra: { media?: MediaDependencies; llm?: LlmAdapter; autoPublish?: boolean } = {}) {
   const auth = new MemoryAuthStore();
   const data = memoryAdminData(auth);
   const uploadsDir = await mkdtemp(path.join(os.tmpdir(), 'justu-uploads-'));
@@ -151,7 +151,7 @@ async function setup(extra: { media?: MediaDependencies; llm?: LlmAdapter } = {}
   const ledger = createInMemoryAssetUseStore();
   const worlds = createInMemoryUserWorldStore((id) => auth.byId(id)?.email ?? '');
   const app = createApp({
-    creator, authors, shorts: { store: shorts, videoJobs }, worlds,
+    creator, authors, shorts: { store: shorts, videoJobs, ...(extra.autoPublish ? { autoPublish: true } : {}) }, worlds,
     env: { NODE_ENV: 'test', QA_CHAT_ENABLED: false, QA_CHAT_RATE_LIMIT_PER_MIN: 3 },
     llm: extra.llm ?? new MockAdapter(0),
     ...(extra.media ? { media: extra.media } : {}),
@@ -369,6 +369,18 @@ describe('shorts: publishing videos, feed, views and reports', () => {
     return job.id;
   };
 
+  it('test period (SHORTS_AUTO_PUBLISH): publishing puts the video straight into the feed', async () => {
+    const ctx = await setup({ autoPublish: true });
+    const ann = await ctx.login('ann@example.com');
+    const jobId = await finishedJob(ctx, 'ann@example.com');
+    expect((await ann.get('/v1/shorts/mine')).body.instant).toBe(true);
+    const made = await ann.post('/v1/shorts').send({ jobId, title: '바로 올라가는 영상' });
+    expect(made.status).toBe(201);
+    expect(made.body.short.status).toBe('PUBLISHED');
+    expect((await request(ctx.app).get('/v1/shorts')).body.shorts.map((x: { title: string }) => x.title)).toEqual(['바로 올라가는 영상']);
+    // 실제 인물 제목은 그대로 막는다
+    expect((await ann.post('/v1/shorts').send({ jobId: await finishedJob(ctx, 'ann@example.com'), title: '카리나와 데이트' })).body.error.code).toBe('SHORT_REAL_PERSON_BLOCKED');
+  });
   it('only members publish their own finished, stored videos; an admin approves before it shows in the feed', async () => {
     const ctx = await setup();
     const { app, login } = ctx;

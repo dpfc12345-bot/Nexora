@@ -38,7 +38,11 @@ export interface ShortFeedResponse { shorts: ShortItem[]; nextCursor?: string }
 export interface MyShort {
   id: string; jobId: string; title: string; caption?: string; status: ShortStatus; reviewNote?: string; views: number; likes: number; createdAt: string;
 }
-export interface MyShortsResponse { shorts: MyShort[] }
+export interface MyShortsResponse {
+  shorts: MyShort[];
+  /** true 면 공개하기가 심사 없이 바로 숏츠에 올라간다 */
+  instant?: boolean;
+}
 export type ShortSubmitResponse = { short: MyShort };
 export interface ShortViewResponse { views: number }
 export interface ShortLikeResponse { likes: number; liked: boolean }

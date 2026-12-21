@@ -33,7 +33,8 @@ export const SEVERE_SHORT_REASONS = ['minor', 'real_person'];
 
 export interface ShortStore {
   /** 게재 신청. 같은 작업을 이미 올렸으면: 반려된 것은 다시 신청(PENDING), 그 밖에는 'exists' */
-  submit(input: NewShort): Promise<ShortRow | 'exists'>;
+  /** publish: 심사 없이 바로 공개 (테스트 기간 설정) */
+  submit(input: NewShort, opts?: { publish?: boolean }): Promise<ShortRow | 'exists'>;
   mine(userId: string): Promise<ShortRow[]>;
   /** 내 게재를 내린다 (지운다) */
   remove(userId: string, id: string): Promise<boolean>;
@@ -60,13 +61,16 @@ export interface ShortStore {
 
 export function createShortStore(db: PrismaClient): ShortStore {
   return {
-    async submit(input) {
+    async submit(input, opts) {
+      const review = opts?.publish
+        ? { status: 'PUBLISHED', reviewNote: null, reviewedAt: new Date(), reviewedBy: 'auto' }
+        : { status: 'PENDING', reviewNote: null, reviewedAt: null, reviewedBy: null };
       const old = await db.shortVideo.findUnique({ where: { jobId: input.jobId } });
       if (old) {
         if (old.userId !== input.userId || old.status !== 'REJECTED') return 'exists';
-        return db.shortVideo.update({ where: { id: old.id }, data: { title: input.title, caption: input.caption, status: 'PENDING', reviewNote: null, reviewedAt: null, reviewedBy: null } });
+        return db.shortVideo.update({ where: { id: old.id }, data: { title: input.title, caption: input.caption, ...review } });
       }
-      return db.shortVideo.create({ data: input });
+      return db.shortVideo.create({ data: { ...input, ...review } });
     },
     mine: (userId) => db.shortVideo.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 200 }),
     remove: async (userId, id) => (await db.shortVideo.deleteMany({ where: { id, userId } })).count > 0,
@@ -149,15 +153,18 @@ export function createInMemoryShortStore(deps: { emailOf?: (userId: string) => s
   const tick = () => new Date(++clock);
   const published = () => [...rows.values()].filter((r) => r.status === 'PUBLISHED').sort((a, b) => (b.reviewedAt!.getTime() - a.reviewedAt!.getTime()) || b.id.localeCompare(a.id));
   return {
-    async submit(input) {
+    async submit(input, opts) {
+      const review = opts?.publish
+        ? { status: 'PUBLISHED', reviewNote: null, reviewedAt: tick(), reviewedBy: 'auto' }
+        : { status: 'PENDING', reviewNote: null, reviewedAt: null, reviewedBy: null };
       const old = [...rows.values()].find((r) => r.jobId === input.jobId);
       if (old) {
         if (old.userId !== input.userId || old.status !== 'REJECTED') return 'exists';
-        const next = { ...old, title: input.title, caption: input.caption, status: 'PENDING', reviewNote: null, reviewedAt: null, reviewedBy: null };
+        const next = { ...old, title: input.title, caption: input.caption, ...review };
         rows.set(old.id, next);
         return next;
       }
-      const row: ShortRow = { id: `s${String(++seq).padStart(4, '0')}`, ...input, status: 'PENDING', reviewNote: null, reviewedAt: null, reviewedBy: null, viewCount: 0, likeCount: 0, createdAt: tick() };
+      const row: ShortRow = { id: `s${String(++seq).padStart(4, '0')}`, ...input, ...review, viewCount: 0, likeCount: 0, createdAt: tick() };
       rows.set(row.id, row);
       return row;
     },

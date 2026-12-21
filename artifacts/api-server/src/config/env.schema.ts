@@ -101,6 +101,8 @@ export const apiEnvShape = {
   VIDEO_DAILY_LIMIT: z.coerce.number().int().min(0).default(10),
   /** 테스트 기간: 하루 생성 수 제한을 끈다 (영상마다 업체 비용이 나가므로 기본은 꺼짐) */
   VIDEO_UNLIMITED: booleanString().default(false),
+  /** 테스트 기간: true 면 숏츠 공개 신청이 심사 없이 바로 피드에 올라간다 (신고 누적 시 자동 내림은 그대로) */
+  SHORTS_AUTO_PUBLISH: booleanString().default(false),
   /** Vivix 영상 생성 API 키 (어댑터 연결 전까지는 읽기만 한다. 값은 .env 에만) */
   VIVIX_API_KEY: z.string().min(1).optional(),
   /** Vivix 모델: vivix-w1.2(가장 저렴) / -fast / -ultrafast / -auto */

@@ -73,6 +73,8 @@ const video = createVideoService({
   saveResult: (jobId, res) => saveVideoFile(uploadsDir, jobId, res),
   // 시각 기억: 완성된 영상의 마지막 장면 그림 (ffmpeg 가 없으면 건너뛴다)
   lastFrame: (_jobId, videoUrl) => extractLastFrame(uploadsDir, videoUrl, env.FFMPEG_PATH || 'ffmpeg'),
+  // 이어지는 영상: 앞 영상의 마지막 장면 그림을 다음 영상의 참조로
+  framePath: (url) => { const m = /^\/v1\/files\/([A-Za-z0-9._-]+-last\.jpg)$/.exec(url); return m ? `${uploadsDir}/${m[1]}` : null; },
   // 영상 기억: 함께 찍은 장면을 장기 기억에 남긴다 (대화에서 캐릭터가 그 장면을 안다)
   onSucceeded: (job) => {
     const text = videoMemoryText(job);
@@ -105,7 +107,7 @@ const app = createApp({
   creator,
   usage,
   authors,
-  shorts: { store: shorts, videoJobs },
+  shorts: { store: shorts, videoJobs, autoPublish: env.SHORTS_AUTO_PUBLISH },
   worlds,
   people: createPeopleStore(prisma),
   media: {
