@@ -1,5 +1,6 @@
 import type { CreatorPublicCard, CreatorRating, CustomCharacter } from '@nexora/shared';
 import { parseData, type CreatorRow, type CreatorStore } from './store';
+import { noteCharacterUse } from '../usage/ledger';
 
 /**
  * 공개된 크리에이터 캐릭터 (승인된 PUBLIC·LINK). 채팅 라우트는 동기 함수라 메모리에 들고 있는다.
@@ -7,7 +8,9 @@ import { parseData, type CreatorRow, type CreatorStore } from './store';
  * (창작자가 설정 공개를 끈 경우 설정 전문이 앱으로 나가지 않게).
  * 심사·공개 취소·편집 직후 refreshPublished() 로 바로 갱신하고, 1분마다 다시 읽는다.
  */
-interface Entry { sheet: CustomCharacter; card: CreatorPublicCard; listed: boolean }
+interface Entry { sheet: CustomCharacter; card: CreatorPublicCard; listed: boolean; ownerKey: string; remixOf?: string }
+/** 캐릭터 id → 주인. 서버가 켜진 뒤 공개 목록에 있었던 캐릭터만 안다 (리믹스가 쓰일 때 원작자를 장부에 적는 데 쓴다) */
+const owners = new Map<string, string>();
 
 const MAX_PUBLISHED = 500;
 let entries = new Map<string, Entry>();
@@ -47,7 +50,10 @@ export function setPublishedRows(rows: CreatorRow[]): void {
   for (const row of rows) {
     if (row.status !== 'PUBLISHED' || (row.visibility !== 'PUBLIC' && row.visibility !== 'LINK')) continue;
     const sheet = parseData(row.data);
-    if (sheet) next.set(row.id, { sheet, card: toPublicCard(row, sheet), listed: row.visibility === 'PUBLIC' });
+    if (!sheet) continue;
+    const ownerKey = row.userId ? `user:${row.userId}` : `guest:${row.guestTrialId}`;
+    owners.set(row.id, ownerKey);
+    next.set(row.id, { sheet, card: toPublicCard(row, sheet), listed: row.visibility === 'PUBLIC', ownerKey, ...(row.remixOf ? { remixOf: row.remixOf } : {}) });
   }
   entries = next;
 }
@@ -66,6 +72,7 @@ export async function refreshPublished(store: CreatorStore | null = source): Pro
 export function notePublicChat(characterId: string, ownerKey: string): void {
   if (!source || !entries.has(characterId)) return;
   source.recordChat(characterId, ownerKey).catch(() => undefined);
+  noteCharacterUse('CHAT_REPLY', ownerKey, characterId);
 }
 
 export function startPublishedCache(store: CreatorStore, everyMs = 60_000): void {
@@ -83,6 +90,13 @@ export const publishedVideoSheet = (id: string): CustomCharacter | undefined => 
   const e = entries.get(id);
   return e?.card.allowVideo ? e.sheet : undefined;
 };
+/** 공개 캐릭터의 주인과 (리믹스면) 원작·원작자. 사용 기록 장부용 */
+export function publishedOrigin(id: string): { ownerKey: string; remixOf?: { id: string; ownerKey: string } } | undefined {
+  const e = entries.get(id);
+  if (!e) return undefined;
+  const origin = e.remixOf ? owners.get(e.remixOf) : undefined;
+  return { ownerKey: e.ownerKey, ...(e.remixOf && origin ? { remixOf: { id: e.remixOf, ownerKey: origin } } : {}) };
+}
 export const publishedCard = (id: string): CreatorPublicCard | undefined => entries.get(id)?.card;
 /** 탐색 목록 (PUBLIC 만, 최근 승인 순) */
 export const publicCards = (): CreatorPublicCard[] =>

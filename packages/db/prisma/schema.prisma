@@ -479,3 +479,32 @@ model CreatorChatter {
   @@id([characterId, ownerKey])
   @@map("creator_chatters")
 }
+
+// 사용 기록 장부: 누가 누구의 창작물(캐릭터·세계관·설정집)을 어떻게 썼는지 한 줄씩 남긴다.
+// 금액은 없다 — 가격·배분율이 정해지면 이 기록에 곱해서 정산한다. 지우거나 고치지 않는다 (추가만).
+// 주인 본인이 쓴 것은 남기지 않는다.
+model AssetUse {
+  id        String   @id @default(cuid())
+  /// CHAT_REPLY | VIDEO_CREATED (앞으로: VIDEO_VIEW, FOLLOW …)
+  kind      String   @db.VarChar(24)
+  /// 쓴 사람: user:<id> | guest:<id>
+  actorKey  String   @db.VarChar(80)
+  /// CHARACTER (앞으로: WORLD, STORY, NARRATOR …)
+  assetType String   @db.VarChar(16)
+  assetId   String   @db.VarChar(64)
+  /// 창작물 주인: user:<id> | guest:<id>
+  ownerKey  String   @db.VarChar(80)
+  /// DIRECT = 이 창작물을 바로 씀 | ORIGIN = 이 창작물로 만든 2차 창작물(viaId)이 쓰임
+  role      String   @default("DIRECT") @db.VarChar(8)
+  /// role=ORIGIN 일 때: 실제로 쓰인 2차 창작물 id
+  viaId     String?  @db.VarChar(64)
+  /// 관련 기록 (영상 작업 id 등). 같은 일을 두 번 적지 않는 데 쓴다
+  refId     String?  @db.VarChar(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([kind, refId, assetType, assetId])
+  @@index([ownerKey, createdAt])
+  @@index([assetType, assetId, createdAt])
+  @@index([actorKey, createdAt])
+  @@map("asset_uses")
+}

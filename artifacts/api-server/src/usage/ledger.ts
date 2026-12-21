@@ -1,0 +1,29 @@
+import { publishedOrigin } from '../creator/published';
+import type { AssetUseInput, AssetUseKind, AssetUseStore } from './store';
+
+/**
+ * 사용 기록 장부에 적기. 대화·영상 라우트가 부른다 (실패해도 대화·영상에는 영향 없음).
+ * 규칙:
+ * - 공개된 다른 사람의 창작물을 쓸 때만 적는다. 주인 본인이 쓴 것은 적지 않는다.
+ * - 리믹스(2차 창작물)가 쓰이면 원작에도 한 줄 (role=ORIGIN, viaId=리믹스 id). 원작자 본인이 쓴 것은 원작 줄을 적지 않는다.
+ */
+let source: AssetUseStore | null = null;
+export function startAssetLedger(store: AssetUseStore | null): void { source = store; }
+
+/** 캐릭터 사용 한 건 → 장부에 적을 줄들 (순수 함수, 테스트용으로도 쓴다) */
+export function characterUses(kind: AssetUseKind, actorKey: string, characterId: string, refId?: string): AssetUseInput[] {
+  const own = publishedOrigin(characterId);
+  if (!own || own.ownerKey === actorKey) return [];
+  const ref = refId ? { refId } : {};
+  const uses: AssetUseInput[] = [{ kind, actorKey, assetType: 'CHARACTER', assetId: characterId, ownerKey: own.ownerKey, role: 'DIRECT', ...ref }];
+  if (own.remixOf && own.remixOf.ownerKey !== actorKey && own.remixOf.ownerKey !== own.ownerKey) {
+    uses.push({ kind, actorKey, assetType: 'CHARACTER', assetId: own.remixOf.id, ownerKey: own.remixOf.ownerKey, role: 'ORIGIN', viaId: characterId, ...ref });
+  }
+  return uses;
+}
+
+export function noteCharacterUse(kind: AssetUseKind, actorKey: string, characterId: string, refId?: string): void {
+  if (!source) return;
+  const uses = characterUses(kind, actorKey, characterId, refId);
+  if (uses.length) source.record(uses).catch((e) => console.warn('[usage] record failed:', e instanceof Error ? e.message : 'error'));
+}

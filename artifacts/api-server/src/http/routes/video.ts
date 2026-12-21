@@ -12,6 +12,7 @@ import { toVideoJob } from '../../video/store';
 import { rateLimitPerMinute, sendError } from '../middleware';
 import { ownerResolver, rejectCrossSite } from '../owner';
 import { publishedVideoSheet } from '../../creator/published';
+import { noteCharacterUse } from '../../usage/ledger';
 
 export interface VideoRouteDeps {
   video: VideoService;
@@ -162,7 +163,10 @@ export function videoRouter({ video, auth, guest }: VideoRouteDeps): Router {
       fictionalNames,
     });
     switch (result.kind) {
-      case 'ok': return res.status(201).json({ job: toVideoJob(result.job) });
+      case 'ok':
+        // 다른 사람의 공개 캐릭터로 만든 영상이면 사용 기록 장부에 (같은 작업은 한 번만)
+        if (body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX)) noteCharacterUse('VIDEO_CREATED', `${owner.kind}:${owner.id}`, body.characterId, result.job.id);
+        return res.status(201).json({ job: toVideoJob(result.job) });
       case 'blocked':
         if (result.reason === 'real_person') return sendError(res, 422, 'VIDEO_REAL_PERSON_BLOCKED', 'Videos cannot show real people or lookalikes.');
         return sendError(res, 422, 'VIDEO_PROMPT_BLOCKED', result.reason === 'minor' ? 'Videos cannot include minors.' : 'This scene cannot be made into a video.');

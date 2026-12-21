@@ -23,6 +23,8 @@ import { createVideoService } from './video/service';
 import { saveVideoFile } from './video/result-file';
 import { createCreatorStore } from './creator/store';
 import { startPublishedCache } from './creator/published';
+import { createAssetUseStore } from './usage/store';
+import { startAssetLedger } from './usage/ledger';
 
 const env = getEnv();
 const authEnv = getAuthEnv();
@@ -68,11 +70,15 @@ if (env.VIDEO_UNLIMITED) console.warn(`[video] daily limit OFF (VIDEO_UNLIMITED=
 // 크리에이터 캐릭터: 승인된 공개 캐릭터는 메모리에 들고 1분마다 다시 읽는다
 const creator = createCreatorStore(prisma);
 startPublishedCache(creator);
+// 사용 기록 장부: 누가 누구의 창작물을 썼는지 (금액 없음)
+const usage = createAssetUseStore(prisma);
+startAssetLedger(usage);
 
 const app = createApp({
   memory,
   video,
   creator,
+  usage,
   people: createPeopleStore(prisma),
   media: {
     credits: createCreditStore(prisma),
