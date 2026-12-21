@@ -48,11 +48,11 @@ export default function VideosScreen() {
   const sc = pick(locale, SHORTS_COPY);
   const myShorts = useMyShorts();
   const copy = pick(locale, {
-    ko: { title: '영상모음', note: '채팅방별로 모아 보여요 · 이 기기에 저장돼요', empty: '아직 만든 영상이 없어요', emptyBody: '채팅 화면의 🎥 동그라미 버튼을 눌러 대화를 영상으로 만들어 보세요.', go: '채팅으로 가기', running: '만드는 중…', failed: '만들지 못했어요', chat: '대화 보기' , count: (n: number) => `영상 ${n}개` },
-    en: { title: 'Videos', note: 'Grouped by chat, saved on this device', empty: 'No videos yet', emptyBody: 'Tap the round 🎥 button in a chat to turn the conversation into a video.', go: 'Go to chats', running: 'Making…', failed: 'Couldn’t be made', chat: 'Open chat' , count: (n: number) => `${n} video${n === 1 ? '' : 's'}` },
-    ja: { title: '動画', note: 'チャットごとにまとめて表示（この端末に保存）', empty: 'まだ動画がありません', emptyBody: 'チャット画面の丸い 🎥 ボタンで会話を動画にしてみよう。', go: 'チャットへ', running: '作成中…', failed: '作成できませんでした', chat: '会話を見る' , count: (n: number) => `動画 ${n}本` },
-    zh: { title: '视频合集', note: '按聊天分组 · 保存在此设备上', empty: '还没有视频', emptyBody: '在聊天页面点圆形 🎥 按钮，把对话做成视频吧。', go: '去聊天', running: '制作中…', failed: '未能生成', chat: '查看对话' , count: (n: number) => `${n} 个视频` },
-    ar: { title: 'الفيديوهات', note: 'مجمّعة حسب المحادثة ومحفوظة على هذا الجهاز', empty: 'لا فيديوهات بعد', emptyBody: 'اضغط زر 🎥 الدائري في المحادثة لتحويلها إلى فيديو.', go: 'إلى المحادثات', running: 'جارٍ الإنشاء…', failed: 'تعذّر الإنشاء', chat: 'فتح المحادثة' , count: (n: number) => `${n} فيديو` },
+    ko: { title: '영상모음', note: '채팅방별로 모아 보여요 · 완성된 영상은 ‘공개하기’로 숏츠에 올릴 수 있어요', empty: '아직 만든 영상이 없어요', emptyBody: '채팅 화면의 🎥 동그라미 버튼을 눌러 대화를 영상으로 만들어 보세요.', go: '채팅으로 가기', running: '만드는 중…', failed: '만들지 못했어요', chat: '대화 보기' , count: (n: number) => `영상 ${n}개` },
+    en: { title: 'Videos', note: 'Grouped by chat · Use “Publish” to post a finished video to Shorts', empty: 'No videos yet', emptyBody: 'Tap the round 🎥 button in a chat to turn the conversation into a video.', go: 'Go to chats', running: 'Making…', failed: 'Couldn’t be made', chat: 'Open chat' , count: (n: number) => `${n} video${n === 1 ? '' : 's'}` },
+    ja: { title: '動画', note: 'チャットごとにまとめて表示 · 完成した動画は「公開する」でショートに投稿できます', empty: 'まだ動画がありません', emptyBody: 'チャット画面の丸い 🎥 ボタンで会話を動画にしてみよう。', go: 'チャットへ', running: '作成中…', failed: '作成できませんでした', chat: '会話を見る' , count: (n: number) => `動画 ${n}本` },
+    zh: { title: '视频合集', note: '按聊天分组 · 完成的视频可以点“公开”发布到短视频', empty: '还没有视频', emptyBody: '在聊天页面点圆形 🎥 按钮，把对话做成视频吧。', go: '去聊天', running: '制作中…', failed: '未能生成', chat: '查看对话' , count: (n: number) => `${n} 个视频` },
+    ar: { title: 'الفيديوهات', note: 'مجمّعة حسب المحادثة · استخدم «نشر» لنشر الفيديو المكتمل في المقاطع القصيرة', empty: 'لا فيديوهات بعد', emptyBody: 'اضغط زر 🎥 الدائري في المحادثة لتحويلها إلى فيديو.', go: 'إلى المحادثات', running: 'جارٍ الإنشاء…', failed: 'تعذّر الإنشاء', chat: 'فتح المحادثة' , count: (n: number) => `${n} فيديو` },
   });
 
   const groups = useMemo<Group[]>(() => threads
@@ -70,14 +70,18 @@ export default function VideosScreen() {
     <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: topInset }}>
       <StatusBar style="light" />
       {threads.map((t) => (t.videos?.length ? <ThreadPoller key={t.character.id} thread={t} /> : null))}
-      <View style={[styles.tabs, isRTL && { flexDirection: 'row-reverse' }]}>
-        {(['shorts', 'mine'] as const).map((k) => (
-          <Pressable key={k} testID={`videos-tab-${k}`} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} onPress={() => setTab(k)}
-            style={[styles.tab, { borderColor: tab === k ? colors.primary : colors.glassLine, backgroundColor: tab === k ? colors.primarySoft : colors.glass }]}>
-            <Ionicons name={k === 'shorts' ? 'play-circle-outline' : 'film-outline'} size={15} color={tab === k ? colors.primary : colors.secondaryForeground} />
-            <Text style={{ color: tab === k ? colors.primary : colors.secondaryForeground, fontSize: 13.5, fontWeight: W.bold }}>{k === 'shorts' ? sc.tabShorts : sc.tabMine}</Text>
-          </Pressable>
-        ))}
+      {/* 제목 + 두 칸: 숏츠(모두가 공개한 영상) / 내 영상(내가 만든 영상, 공개 신청) */}
+      <View style={[styles.top, isRTL && { flexDirection: 'row-reverse' }]}>
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.foreground, textAlign: ta }]}>{copy.title}</Text>
+        <View testID="videos-tabs" style={[styles.tabs, { backgroundColor: colors.glass, borderColor: colors.glassLine }, isRTL && { flexDirection: 'row-reverse' }]}>
+          {(['shorts', 'mine'] as const).map((k) => (
+            <Pressable key={k} testID={`videos-tab-${k}`} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} onPress={() => setTab(k)}
+              style={[styles.tab, tab === k && { backgroundColor: colors.primarySoft, borderColor: colors.primaryLine }, isRTL && { flexDirection: 'row-reverse' }]}>
+              <Ionicons name={k === 'shorts' ? 'play-circle-outline' : 'film-outline'} size={15} color={tab === k ? colors.primary : colors.mutedForeground} />
+              <Text style={{ color: tab === k ? colors.primary : colors.secondaryForeground, fontSize: 13.5, fontWeight: W.bold }}>{k === 'shorts' ? sc.tabShorts : sc.tabMine}</Text>
+            </Pressable>
+          ))}
+        </View>
       </View>
       {tab === 'shorts' ? <ShortsFeed focused={focused} /> : (
       <FlatList
@@ -85,9 +89,8 @@ export default function VideosScreen() {
         keyExtractor={(g) => g.thread.character.id}
         contentContainerStyle={styles.list}
         ListHeaderComponent={
-          <View style={{ marginBottom: 12, marginTop: 8 }}>
-            <Text style={[styles.title, { color: colors.foreground, textAlign: ta }]}>{copy.title}</Text>
-            <Text style={{ color: colors.mutedForeground, fontSize: 12, marginTop: 2, textAlign: ta }}>{copy.note}</Text>
+          <View style={{ marginBottom: 14, marginTop: 2 }}>
+            <Text style={{ color: colors.mutedForeground, fontSize: 12.5, lineHeight: 18, textAlign: ta }}>{copy.note}</Text>
           </View>
         }
         ListEmptyComponent={
@@ -146,7 +149,8 @@ export default function VideosScreen() {
 
 const styles = StyleSheet.create({
   list: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24, width: '100%', maxWidth: 960, alignSelf: 'center' },
-  title: { fontSize: 30, fontWeight: W.bold, letterSpacing: -0.6 },
+  title: { fontSize: 26, fontWeight: W.bold, letterSpacing: -0.5 },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, paddingHorizontal: 16, paddingTop: 6, paddingBottom: 10, width: '100%', maxWidth: 960, alignSelf: 'center' },
   thumb: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   play: { position: 'absolute', alignSelf: 'center', top: '42%', width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' },
@@ -154,6 +158,6 @@ const styles = StyleSheet.create({
   groupHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
   chatLink: { flexDirection: 'row', alignItems: 'center', gap: 2, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
   row: { gap: 12, paddingRight: 4 },
-  tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8, width: '100%', maxWidth: 960, alignSelf: 'center' },
-  tab: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 7 },
+  tabs: { flexDirection: 'row', gap: 4, borderWidth: 1, borderRadius: 999, padding: 3 },
+  tab: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderColor: 'transparent', borderRadius: 999, paddingHorizontal: 13, paddingVertical: 6 },
 });
