@@ -89,6 +89,16 @@ export function shotCountFor(durationSec: number): { min: number; max: number } 
   return { min: 3, max: 5 };
 }
 
+/**
+ * 대사 줄 수: 나중에 영상을 이어 붙여 드라마처럼 볼 수 있게 대부분의 샷에서 말한다.
+ * 막는 문제: 15초 영상에 대사가 한마디뿐이라 이야기가 이어지지 않음.
+ */
+export function dialogueLinesFor(durationSec: number): { min: number; max: number } {
+  if (durationSec <= 5) return { min: 1, max: 2 };
+  if (durationSec <= 10) return { min: 2, max: 3 };
+  return { min: 3, max: 5 };
+}
+
 /** 예시 타임라인 (LLM 에 보여 줄 구간 나누기) */
 export function exampleCuts(durationSec: number): string {
   if (durationSec === 5) return '0-2, 2-5';
@@ -123,6 +133,11 @@ export function partnerRule(c: WriterCharacter): string {
   return `The user appears in the scene as ${c.name}'s partner: an adult whose looks are not described in chat. Give the partner ONE concrete, clearly different look (gender as the chat suggests, otherwise a ${c.gender === 'male' ? 'woman' : 'man'}; exact hair length, hairstyle and colour, build, outfit) that does NOT share ${c.name}'s hairstyle, hair colour or outfit — the video model must never mix the two people up. Use what the chat says about the partner if it says anything. Never write "the user" or "the viewer" anywhere: call them "${pronoun} partner" or by a short visual description ("the man in the dark shirt").`;
 }
 
+const linesText = (dur: number) => {
+  const n = dialogueLinesFor(dur);
+  return n.min === n.max ? `${n.min}` : `${n.min}–${n.max}`;
+};
+
 /** 촬영 규칙 (인물 유지·투샷·좌우 고정·대사 언어) */
 export function shotRules(characterName: string, durationSec: number, language: string): string[] {
   return [
@@ -137,7 +152,7 @@ export function shotRules(characterName: string, durationSec: number, language: 
     `Every shot says where each person in it is (e.g. "the partner stands by the door"). Put someone on a bed, sofa or in a bath only if the chat says THAT person is there: if only ${characterName} lies down or rests, the partner stays standing or sitting beside it, fully dressed, never lying next to ${characterName}. If the partner does nothing in a shot, leave them out of that shot.`,
     'When both people are in frame (a hug, a kiss), use a medium two-shot from the side where both faces and both outfits stay visible and clearly different. Close-ups show only ONE person\'s face.',
     `Screen positions are fixed: ${characterName} is always on the LEFT of the frame and the partner on the RIGHT. Never move the camera to the other side of them (no reverse angles); an over-the-shoulder shot must keep the same left/right sides. Change shots with smooth camera moves (push in, pull back, slow arc) rather than hard cuts.`,
-    `At most two shots have a short spoken line. Every line MUST be written in ${language} (the language of this chat) — natural spoken ${language}, taken from or close to the chat; never translate it into English. Set "speaker" to "character" if ${characterName} says it, or "partner" if the partner says it.`,
+    `This is a scene of a drama, so people talk: ${linesText(durationSec)} shots have a spoken line (most shots, at least ${dialogueLinesFor(durationSec).min}). Let the two people talk back and forth when both are there — a line from ${characterName}, an answer from the partner — carrying the story forward, not just reacting. Each line must fit inside its own shot when spoken at a natural pace (about 3 words or 4 Korean syllables per second, so a 3-second shot holds a line of about 8–12 syllables); write the action of that shot as what the speaker does while talking. Every line MUST be written in ${language} (the language of this chat) — natural spoken ${language}, taken from or close to the chat; never translate it into English. Set "speaker" to "character" if ${characterName} says it, or "partner" if the partner says it.`,
   ];
 }
 
@@ -176,7 +191,7 @@ Return ONLY a JSON object, no markdown:
  "setting": "concrete place with 2-3 visible details",
  "time": "time of day / season",
  "lighting": "light source, color temperature",
- "shots": [{"start": 0, "end": 3, "camera": "wide shot, slow dolly in", "action": "${c.name} ...", "line": "optional short line or omit", "speaker": "character"}, ...],
+ "shots": [{"start": 0, "end": 3, "camera": "wide shot, slow dolly in", "action": "${c.name} ...", "line": "what is said in this shot (most shots have one)", "speaker": "character"}, ...],
  "mood": "emotional tone",
  "camera": "overall camera feel, e.g. 'handheld, intimate, shallow focus'"}`;
 }

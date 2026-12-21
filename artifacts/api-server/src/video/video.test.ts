@@ -137,6 +137,7 @@ describe('video prompts', () => {
     expect(sys).toContain("does NOT share Yuna Rose's hairstyle, hair colour or outfit");
     expect(sys).toContain("Close-ups show only ONE person's face");
     expect(sys).toContain('never lying next to Yuna Rose');
+    expect(sys).toMatch(/people talk: \d(–\d)? shots have a spoken line/);
   });
   it('splits any length into example cuts', () => {
     expect(exampleCuts(7)).toBe('0-2, 2-5, 5-7');
