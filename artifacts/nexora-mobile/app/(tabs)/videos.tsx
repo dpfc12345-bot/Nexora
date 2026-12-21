@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useChat, type ChatThread, type ChatVideo } from '@/contexts/ChatContext';
@@ -48,6 +48,15 @@ export default function VideosScreen() {
   // 홈에서 넘어올 때: ?tab=mine 이면 내 영상, ?short=ID 면 숏츠에서 그 영상부터
   useEffect(() => { if (params.tab === 'mine') setTab('mine'); }, [params.tab]);
   useEffect(() => { if (params.short) setTab('shorts'); }, [params.short]);
+  // 아래 탭의 '숏츠'를 누르면 항상 숏츠 피드(전체)로. 홈에서 넘겨받은 주소 값도 지운다
+  const navigation = useNavigation();
+  useEffect(() => {
+    const off = navigation.addListener('tabPress' as never, () => {
+      setTab('shorts');
+      if (params.tab || params.short) router.setParams({ tab: undefined, short: undefined });
+    });
+    return off;
+  }, [navigation, params.tab, params.short, router]);
   const focused = useIsFocused();
   const sc = pick(locale, SHORTS_COPY);
   const myShorts = useMyShorts();
