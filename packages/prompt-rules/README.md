@@ -16,7 +16,7 @@ Nexora의 프롬프트 규칙 모음. 채팅(캐릭터 말투·나레이션·진
 | `src/safety/real-person.ts` | 실존 인물(딥페이크) 차단: `mentionsRealPerson`(정규식), `FICTIONAL_PEOPLE_RULE`(LLM 지시), `realPersonCheckMessages`·`readRealPersonAnswer`(생성 직전 LLM 판정) |
 | `src/video/scene-writer.ts` | 채팅 → 영상 타임라인을 쓰는 LLM 시스템 프롬프트 (`sceneWriterSystemPrompt`)와 그 조각 규칙들 |
 | `src/video/ideas-writer.ts` | 채팅 → 영상 장면 후보 3~4개를 제안하는 LLM 시스템 프롬프트 |
-| `src/media/image-prompt.ts` | AI 외모 이미지(Grok Imagine 등) 프롬프트: 성인 한 명·가상 인물·화면 글자 없음 규칙 + 그림체 문장 |
+| `src/media/image-prompt.ts` | AI 외모 이미지(Grok Imagine 등) 프롬프트: 성인 한 명·가상 인물·화면 글자 없음 규칙 + 그림체 문장. 세계관 대표 그림(`worldCoverPrompt`, 가로 16:9): 인물 초상이 아니라 그 세계의 풍경·건물·하늘, 사람은 멀리 작은 뒷모습만, 실제 명소·로고·글자 없음 (막는 문제: 앱에 든 그림 8장 중에서만 골라 세계관 대표 그림이 비슷하고 허접해 보임) |
 | `src/video/model-prompt.ts` | 영상 모델 프롬프트에 들어가는 고정 문구 (그림체, 인물 고정, 좌우 고정, 대사 언어, 참조 이미지, 마지막 줄, 부정 프롬프트) |
 | `src/video/types.ts` | 규칙이 읽는 최소 장면 모양 (`SceneLike`) |
 | `src/creator/writer.ts` | Creator Studio AI 제작 도우미 (사내 LLM): 한 문장 → 캐릭터 시트 전체(`sheetWriterMessages`), 자연어 수정은 바뀐 항목만(`sheetEditorMessages`), AI 작가 인터뷰는 질문 하나씩(`interviewerMessages`). AI로 에피소드 플롯 짜기(`plotWriterMessages`, 2~5화): 캐릭터는 그대로, 화마다 상황·첫 장면·끝나는 조건, 갈래는 앞으로만, 필요한 상태 값 0~2개. 서버가 화 번호·변수 이름을 다시 맞춘다. 모든 제작 프롬프트에 `CREATOR_SAFETY_RULES`(19세 이상, 실존 인물 금지). 서버는 결과를 다시 스키마·미성년·실존 인물 검사한다 (api-server `creator/writer.ts`) |

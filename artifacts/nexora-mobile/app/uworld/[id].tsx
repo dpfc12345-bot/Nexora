@@ -83,7 +83,7 @@ export default function UserWorldScreen() {
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 + insets.bottom, alignItems: 'center' }}>
           <View style={{ width: '100%', maxWidth: 720 }}>
             <View style={[styles.hero, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
-              <UserWorldCover id={w.id} cover={w.cover} scrim={0.86} />
+              <UserWorldCover id={w.id} url={w.coverUrl} scrim={0.86} />
               <Text style={{ color: colors.accent, fontSize: 12.5, fontWeight: W.semibold, textAlign: ta }}>{w.genre}</Text>
               <Text testID="uworld-name" style={{ color: colors.onImage, fontSize: 24, fontWeight: W.bold, letterSpacing: -0.4, marginTop: 4, textAlign: ta }}>{w.name}</Text>
               {w.tagline ? <Text style={{ color: colors.onImageMuted, fontSize: 14.5, marginTop: 4, textAlign: ta }}>{w.tagline}</Text> : null}

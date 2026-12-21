@@ -5,6 +5,9 @@ import request from 'supertest';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AdminUserDetail, AppSettings, AudienceMode, Gender, SwipeAction } from '@nexora/shared';
 import { MockAdapter } from '../../ai/adapters/mock';
+import type { LlmAdapter } from '../../ai/types';
+import type { MediaDependencies } from '../../media/routes';
+import { coverPrefix } from './worlds';
 import type { AdminDataStore } from '../../admin/store';
 import type { AuthSessionRecord, AuthStore, AuthUserRecord } from '../../auth/store';
 import { allCharacterEntries, allWorldEntries, appContent, appSettings, findCharacter, publishedCharacters, resetContentState, setContentState } from '../../content/state';
@@ -136,7 +139,7 @@ function memoryAdminData(auth: MemoryAuthStore): AdminDataStore & { audits: stri
   };
 }
 
-async function setup() {
+async function setup(extra: { media?: MediaDependencies; llm?: LlmAdapter } = {}) {
   const auth = new MemoryAuthStore();
   const data = memoryAdminData(auth);
   const uploadsDir = await mkdtemp(path.join(os.tmpdir(), 'justu-uploads-'));
@@ -150,7 +153,8 @@ async function setup() {
   const app = createApp({
     creator, authors, shorts: { store: shorts, videoJobs }, worlds,
     env: { NODE_ENV: 'test', QA_CHAT_ENABLED: false, QA_CHAT_RATE_LIMIT_PER_MIN: 3 },
-    llm: new MockAdapter(0),
+    llm: extra.llm ?? new MockAdapter(0),
+    ...(extra.media ? { media: extra.media } : {}),
     auth: { store: auth, session: { secret: 'test-session-secret-'.repeat(3), secure: false } },
     admin: { content: memoryContent(), data, uploadsDir, adminEmails: ['boss@example.com'], creator, authors, shorts, worlds },
   });
@@ -548,6 +552,54 @@ describe('user-made worlds', () => {
     expect((await ann.put('/v1/worlds/uw-aaaaaaaaaaaa').send({ data: world })).body.world.status).toBe('PENDING');
     expect((await request(app).get('/v1/worlds/public')).body.worlds).toEqual([]);
     expect((await worlds.mine(ctx.auth.users.get('ann@example.com')!.id))[0]!.version).toBe(3);
+  });
+
+  it('cover pictures: uploads are checked by the in-house AI, AI drawings use credits, and only my own files can be saved', async () => {
+    // 사내 AI: 그림 읽기는 JSON, 실존 인물 검사는 FICTIONAL
+    let verdict: object = { kind: 'scene', summary: '붉은 사막 위의 성', look: '', mood: '장엄한' };
+    const llm: LlmAdapter = {
+      name: 'fake', model: 'fake', supportsStreaming: false,
+      chat: async (r) => ({ content: JSON.stringify(r.messages).includes('data:image') ? JSON.stringify(verdict) : 'FICTIONAL', model: 'fake', finishReason: 'stop' }),
+      // eslint-disable-next-line require-yield
+      async *streamChat() { throw new Error('not used'); },
+    };
+    let balance = 10; const gens = new Map<string, { id: string; resultUrl: string | null; status: string }>();
+    const credits = {
+      balance: async () => balance, grant: async () => balance,
+      reserve: async (_u: string, i: { requestId: string; cost: number }) => {
+        const old = gens.get(i.requestId);
+        if (old) return { kind: 'existing' as const, generation: old as never };
+        if (balance < i.cost) return { kind: 'insufficient' as const };
+        balance -= i.cost; const g = { id: i.requestId, resultUrl: null, status: 'PENDING' }; gens.set(i.requestId, g);
+        return { kind: 'reserved' as const, generation: g as never };
+      },
+      complete: async (id: string, url: string) => { const g = gens.get(id)!; g.resultUrl = url; g.status = 'SUCCEEDED'; return g as never; },
+      refund: async (id: string) => { const g = gens.get(id)!; if (g.status === 'PENDING') { g.status = 'FAILED'; balance += 4; } },
+    };
+    const prompts: string[] = [];
+    const ctx = await setup({ llm, media: { credits: credits as never, costs: { image: 4, video: 20 }, allowDevGrant: false, provider: { name: 'mock', generate: async (i) => { prompts.push(`${i.purpose}:${i.prompt}`); return { url: `/v1/media/mock/${i.id}.svg?style=${i.style}` }; } } } });
+    const ann = await ctx.login('ann@example.com');
+    const annId = ctx.auth.users.get('ann@example.com')!.id;
+    const png = `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]).toString('base64')}`;
+    // 올리기: 검사를 통과하면 이 회원 이름의 파일로 저장
+    const up = await ann.post('/v1/worlds/cover/upload').send({ image: png, locale: 'ko' });
+    expect(up.body.coverUrl).toMatch(new RegExp(`^/v1/files/${coverPrefix(annId)}[a-z0-9]+\\.png$`));
+    expect((await readdir(ctx.uploadsDir)).some((f) => up.body.coverUrl.endsWith(f))).toBe(true);
+    verdict = { blocked: 'real_person' };
+    expect((await ann.post('/v1/worlds/cover/upload').send({ image: png })).body).toEqual({ blocked: 'real_person' });
+    expect((await ann.post('/v1/worlds/cover/upload').send({ image: 'data:image/png;base64,AAAA' })).status).toBe(415);
+    // 그리기: 크레딧을 쓰고, 풍경용(world-cover)으로 그린다. 같은 requestId 는 다시 과금하지 않는다
+    const drawn = await ann.post('/v1/worlds/cover/generate').send({ description: '두 달이 뜨는 사막 왕국, 오아시스 도시', requestId: 'wcv_test_000001' });
+    expect(drawn.body).toMatchObject({ balance: 6 });
+    expect(prompts).toEqual(['world-cover:두 달이 뜨는 사막 왕국, 오아시스 도시']);
+    expect((await ann.post('/v1/worlds/cover/generate').send({ description: '두 달이 뜨는 사막 왕국, 오아시스 도시', requestId: 'wcv_test_000001' })).body.balance).toBe(6);
+    expect((await ann.post('/v1/worlds/cover/generate').send({ description: '중학생들이 다니는 학교', requestId: 'wcv_test_000002' })).body).toEqual({ blocked: 'minor' });
+    expect(balance).toBe(6);
+    // 저장: 내가 받은 그림은 된다. 다른 회원의 파일 주소는 안 된다
+    expect((await ann.put('/v1/worlds/uw-cccccccccccc').send({ data: { ...world, coverUrl: up.body.coverUrl } })).body.world.data.coverUrl).toBe(up.body.coverUrl);
+    const bob = await ctx.login('bob@example.com');
+    expect((await bob.put('/v1/worlds/uw-dddddddddddd').send({ data: { ...world, coverUrl: up.body.coverUrl } })).body.error.code).toBe('INVALID_WORLD_COVER');
+    expect((await bob.put('/v1/worlds/uw-dddddddddddd').send({ data: { ...world, coverUrl: '/v1/files/usr-abc.png' } })).status).toBe(400);
   });
 
   it('a character can only use my own or a public world, and the world reaches the chat prompt', async () => {

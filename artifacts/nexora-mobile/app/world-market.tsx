@@ -84,7 +84,7 @@ export default function WorldMarketScreen() {
               {worlds.map((w) => (
                 <Pressable key={w.id} testID={`market-world-${w.id}`} accessibilityRole="button" accessibilityLabel={w.name} onPress={() => router.push({ pathname: '/uworld/[id]', params: { id: w.id } })}
                   style={({ pressed }) => [styles.card, { width: cardW, borderColor: colors.glassLine, backgroundColor: colors.card, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
-                  <UserWorldCover id={w.id} cover={w.cover} />
+                  <UserWorldCover id={w.id} url={w.coverUrl} />
                   <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11.5, fontWeight: W.semibold, textAlign: ta }}>{w.genre}</Text>
                   <Text numberOfLines={2} style={{ color: colors.onImage, fontSize: 15.5, fontWeight: W.bold, marginTop: 3, textAlign: ta }}>{w.name}</Text>
                   {w.tagline ? <Text numberOfLines={2} style={{ color: colors.onImageMuted, fontSize: 12.5, lineHeight: 17, marginTop: 4, textAlign: ta }}>{w.tagline}</Text> : null}

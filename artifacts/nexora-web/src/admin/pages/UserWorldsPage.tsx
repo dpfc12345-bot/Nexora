@@ -1,6 +1,6 @@
 import type { AdminUserWorld, AdminUserWorldReport, CreatorReportReason, UserWorldStatus } from '@nexora/shared';
 import { useState } from 'react';
-import { api } from '../api';
+import { api, fileUrl } from '../api';
 import { ErrorBox, Loading, PageHeader, Tabs, formatDate, useAction, useLoad } from '../ui';
 
 /**
@@ -64,6 +64,7 @@ function Worlds({ status }: { status: UserWorldStatus }) {
                 {w.openReports > 0 ? <span className="adm-badge adm-badge--red">열린 신고 {w.openReports}건</span> : null}
                 <span className="adm-small adm-muted">{w.ownerEmail} · v{w.version} · {formatDate(w.updatedAt, true)}</span>
               </div>
+              {w.data.coverUrl ? <Row label="대표 그림"><img src={fileUrl(w.data.coverUrl)} alt="" style={{ width: 320, maxWidth: '100%', aspectRatio: '16 / 9', objectFit: 'cover', borderRadius: 10 }} /></Row> : null}
               {w.data.tagline ? <Row label="한 줄 소개">{w.data.tagline}</Row> : null}
               {w.data.tone ? <Row label="분위기">{w.data.tone}</Row> : null}
               {w.data.era ? <Row label="시대">{w.data.era}</Row> : null}

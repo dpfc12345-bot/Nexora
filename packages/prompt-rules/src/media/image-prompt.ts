@@ -23,3 +23,18 @@ export function lookImagePrompt(input: { prompt: string; style: 'ILLUSTRATED' | 
     IMAGE_CLOSING,
   ].join('\n');
 }
+
+/**
+ * 세계관 대표 그림 (세계관 만들기 → "AI로 그리기"). 인물 초상이 아니라 그 세계의 풍경·분위기를 보여 주는 가로 그림.
+ * 사람은 작은 뒷모습 정도만 (얼굴이 크게 나오면 실존 인물·미성년 문제가 생길 수 있고, 마켓 카드에서 세계보다 인물이 먼저 보임).
+ * 막는 문제: 앱에 들어 있던 그림 8장 중에서만 고르게 해서 세계관마다 대표 그림이 비슷하고 허접해 보임.
+ */
+export const WORLD_COVER_STYLE: Record<'ILLUSTRATED' | 'REALISTIC', string> = {
+  ILLUSTRATED: 'Cinematic anime-style key art of a fictional world, painterly background art, rich lighting, vivid but tasteful colours.',
+  REALISTIC: 'Cinematic photorealistic concept art of a fictional world, matte painting, dramatic natural light, high detail.',
+};
+export const WORLD_COVER_RULES =
+  'Wide establishing shot of the place itself — landscape, architecture, sky and atmosphere. No close-up faces; if people appear they are tiny distant silhouettes seen from behind. No real places\' landmarks or logos. No text, no letters, no watermark, no frame.';
+export function worldCoverPrompt(input: { prompt: string; style: 'ILLUSTRATED' | 'REALISTIC' }): string {
+  return [WORLD_COVER_STYLE[input.style], `The world: ${input.prompt.trim()}`, WORLD_COVER_RULES].join('\n');
+}

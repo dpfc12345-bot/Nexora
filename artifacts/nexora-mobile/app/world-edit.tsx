@@ -4,12 +4,11 @@ import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import {
-  USER_WORLD_COVERS, USER_WORLD_LIMITS,
-  type MyUserWorld, type UserWorld, type UserWorldCoverKey, type UserWorldDraftResponse, type UserWorldSaveResponse,
+  USER_WORLD_LIMITS,
+  type MyUserWorld, type UserWorld, type UserWorldDraftResponse, type UserWorldSaveResponse,
 } from '@nexora/shared';
-import { USER_WORLD_ART, userWorldCoverKey } from '@/components/UserWorldArt';
+import { WorldCoverPicker } from '@/components/WorldCoverPicker';
 import { WORLD_COPY } from '@/components/world-copy';
 import { WORLD_EDIT_COPY, WORLD_SECTIONS, type WorldSection } from '@/components/world-edit-copy';
 import { StatePanel, W } from '@/components/NexoraUI';
@@ -22,21 +21,21 @@ import { ApiError, apiRequest, queryClient } from '@/lib/query-client';
 type Pair = { name: string; about: string };
 type Term = { word: string; meaning: string };
 type Draft = {
-  cover?: UserWorldCoverKey; name: string; genre: string; tagline: string; tone: string; era: string; place: string;
+  coverUrl?: string; name: string; genre: string; tagline: string; tone: string; era: string; place: string;
   history: string; powers: string; society: string; premise: string; narration: string;
   places: Pair[]; groups: Pair[]; terms: Term[]; hooks: string[]; rules: string[]; avoid: string[];
 };
 type TextKey = 'name' | 'genre' | 'tagline' | 'tone' | 'era' | 'place' | 'history' | 'powers' | 'society' | 'premise' | 'narration';
 type PairKey = 'places' | 'groups';
 type LineKey = 'hooks' | 'rules' | 'avoid';
-type FieldKey = keyof Omit<Draft, 'cover'>;
+type FieldKey = keyof Omit<Draft, 'coverUrl'>;
 
 const EMPTY: Draft = {
   name: '', genre: '', tagline: '', tone: '', era: '', place: '', history: '', powers: '', society: '', premise: '', narration: '',
   places: [], groups: [], terms: [], hooks: [], rules: [], avoid: [],
 };
 const toDraft = (w: UserWorld): Draft => ({
-  ...(w.cover ? { cover: w.cover } : {}),
+  ...(w.coverUrl ? { coverUrl: w.coverUrl } : {}),
   name: w.name, genre: w.genre, tagline: w.tagline ?? '', tone: w.tone ?? '', era: w.era ?? '', place: w.place,
   history: w.history ?? '', powers: w.powers ?? '', society: w.society ?? '', premise: w.premise ?? '', narration: w.narration ?? '',
   places: w.places ?? [], groups: w.groups ?? [], terms: w.terms ?? [], hooks: w.hooks ?? [], rules: w.rules ?? [], avoid: w.avoid ?? [],
@@ -47,7 +46,7 @@ const toPartial = (d: Draft): Partial<UserWorld> => {
   const pairs = (list: Pair[]) => list.map((g) => ({ name: oneLine(g.name), about: oneLine(g.about) })).filter((g) => g.name && g.about);
   const lines = (list: string[]) => list.map(oneLine).filter(Boolean);
   const terms = d.terms.map((t) => ({ word: oneLine(t.word), meaning: oneLine(t.meaning) })).filter((t) => t.word && t.meaning);
-  const out: Partial<UserWorld> = { ...(d.cover ? { cover: d.cover } : {}) };
+  const out: Partial<UserWorld> = { ...(d.coverUrl ? { coverUrl: d.coverUrl } : {}) };
   for (const k of ['name', 'genre', 'tagline', 'tone', 'era'] as const) { const v = oneLine(d[k]); if (v) out[k] = v; }
   for (const k of ['place', 'history', 'powers', 'society', 'premise', 'narration'] as const) { const v = d[k].trim(); if (v) out[k] = v; }
   if ([...(out.name ?? '')].length < 2) delete out.name;
@@ -157,7 +156,7 @@ export default function WorldEditScreen() {
     setBusy('ai'); setAiNote(null);
     try {
       const keep = toPartial(d);
-      delete keep.cover;
+      delete keep.coverUrl;
       const res = await apiRequest<UserWorldDraftResponse>('/v1/worlds/draft', { method: 'POST', body: JSON.stringify({ idea: text.slice(0, 500), locale, ...(Object.keys(keep).length ? { keep } : {}) }) });
       if ('blocked' in res) { setAiNote({ text: res.blocked === 'minor' ? e.aiBlockedMinor : res.blocked === 'real_person' ? e.aiBlockedReal : e.aiFail, bad: true }); return; }
       const next = toDraft(res.data);
@@ -264,18 +263,8 @@ export default function WorldEditScreen() {
     basic: (
       <>
         {label('cover', c.cover)}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[row, { gap: 8 }]}>
-          {USER_WORLD_COVERS.map((k) => {
-            const on = userWorldCoverKey(id, d.cover) === k;
-            return (
-              <Pressable key={k} testID={`world-cover-${k}`} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${c.cover} ${k}`} onPress={() => set('cover', k)}
-                style={{ width: 112, height: 70, borderRadius: 12, overflow: 'hidden', borderWidth: 2, borderColor: on ? colors.primary : 'transparent' }}>
-                <Image source={USER_WORLD_ART[k]} style={StyleSheet.absoluteFill} contentFit="cover" />
-                {on ? <View style={{ position: 'absolute', right: 5, top: 5, backgroundColor: colors.primary, borderRadius: 10, padding: 2 }}><Ionicons name="checkmark" size={13} color={colors.primaryForeground} /></View> : null}
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        <WorldCoverPicker id={id} url={d.coverUrl} onChange={(u) => setD((old) => { const n = { ...old }; if (u) n.coverUrl = u; else delete n.coverUrl; return n; })}
+          describe={() => [d.name, d.genre, d.tagline, d.tone, d.era, d.place].map((x) => x.trim()).filter(Boolean).join('. ')} />
         {field('name', c.name, c.namePh, 30, { required: true })}
         {field('genre', c.genre, c.genrePh, 30, { required: true })}
         {field('tagline', c.tagline, c.taglinePh, 80)}

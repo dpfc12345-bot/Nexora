@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CREATOR_REPORT_REASONS } from './creator';
+import { CREATOR_IMAGE_MAX_CHARS, CREATOR_REPORT_REASONS } from './creator';
 
 /**
  * 사용자가 만드는 세계관 (설정집). 회원이 만들고, 자기 캐릭터에 붙여 쓰거나 공개해서 다른 사람도 쓰게 한다.
@@ -11,7 +11,12 @@ export const USER_WORLD_LIMITS = { perOwner: 20, groups: 12, rules: 12, places: 
 export const USER_WORLD_STATUSES = ['PRIVATE', 'PENDING', 'PUBLISHED', 'REJECTED'] as const;
 export type UserWorldStatus = (typeof USER_WORLD_STATUSES)[number];
 
-/** 세계관 대표 그림 (앱에 들어 있는 그림 중에서 고른다) */
+/**
+ * 세계관 대표 그림: 회원이 올린 사진(서버가 사내 AI 로 검사한 뒤 저장) 또는 AI 로 그린 그림.
+ * 서버가 이 회원에게 만들어 준 파일만 받는다 (`/v1/files/wcv-…`). 개발용 가짜 그림(`/v1/media/mock/…`)도 허용.
+ */
+export const userWorldCoverUrlSchema = z.string().max(200).regex(/^\/v1\/(files\/wcv-[a-z0-9-]+\.(jpg|png|webp)|media\/mock\/[A-Za-z0-9._%-]+\?[A-Za-z0-9=&_.%-]*)$/);
+/** 예전 방식(앱에 들어 있던 그림 중 고르기). 더 이상 고를 수 없고, 저장된 값은 무시한다 */
 export const USER_WORLD_COVERS = ['murim', 'neon', 'campus', 'castle', 'space', 'sea', 'forest', 'city'] as const;
 export type UserWorldCoverKey = (typeof USER_WORLD_COVERS)[number];
 
@@ -50,8 +55,10 @@ export const userWorldSchema = z.object({
   hooks: z.array(line(160).min(1)).max(USER_WORLD_LIMITS.hooks).optional(),
   /** 이 세계에 절대 나오면 안 되는 것 */
   avoid: z.array(line(80).min(1)).max(USER_WORLD_LIMITS.avoid).optional(),
-  /** 대표 그림 (고르지 않으면 앱이 세계관마다 하나를 정해 보여 준다) */
+  /** 예전 대표 그림 선택 (더 이상 쓰지 않음, 예전 저장값을 읽기 위해 남겨 둔다) */
   cover: z.enum(USER_WORLD_COVERS).optional(),
+  /** 대표 그림 (올린 사진 또는 AI 그림). 없으면 앱이 이름 색 배경을 보여 준다 */
+  coverUrl: userWorldCoverUrlSchema.optional(),
 }).strict();
 export type UserWorld = z.infer<typeof userWorldSchema>;
 
@@ -75,7 +82,7 @@ export type UserWorldSaveResponse = { world: MyUserWorld };
 
 /** 목록 카드 (공개된 세계관, 캐릭터 편집기의 선택 칩) */
 export interface UserWorldCard {
-  id: string; name: string; genre: string; tagline?: string; cover?: UserWorldCoverKey;
+  id: string; name: string; genre: string; tagline?: string; coverUrl?: string;
   author?: { id: string; name: string };
   /** 이 세계관을 쓰는 공개 캐릭터 수 */
   characters: number;
@@ -85,6 +92,19 @@ export interface UserWorldListResponse { worlds: UserWorldCard[]; /** 마켓의 
 export interface UserWorldDetailResponse { world: UserWorldPublic }
 
 export const userWorldReportSchema = z.object({ reason: z.enum(CREATOR_REPORT_REASONS), details: z.string().trim().max(500).optional() }).strict();
+
+/** 대표 그림 올리기: 사내 AI 가 사진을 검사한 뒤 저장한다 (실제 사람 사진·미성년으로 보이는 그림은 막힘) */
+export const userWorldCoverUploadSchema = z.object({
+  image: z.string().max(CREATOR_IMAGE_MAX_CHARS).regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/),
+  locale: z.enum(['ko', 'en', 'ja', 'zh', 'ar']).optional(),
+}).strict();
+/** AI 로 대표 그림 그리기 (이미지 업체, 크레딧 사용). description = 그릴 장면 (앱이 세계관 내용으로 채운다) */
+export const userWorldCoverGenerateSchema = z.object({
+  description: z.string().trim().min(3).max(600),
+  style: z.enum(['ILLUSTRATED', 'REALISTIC']).default('ILLUSTRATED'),
+  requestId: z.string().min(12).max(96).regex(/^[A-Za-z0-9_-]+$/),
+}).strict();
+export type UserWorldCoverResponse = { coverUrl: string; balance?: number } | { blocked: 'minor' | 'real_person' | 'failed' };
 
 // ── 어드민 ──
 export interface AdminUserWorld {

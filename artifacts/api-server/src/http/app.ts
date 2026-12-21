@@ -88,6 +88,7 @@ export function createApp({ env, llm, auth, google, guestPreview, people, media,
   app.use(internalNetworkOnly);
   // AI 작가 참고 이미지만 크게 받는다 (앱이 줄여서 보내는 이미지 1장). 나머지는 64kb.
   app.use('/v1/creator/image-read', express.json({ limit: '1600kb' }));
+  app.use('/v1/worlds/cover/upload', express.json({ limit: '1600kb' }));
   app.use(express.json({ limit: '64kb' }));
   if (guestPreview) app.use('/v1/guest', guestRouter(guestPreview, memory));
   if (video && (auth || guestPreview)) {
@@ -110,7 +111,7 @@ export function createApp({ env, llm, auth, google, guestPreview, people, media,
   }
   if (authors && auth) app.use('/v1/authors', authorsRouter(auth, authors, shorts?.store));
   if (worlds && (auth || guestPreview)) {
-    app.use('/v1/worlds', worldsRouter({ store: worlds, writer: createWorldWriter({ llm }), ...(authors ? { authors } : {}), ...(auth ? { auth } : {}), ...(guestPreview ? { guest: guestPreview } : {}) }));
+    app.use('/v1/worlds', worldsRouter({ store: worlds, writer: createWorldWriter({ llm }), ...(admin ? { covers: { readImage: createCreatorWriter({ llm }).readImage, uploadsDir: admin.uploadsDir, ...(media ? { media } : {}) } } : {}), ...(authors ? { authors } : {}), ...(auth ? { auth } : {}), ...(guestPreview ? { guest: guestPreview } : {}) }));
   }
   if (shorts && (auth || guestPreview)) {
     app.use('/v1/shorts', shortsRouter({

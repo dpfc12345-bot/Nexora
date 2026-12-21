@@ -222,7 +222,7 @@ function StudioInner() {
         {(myWorlds.data?.worlds ?? []).map((w) => (
           <Pressable key={w.id} testID={`studio-myworld-${w.id}`} accessibilityRole="button" accessibilityLabel={w.data.name} onPress={() => router.push(`/world-edit?id=${encodeURIComponent(w.id)}`)}
             style={({ pressed }) => [styles.worldCard, { borderColor: colors.glassLine, backgroundColor: colors.card, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
-            <UserWorldCover id={w.id} cover={w.data.cover} />
+            <UserWorldCover id={w.id} url={w.data.coverUrl} />
             <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11.5, fontWeight: W.semibold, textAlign: ta }}>{w.data.genre}</Text>
             <Text numberOfLines={2} style={{ color: colors.onImage, fontSize: 15, fontWeight: W.bold, marginTop: 3, textAlign: ta }}>{w.data.name}</Text>
             <Text numberOfLines={2} style={{ color: colors.onImageMuted, fontSize: 12, lineHeight: 16, marginTop: 4, textAlign: ta }}>{w.data.tagline || w.data.place}</Text>
@@ -332,7 +332,7 @@ function StudioInner() {
             {otherWorlds.map((w) => (
               <Pressable key={w.id} testID={`studio-uworld-${w.id}`} accessibilityRole="button" accessibilityLabel={w.name} onPress={() => router.push({ pathname: '/uworld/[id]', params: { id: w.id } })}
                 style={({ pressed }) => [styles.worldCard, { borderColor: colors.glassLine, backgroundColor: colors.card, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
-                <UserWorldCover id={w.id} cover={w.cover} />
+                <UserWorldCover id={w.id} url={w.coverUrl} />
                 <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11.5, fontWeight: W.semibold, textAlign: ta }}>{w.genre}</Text>
                 <Text numberOfLines={2} style={{ color: colors.onImage, fontSize: 15, fontWeight: W.bold, marginTop: 3, textAlign: ta }}>{w.name}</Text>
                 <Text numberOfLines={2} style={{ color: colors.onImageMuted, fontSize: 12, lineHeight: 16, marginTop: 4, textAlign: ta }}>{w.tagline ?? ''}</Text>
