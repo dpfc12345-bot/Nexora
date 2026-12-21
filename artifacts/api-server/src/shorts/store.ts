@@ -19,6 +19,7 @@ export interface ShortRow {
   reviewedAt: Date | null;
   reviewedBy: string | null;
   viewCount: number;
+  likeCount: number;
   createdAt: Date;
 }
 export type NewShort = Pick<ShortRow, 'jobId' | 'userId' | 'characterId' | 'characterName' | 'originOwnerKey' | 'title' | 'caption' | 'url' | 'aspectRatio' | 'durationSec'>;
@@ -41,6 +42,10 @@ export interface ShortStore {
   feed(take: number, cursor?: { at: Date; id: string }): Promise<ShortRow[]>;
   byUser(userId: string, take: number): Promise<ShortRow[]>;
   addView(id: string): Promise<number | null>;
+  /** 좋아요 켜기·끄기 (공개 중인 영상만). 이미 그 상태면 그대로 */
+  setLike(shortId: string, likerKey: string, on: boolean): Promise<{ likes: number; liked: boolean } | null>;
+  /** ids 가운데 이 사람이 좋아요한 것 */
+  likedOf(likerKey: string, ids: string[]): Promise<Set<string>>;
   report(shortId: string, reporterKey: string, reason: string, details: string | null): Promise<'ok' | 'already' | 'missing'>;
   severeOpenReports(shortId: string): Promise<number>;
   /** 공개 중인 영상을 심사 대기로 돌린다 (신고 누적) */
@@ -74,6 +79,23 @@ export function createShortStore(db: PrismaClient): ShortStore {
     async addView(id) {
       const n = await db.shortVideo.updateMany({ where: { id, status: 'PUBLISHED' }, data: { viewCount: { increment: 1 } } });
       return n.count ? (await db.shortVideo.findUnique({ where: { id }, select: { viewCount: true } }))?.viewCount ?? null : null;
+    },
+    async setLike(shortId, likerKey, on) {
+      return db.$transaction(async (tx) => {
+        const row = await tx.shortVideo.findFirst({ where: { id: shortId, status: 'PUBLISHED' }, select: { likeCount: true } });
+        if (!row) return null;
+        const changed = on
+          ? (await tx.shortLike.createMany({ data: [{ shortId, likerKey }], skipDuplicates: true })).count
+          : (await tx.shortLike.deleteMany({ where: { shortId, likerKey } })).count;
+        if (!changed) return { likes: row.likeCount, liked: on };
+        const next = await tx.shortVideo.update({ where: { id: shortId }, data: { likeCount: { increment: on ? 1 : -1 } }, select: { likeCount: true } });
+        return { likes: Math.max(0, next.likeCount), liked: on };
+      });
+    },
+    async likedOf(likerKey, ids) {
+      if (!ids.length) return new Set<string>();
+      const rows = await db.shortLike.findMany({ where: { likerKey, shortId: { in: ids } }, select: { shortId: true } });
+      return new Set(rows.map((r) => r.shortId));
     },
     async report(shortId, reporterKey, reason, details) {
       const row = await db.shortVideo.findFirst({ where: { id: shortId, status: 'PUBLISHED' }, select: { id: true } });
@@ -121,6 +143,7 @@ export function createInMemoryShortStore(deps: { emailOf?: (userId: string) => s
   const rows = new Map<string, ShortRow>();
   type Rep = { id: string; shortId: string; reporterKey: string; reason: string; details: string | null; status: string; note: string | null; createdAt: Date };
   const reports: Rep[] = [];
+  const likes = new Set<string>();
   let seq = 0;
   let clock = Date.now();
   const tick = () => new Date(++clock);
@@ -134,7 +157,7 @@ export function createInMemoryShortStore(deps: { emailOf?: (userId: string) => s
         rows.set(old.id, next);
         return next;
       }
-      const row: ShortRow = { id: `s${String(++seq).padStart(4, '0')}`, ...input, status: 'PENDING', reviewNote: null, reviewedAt: null, reviewedBy: null, viewCount: 0, createdAt: tick() };
+      const row: ShortRow = { id: `s${String(++seq).padStart(4, '0')}`, ...input, status: 'PENDING', reviewNote: null, reviewedAt: null, reviewedBy: null, viewCount: 0, likeCount: 0, createdAt: tick() };
       rows.set(row.id, row);
       return row;
     },
@@ -158,6 +181,17 @@ export function createInMemoryShortStore(deps: { emailOf?: (userId: string) => s
       rows.set(id, { ...r, viewCount: r.viewCount + 1 });
       return r.viewCount + 1;
     },
+    async setLike(shortId, likerKey, on) {
+      const r = rows.get(shortId);
+      if (!r || r.status !== 'PUBLISHED') return null;
+      const key = `${shortId} ${likerKey}`;
+      if (likes.has(key) === on) return { likes: r.likeCount, liked: on };
+      if (on) likes.add(key); else likes.delete(key);
+      const likeCount = Math.max(0, r.likeCount + (on ? 1 : -1));
+      rows.set(shortId, { ...r, likeCount });
+      return { likes: likeCount, liked: on };
+    },
+    likedOf: async (likerKey, ids) => new Set(ids.filter((id) => likes.has(`${id} ${likerKey}`))),
     async report(shortId, reporterKey, reason, details) {
       if (rows.get(shortId)?.status !== 'PUBLISHED') return 'missing';
       if (reports.some((x) => x.shortId === shortId && x.reporterKey === reporterKey)) return 'already';

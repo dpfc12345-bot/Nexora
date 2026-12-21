@@ -374,7 +374,7 @@ export function adminRouter(auth: AuthDependencies, deps: AdminDependencies): Ro
     const rows = await deps.shorts.adminList({ ...(status ? { status } : {}), take: 200 });
     const shorts: AdminShort[] = rows.map((r) => ({
       id: r.id, title: r.title, caption: r.caption, url: r.url, aspectRatio: r.aspectRatio, durationSec: r.durationSec, status: r.status as ShortStatus,
-      reviewNote: r.reviewNote, reviewedBy: r.reviewedBy, reviewedAt: r.reviewedAt?.toISOString() ?? null, views: r.viewCount, createdAt: r.createdAt.toISOString(),
+      reviewNote: r.reviewNote, reviewedBy: r.reviewedBy, reviewedAt: r.reviewedAt?.toISOString() ?? null, views: r.viewCount, likes: r.likeCount, createdAt: r.createdAt.toISOString(),
       characterId: r.characterId, characterName: r.characterName, ownerEmail: r.ownerEmail, usesOthersCharacter: !!r.originOwnerKey, prompt: r.prompt, openReports: r.openReports,
     }));
     res.json({ shorts });

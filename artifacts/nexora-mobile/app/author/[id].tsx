@@ -181,7 +181,7 @@ export default function AuthorScreen() {
                         <View pointerEvents="none" style={styles.play}><Ionicons name="play" size={18} color="#fff" /></View>
                       </View>
                       <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 13, fontWeight: W.semibold, marginTop: 6, textAlign: ta }}>{s.title}</Text>
-                      <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 2, textAlign: ta }}>{s.character.name} · {sc.views(s.views)}</Text>
+                      <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 2, textAlign: ta }}>{s.character.name} · {sc.views(s.views)} · ♥ {s.likes.toLocaleString()}</Text>
                     </Pressable>
                   );
                 })}

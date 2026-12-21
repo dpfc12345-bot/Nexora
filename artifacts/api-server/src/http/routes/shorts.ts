@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { Router, type Request } from 'express';
+import { Router, type Request, type Response } from 'express';
 import {
   CUSTOM_CHARACTER_PREFIX, SHORT_LIMITS, shortReportSchema, shortSubmitSchema,
-  type AuthorRef, type MyShort, type MyShortsResponse, type ShortFeedResponse, type ShortItem, type ShortReportResponse, type ShortStatus, type ShortSubmitResponse, type ShortViewResponse,
+  type AuthorRef, type MyShort, type MyShortsResponse, type ShortFeedResponse, type ShortItem, type ShortReportResponse, type ShortStatus, type ShortSubmitResponse, type ShortViewResponse, type ShortLikeResponse,
 } from '@nexora/shared';
 import type { AuthorStore } from '../../authors/store';
 import { findCharacter } from '../../content/state';
@@ -29,19 +29,20 @@ const SEVERE_HOLD_AT = 3;
 /** 같은 사람이 같은 영상을 다시 봐도 이 시간 안에는 조회수를 올리지 않는다 */
 const VIEW_WINDOW_MS = 6 * 60 * 60 * 1000;
 
-export async function toShortItems(rows: ShortRow[], authors?: AuthorStore): Promise<ShortItem[]> {
+/** liked: 지금 보는 사람이 좋아요한 영상 id */
+export async function toShortItems(rows: ShortRow[], authors?: AuthorStore, liked: Set<string> = new Set()): Promise<ShortItem[]> {
   const refs = authors ? await authors.refsForUsers([...new Set(rows.map((r) => r.userId))]).catch(() => new Map<string, AuthorRef>()) : new Map<string, AuthorRef>();
   return rows.map((r) => {
     const author = refs.get(r.userId);
     return {
-      id: r.id, title: r.title, ...(r.caption ? { caption: r.caption } : {}), url: r.url, aspectRatio: r.aspectRatio, durationSec: r.durationSec, views: r.viewCount,
+      id: r.id, title: r.title, ...(r.caption ? { caption: r.caption } : {}), url: r.url, aspectRatio: r.aspectRatio, durationSec: r.durationSec, views: r.viewCount, likes: r.likeCount, liked: liked.has(r.id),
       character: { id: r.characterId, name: r.characterName }, ...(author ? { author } : {}), publishedAt: (r.reviewedAt ?? r.createdAt).toISOString(),
     };
   });
 }
 const toMine = (r: ShortRow): MyShort => ({
   id: r.id, jobId: r.jobId, title: r.title, ...(r.caption ? { caption: r.caption } : {}), status: r.status as ShortStatus,
-  ...(r.reviewNote && r.status !== 'PUBLISHED' ? { reviewNote: r.reviewNote } : {}), views: r.viewCount, createdAt: r.createdAt.toISOString(),
+  ...(r.reviewNote && r.status !== 'PUBLISHED' ? { reviewNote: r.reviewNote } : {}), views: r.viewCount, likes: r.likeCount, createdAt: r.createdAt.toISOString(),
 });
 
 /**
@@ -51,6 +52,8 @@ const toMine = (r: ShortRow): MyShort => ({
  *   POST   /v1/shorts                게재 신청 (회원, 내 완성 영상만) → 심사 대기
  *   DELETE /v1/shorts/:id            내 게재 내리기
  *   POST   /v1/shorts/:id/view       조회 1회 (같은 사람은 6시간에 한 번)
+ *   PUT    /v1/shorts/:id/like       좋아요 (회원·게스트 체험, 한 사람 한 번)
+ *   DELETE /v1/shorts/:id/like       좋아요 취소
  *   POST   /v1/shorts/:id/report     신고 (한 사람 한 번)
  */
 export function shortsRouter({ store, videoJobs, creator, authors, keepStored, ...ownerDeps }: ShortsRouteDeps): Router {
@@ -68,8 +71,10 @@ export function shortsRouter({ store, videoJobs, creator, authors, keepStored, .
     const rows = await store.feed(SHORT_LIMITS.pageSize + 1, m ? { at: new Date(Number(m[1])), id: m[2]! } : undefined);
     const page = rows.slice(0, SHORT_LIMITS.pageSize);
     const last = page.at(-1);
+    const owner = await ownerOf(req).catch(() => null);
+    const liked = owner ? await store.likedOf(`${owner.kind}:${owner.id}`, page.map((r) => r.id)) : new Set<string>();
     const body: ShortFeedResponse = {
-      shorts: await toShortItems(page, authors),
+      shorts: await toShortItems(page, authors, liked),
       ...(rows.length > SHORT_LIMITS.pageSize && last?.reviewedAt ? { nextCursor: `${last.reviewedAt.getTime()}_${last.id}` } : {}),
     };
     return res.json(body);
@@ -157,6 +162,18 @@ export function shortsRouter({ store, videoJobs, creator, authors, keepStored, .
     const body: ShortViewResponse = { views };
     return res.json(body);
   });
+
+  const like = (on: boolean) => async (req: Request, res: Response) => {
+    if (rejectCrossSite(req, res)) return;
+    const owner = await ownerOf(req);
+    if (!owner) return sendError(res, 401, 'SESSION_REQUIRED', 'Sign in or start a guest preview first.');
+    const out = await store.setLike(String(req.params.id).slice(0, 40), `${owner.kind}:${owner.id}`, on);
+    if (!out) return sendError(res, 404, 'NOT_FOUND', 'Video not found.');
+    const body: ShortLikeResponse = out;
+    return res.json(body);
+  };
+  router.put('/:id/like', rateLimitPerMinute(60), like(true));
+  router.delete('/:id/like', rateLimitPerMinute(60), like(false));
 
   router.post('/:id/report', rateLimitPerMinute(10), async (req, res) => {
     if (!req.is('application/json')) return sendError(res, 415, 'JSON_REQUIRED', 'Send this request as JSON.');

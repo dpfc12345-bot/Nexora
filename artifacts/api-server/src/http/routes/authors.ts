@@ -78,7 +78,11 @@ export function authorsRouter(auth: AuthDependencies, store: AuthorStore, shorts
         following: userId && !isMine ? await store.isFollowing(row.id, userId) : false,
         mine: isMine, ...(row.hidden ? { hidden: true } : {}),
         characters: row.hidden ? [] : publicCardsByOwner(`user:${row.userId}`),
-        shorts: row.hidden || !shorts ? [] : await toShortItems(await shorts.byUser(row.userId, 60)),
+        shorts: row.hidden || !shorts ? [] : await (async () => {
+          const list = await shorts.byUser(row.userId, 60);
+          const liked = userId ? await shorts.likedOf(`user:${userId}`, list.map((r) => r.id)) : undefined;
+          return toShortItems(list, undefined, liked);
+        })(),
         worlds: row.hidden ? [] : (await toWorldCards(publishedUserWorlds().filter((w) => w.userId === row.userId))).map(({ author: _a, ...w }) => w),
       },
     };

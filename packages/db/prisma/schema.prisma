@@ -578,9 +578,12 @@ model ShortVideo {
   reviewedAt    DateTime? @db.Timestamptz(3)
   reviewedBy    String?  @db.VarChar(64)
   viewCount     Int      @default(0)
+  /// 좋아요 수 (short_likes 와 함께 바뀐다)
+  likeCount     Int      @default(0)
   createdAt     DateTime @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime @updatedAt @db.Timestamptz(3)
   reports       ShortReport[]
+  likes         ShortLike[]
 
   @@index([status, reviewedAt])
   @@index([userId, createdAt])
@@ -605,6 +608,19 @@ model ShortReport {
   @@unique([shortId, reporterKey])
   @@index([status, createdAt])
   @@map("short_reports")
+}
+
+/// 숏츠 좋아요: 한 사람(회원·게스트 체험) 한 번
+model ShortLike {
+  shortId   String
+  short     ShortVideo @relation(fields: [shortId], references: [id], onDelete: Cascade)
+  /// user:<id> | guest:<id>
+  likerKey  String     @db.VarChar(80)
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@id([shortId, likerKey])
+  @@index([likerKey, createdAt])
+  @@map("short_likes")
 }
 
 // 사용자가 만든 세계관 (설정집). 회원만. id 는 앱이 만든 uw-… (기본 세계관 id 와 겹치지 않는다).

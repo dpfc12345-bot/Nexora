@@ -3,7 +3,7 @@ import { ActivityIndicator, FlatList, Modal, Platform, Pressable, StyleSheet, Te
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { CREATOR_REPORT_REASONS, CUSTOM_CHARACTER_PREFIX, type CreatorReportReason, type ShortFeedResponse, type ShortItem, type ShortReportResponse, type ShortViewResponse } from '@nexora/shared';
+import { CREATOR_REPORT_REASONS, CUSTOM_CHARACTER_PREFIX, type CreatorReportReason, type ShortFeedResponse, type ShortItem, type ShortLikeResponse, type ShortReportResponse, type ShortViewResponse } from '@nexora/shared';
 import { SHORTS_COPY } from '@/components/shorts-copy';
 import { StatePanel, W } from '@/components/NexoraUI';
 import { FeedVideo } from '@/components/VideoPlayer';
@@ -32,6 +32,24 @@ export function ShortsFeed({ focused = true, firstId }: { focused?: boolean; fir
   const [active, setActive] = useState(0);
   const [muted, setMuted] = useState(true);
   const [reporting, setReporting] = useState<ShortItem | null>(null);
+  const [notice, setNotice] = useState('');
+  const liking = useRef(new Set<string>());
+  // 좋아요: 먼저 화면에 반영하고, 실패하면 되돌린다
+  const toggleLike = useCallback((item: ShortItem) => {
+    if (liking.current.has(item.id)) return;
+    liking.current.add(item.id);
+    const on = !item.liked;
+    const patch = (liked: boolean, likes: number) => setItems((old) => old.map((s) => (s.id === item.id ? { ...s, liked, likes } : s)));
+    patch(on, Math.max(0, item.likes + (on ? 1 : -1)));
+    apiRequest<ShortLikeResponse>(`/v1/shorts/${encodeURIComponent(item.id)}/like`, { method: on ? 'PUT' : 'DELETE' })
+      .then((res) => patch(res.liked, res.likes))
+      .catch((e: unknown) => {
+        patch(item.liked, item.likes);
+        setNotice(e instanceof ApiError && e.status === 401 ? c.signInFirst : c.fail);
+        setTimeout(() => setNotice(''), 2500);
+      })
+      .finally(() => liking.current.delete(item.id));
+  }, [c]);
   const counted = useRef(new Set<string>());
   // 피드 칸 크기. 웹에서는 onLayout 이 오지 않는 경우가 있어 직접 잰다 (창 크기를 바꿔도 다시 잰다)
   const boxRef = useRef<React.ComponentRef<typeof View>>(null);
@@ -135,6 +153,12 @@ export function ShortsFeed({ focused = true, firstId }: { focused?: boolean; fir
                   </Pressable>
                   <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.75)']} style={styles.shade} />
                   <View pointerEvents="box-none" style={[styles.side, isRTL ? { left: 10 } : { right: 10 }]}>
+                    <Pressable testID={`short-like-${item.id}`} accessibilityRole="button" accessibilityState={{ selected: item.liked }} accessibilityLabel={item.liked ? c.unlike : c.like} onPress={() => toggleLike(item)} style={styles.likeBtn}>
+                      <View style={styles.round}>
+                        <Ionicons name={item.liked ? 'heart' : 'heart-outline'} size={22} color={item.liked ? '#ff4d7d' : '#fff'} />
+                      </View>
+                      <Text testID={`short-likes-${item.id}`} style={styles.likeCount}>{item.likes.toLocaleString()}</Text>
+                    </Pressable>
                     <Pressable testID={`short-sound-${item.id}`} accessibilityRole="button" accessibilityLabel={muted ? c.soundOn : c.soundOff} onPress={() => setMuted((m) => !m)} style={styles.round}>
                       <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={20} color="#fff" />
                     </Pressable>
@@ -165,6 +189,7 @@ export function ShortsFeed({ focused = true, firstId }: { focused?: boolean; fir
           }}
         />
       ) : null}
+      {notice ? <View pointerEvents="none" style={styles.notice}><Text testID="short-notice" accessibilityLiveRegion="polite" style={{ color: '#fff', fontSize: 13 }}>{notice}</Text></View> : null}
       <ReportSheet endpoint={reporting ? `/v1/shorts/${encodeURIComponent(reporting.id)}/report` : null} onClose={() => setReporting(null)} />
     </View>
   );
@@ -230,7 +255,10 @@ export function ReportSheet({ endpoint, onClose, alreadyText }: { endpoint: stri
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   shade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 240 },
-  side: { position: 'absolute', bottom: 120, gap: 12 },
+  side: { position: 'absolute', bottom: 120, gap: 12, alignItems: 'center' },
+  likeBtn: { alignItems: 'center', gap: 3 },
+  likeCount: { color: '#fff', fontSize: 12, fontWeight: W.semibold, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 },
+  notice: { position: 'absolute', top: 16, alignSelf: 'center', backgroundColor: 'rgba(0,0,0,0.75)', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
   round: { width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' },
   info: { position: 'absolute', bottom: 18 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 190, backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },

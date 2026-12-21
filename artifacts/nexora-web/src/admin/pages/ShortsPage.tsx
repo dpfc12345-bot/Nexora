@@ -61,7 +61,7 @@ function Videos({ status }: { status: ShortStatus }) {
               </div>
               <div className="adm-small adm-muted">
                 {s.ownerEmail} · 캐릭터 {s.characterName} ({s.characterId}) · {s.durationSec}초 · {s.aspectRatio}
-                <br />신청 {formatDate(s.createdAt, true)}{s.status === 'PUBLISHED' ? ` · 조회 ${s.views.toLocaleString()}` : ''}
+                <br />신청 {formatDate(s.createdAt, true)}{s.status === 'PUBLISHED' ? ` · 조회 ${s.views.toLocaleString()} · 좋아요 ${s.likes.toLocaleString()}` : ''}
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {s.usesOthersCharacter ? <span className="adm-badge adm-badge--neutral">다른 작가의 캐릭터 사용</span> : null}

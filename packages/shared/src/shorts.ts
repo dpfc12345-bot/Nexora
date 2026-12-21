@@ -24,6 +24,9 @@ export interface ShortItem {
   aspectRatio: string;
   durationSec: number;
   views: number;
+  likes: number;
+  /** 지금 보는 사람이 좋아요를 눌렀는지 (세션이 있을 때만 true 가 될 수 있다) */
+  liked: boolean;
   character: { id: string; name: string };
   /** 올린 작가 (작가 페이지가 있고 숨겨지지 않은 경우) */
   author?: { id: string; name: string };
@@ -33,11 +36,12 @@ export interface ShortFeedResponse { shorts: ShortItem[]; nextCursor?: string }
 
 /** 내가 게재 신청한 영상 (상태·반려 사유 포함) */
 export interface MyShort {
-  id: string; jobId: string; title: string; caption?: string; status: ShortStatus; reviewNote?: string; views: number; createdAt: string;
+  id: string; jobId: string; title: string; caption?: string; status: ShortStatus; reviewNote?: string; views: number; likes: number; createdAt: string;
 }
 export interface MyShortsResponse { shorts: MyShort[] }
 export type ShortSubmitResponse = { short: MyShort };
 export interface ShortViewResponse { views: number }
+export interface ShortLikeResponse { likes: number; liked: boolean }
 
 export const shortReportSchema = z.object({ reason: z.enum(CREATOR_REPORT_REASONS), details: z.string().trim().max(500).optional() }).strict();
 export type ShortReportResponse = { ok: true; already?: boolean };
@@ -45,7 +49,7 @@ export type ShortReportResponse = { ok: true; already?: boolean };
 // ── 어드민 ──
 export interface AdminShort {
   id: string; title: string; caption: string | null; url: string; aspectRatio: string; durationSec: number; status: ShortStatus;
-  reviewNote: string | null; reviewedBy: string | null; reviewedAt: string | null; views: number; createdAt: string;
+  reviewNote: string | null; reviewedBy: string | null; reviewedAt: string | null; views: number; likes: number; createdAt: string;
   characterId: string; characterName: string; ownerEmail: string;
   /** 다른 사람의 공개 캐릭터로 만든 영상 */
   usesOthersCharacter: boolean;

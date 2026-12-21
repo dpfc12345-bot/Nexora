@@ -72,7 +72,7 @@ export function ShortPublishRow({ jobId, defaultTitle, mine, member }: { jobId: 
           <Ionicons name={mine.status === 'PUBLISHED' ? 'earth' : mine.status === 'REJECTED' ? 'close-circle-outline' : 'time-outline'} size={12} color={tone} />
           <Text style={{ color: tone, fontSize: 11.5, fontWeight: W.bold }}>{c.status[mine.status]}</Text>
         </View>
-        {mine.status === 'PUBLISHED' ? <Text style={{ color: colors.mutedForeground, fontSize: 11.5 }}>{c.views(mine.views)}</Text> : null}
+        {mine.status === 'PUBLISHED' ? <Text style={{ color: colors.mutedForeground, fontSize: 11.5 }}>{c.views(mine.views)} · ♥ {mine.likes.toLocaleString()}</Text> : null}
       </View>
       {mine.status === 'REJECTED' && mine.reviewNote ? <Text numberOfLines={3} style={{ color: colors.mutedForeground, fontSize: 11.5, lineHeight: 16, textAlign: ta }}>{c.rejectedWhy(mine.reviewNote)}</Text> : null}
       {confirm ? (

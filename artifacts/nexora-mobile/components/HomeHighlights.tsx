@@ -61,7 +61,7 @@ export function ShortsStrip() {
                 <View style={styles.playMark}><Ionicons name="play" size={14} color="#fff" /></View>
                 <View style={styles.cardText}>
                   <Text numberOfLines={2} style={{ color: '#fff', fontSize: 13, fontWeight: W.bold, textAlign: ta }}>{s.title}</Text>
-                  <Text numberOfLines={1} style={{ color: 'rgba(255,255,255,0.8)', fontSize: 11, marginTop: 2, textAlign: ta }}>{s.character.name} · {sc.views(s.views)}</Text>
+                  <Text numberOfLines={1} style={{ color: 'rgba(255,255,255,0.8)', fontSize: 11, marginTop: 2, textAlign: ta }}>{s.character.name} · {sc.views(s.views)} · ♥ {s.likes.toLocaleString()}</Text>
                 </View>
               </Pressable>
             );

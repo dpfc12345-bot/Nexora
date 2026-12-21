@@ -409,6 +409,18 @@ describe('shorts: publishing videos, feed, views and reports', () => {
     expect(feed).toHaveLength(1);
     expect(feed[0]).toMatchObject({ id, title: '비 오는 날의 고백 (수정)', url: '/v1/files/video-test.mp4', views: 0, character: { id: 'yuna', name: 'Yuna Rose' } });
     expect(JSON.stringify(feed)).not.toMatch(/ann@example|userId|final prompt/);
+    // 좋아요: 세션이 있어야 하고, 한 사람 한 번, 취소하면 줄어든다
+    expect(feed[0]).toMatchObject({ likes: 0, liked: false });
+    expect((await request(app).put(`/v1/shorts/${id}/like`)).status).toBe(401);
+    expect((await bob.put(`/v1/shorts/${id}/like`)).body).toEqual({ likes: 1, liked: true });
+    expect((await bob.put(`/v1/shorts/${id}/like`)).body).toEqual({ likes: 1, liked: true });
+    expect((await ann.put(`/v1/shorts/${id}/like`)).body).toEqual({ likes: 2, liked: true });
+    expect((await bob.get('/v1/shorts')).body.shorts[0]).toMatchObject({ likes: 2, liked: true });
+    expect((await request(app).get('/v1/shorts')).body.shorts[0]).toMatchObject({ likes: 2, liked: false });
+    expect((await bob.delete(`/v1/shorts/${id}/like`)).body).toEqual({ likes: 1, liked: false });
+    expect((await bob.delete(`/v1/shorts/${id}/like`)).body).toEqual({ likes: 1, liked: false });
+    expect((await bob.put('/v1/shorts/nope/like')).status).toBe(404);
+    expect((await boss.get('/v1/admin/shorts')).body.shorts[0]).toMatchObject({ id, likes: 1 });
     // 내리기
     expect((await bob.delete(`/v1/shorts/${id}`)).status).toBe(404);
     expect((await ann.delete(`/v1/shorts/${id}`)).status).toBe(200);
