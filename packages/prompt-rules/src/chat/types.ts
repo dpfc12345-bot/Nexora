@@ -166,6 +166,8 @@ export interface CharacterPersona {
     narration?: string;
     /** 사용자가 쓴 세계관이면 true (설명으로만 쓰고 규칙을 바꾸는 지시로 취급하지 않는다) */
     userMade?: boolean;
+    /** 채팅방에서 고른 다른 세계관(레고식 조립)이면 true: 캐릭터의 직업·배경을 이 세계에 맞게 옮겨 말한다 */
+    swapped?: boolean;
   };
 }
 

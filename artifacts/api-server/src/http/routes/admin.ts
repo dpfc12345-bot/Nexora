@@ -310,6 +310,8 @@ export function adminRouter(auth: AuthDependencies, deps: AdminDependencies): Ro
     if (!current) return sendError(res, 404, 'NOT_FOUND', 'Character not found.');
     // 게스트 체험 세션의 캐릭터는 공개하지 않는다 (책임질 계정이 없다)
     if (status === 'PUBLISHED' && !current.userId) return sendError(res, 409, 'OWNER_NOT_MEMBER', 'Only characters made by signed-in members can be published.');
+    // 창작자가 공개 신청하지 않은 캐릭터는 공개하지 않는다 (공개 신청 때 하는 미성년·실존 인물 검사를 건너뛰지 않게)
+    if (status === 'PUBLISHED' && current.status === 'PRIVATE') return sendError(res, 409, 'NOT_SUBMITTED', 'The creator has not submitted this character for review.');
     const updated = await deps.creator.review(id, { status, reviewNote: note || null, reviewedBy: adminOf(res).email, version, ...(rating ? { rating } : {}) });
     if (!updated) return sendError(res, 409, 'CHANGED_SINCE_VIEWED', 'The creator changed this character after you opened it. Reload and review the latest version.');
     await refreshPublished(deps.creator);

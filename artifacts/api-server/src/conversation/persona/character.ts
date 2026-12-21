@@ -88,7 +88,9 @@ export function characterPersona(
   // 한국어 대화는 한국어 설명을 넘겨 이름·지명 표기를 화면과 맞춘다 (예: 잭스 카터, 네온 하버).
   const c = localizeCharacter(raw, locale ?? 'en');
   // 채팅방에서 고른 세계관이 있으면 그 세계관의 사람으로 (없으면 원래 세계관)
-  const world = worldOf(context?.worldId ?? raw.worldId, locale, 'own');
+  const swapped = !!context?.worldId && context.worldId !== raw.worldId;
+  const picked = worldOf(context?.worldId ?? raw.worldId, locale, 'own');
+  const world = picked && swapped ? { ...picked, swapped: true } : picked;
   const w = world;
   return {
     id: c.id,
@@ -118,7 +120,8 @@ export function characterPersona(
  * 캐릭터 '설명'으로만 쓰인다. 정직성·안전 규칙은 composer 가 항상 서버 쪽 문구로 덧붙인다.
  */
 function customPersona(id: string, c: CustomCharacter, locale?: string, context?: PersonaContext): CharacterPersona {
-  const world = context?.worldId ? worldOf(context.worldId, locale, 'own') : worldOf(c.worldId, locale, context?.worldAccess ?? 'public');
+  const pickedWorld = context?.worldId ? worldOf(context.worldId, locale, 'own') : worldOf(c.worldId, locale, context?.worldAccess ?? 'public');
+  const world = pickedWorld && context?.worldId && context.worldId !== c.worldId ? { ...pickedWorld, swapped: true } : pickedWorld;
   // 서사: 채팅방에서 고른 것, 없으면 첫 번째. 서사의 첫 장면이 있으면 그것이 첫 대사를 대신한다.
   const scenario = c.scenarios?.find((s) => s.id === context?.scenarioId) ?? c.scenarios?.[0];
   const openingLine = scenario?.opening || c.openingLine;

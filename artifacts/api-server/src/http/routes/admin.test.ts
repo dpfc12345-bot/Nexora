@@ -657,6 +657,14 @@ describe('user-made worlds', () => {
     expect(inWorld.world).toMatchObject({ name: '청운 무림', userMade: true });
     expect(inWorld.home).toBe('청운 무림');
     expect(inWorld.name).toBe(yuna.name);
+    // 다른 세계관에 넣었으면: 직업·배경을 그 세계에 맞게 옮겨 말하라는 규칙이 들어간다 (원래 세계관이면 없다)
+    expect(inWorld.world?.swapped).toBe(true);
+    const inspect = (c: typeof yuna) => createConversationOrchestrator(new MockAdapter(), { contentLevel: 'standard' }).inspect([{ role: 'user', content: '안녕' }], { mode: 'caring', character: c, appLocale: 'ko' }).system;
+    expect(inspect(inWorld)).toContain('has always lived in this world');
+    expect(inspect(inWorld)).toContain('Never mention anything that does not exist in this world');
+    expect(inspect(yuna)).not.toContain('has always lived in this world');
+    const nova = characterPersona('nova', 'ko');
+    if (nova?.world) expect(inspect(nova)).not.toContain('has always lived in this world');
     // 기본 세계관으로도 갈아 끼울 수 있다
     expect(characterPersona('yuna', 'ko', undefined, { worldId: 'neon-harbor' })!.world?.name).toBe('네온 하버');
     // 내가 만든 캐릭터도: 시트의 세계관 대신 채팅방에서 고른 세계관
@@ -670,6 +678,20 @@ describe('user-made worlds', () => {
     expect(worldUses('CHAT_REPLY', `user:${annId}`, 'uw-aaaaaaaaaaaa', 'yuna')).toEqual([]);
     expect(worldUses('CHAT_REPLY', 'user:bob', 'neon-harbor', 'yuna')).toEqual([]);
     expect(worldUses('CHAT_REPLY', 'user:bob', undefined, 'yuna')).toEqual([]);
+  });
+
+  it('an admin cannot publish a character the creator never submitted', async () => {
+    const ctx = await setup();
+    const { login, creator } = ctx;
+    const ann = await login('ann@example.com');
+    expect((await ann.put('/v1/creator/characters/my-nosub01').send({ data: sheet })).status).toBeLessThan(300);
+    const boss = await login('boss@example.com');
+    const res = await boss.post('/v1/admin/creator/my-nosub01/review').send({ status: 'PUBLISHED', version: 1 });
+    expect([res.status, res.body.error.code]).toEqual([409, 'NOT_SUBMITTED']);
+    expect((await creator.adminGet('my-nosub01'))?.status).toBe('PRIVATE');
+    // 공개 신청한 뒤에는 승인할 수 있다
+    await creator.setStatus({ kind: 'user', id: ctx.auth.users.get('ann@example.com')!.id }, 'my-nosub01', 'PENDING', { visibility: 'PUBLIC' } as never);
+    expect((await boss.post('/v1/admin/creator/my-nosub01/review').send({ status: 'PUBLISHED', version: 1 })).status).toBe(200);
   });
 
   it('reports hide a world after several severe reports and an admin can take it down', async () => {
