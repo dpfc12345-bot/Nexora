@@ -1,14 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Ionicons } from '@expo/vector-icons';
-import { QA_CHAT_LIMITS, localizeCharacter, nextStoryId, unlockedStoryIds, type CreatorBranch } from '@nexora/shared';
+import { QA_CHAT_LIMITS, localizeCharacter, nextStoryId, unlockedStoryIds, type CreatorBranch, worldCopy } from '@nexora/shared';
 import { useCharacterQuery, usePublicCreatorQuery } from '@/lib/api-hooks';
 import { chatVideos, useChat } from '@/contexts/ChatContext';
 import { AUTHOR_COPY } from '@/components/author-copy';
+import { WORLD_COPY } from '@/components/world-copy';
+import { useMyWorldsQuery, usePublicWorldsQuery } from '@/lib/api-hooks';
 import { isMyCharacterId, mySnapshot, publicSnapshot, useMyCharacters } from '@/contexts/MyCharactersContext';
 import { pick, useLocale } from '@/contexts/LocaleContext';
 import { useColors } from '@/hooks/useColors';
@@ -16,6 +18,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Avatar, Chip, Portrait, StatePanel, W } from '@/components/NexoraUI';
 import { mediaUri } from '@/lib/media';
 import { useContent } from '@/contexts/ContentContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { MessageText } from '@/components/MessageText';
 import { TypingText } from '@/components/TypingText';
 import { VideoBubble, VideoSheet, useVideoPolling, useVideoRestore, videoOpenLabel } from '@/components/ChatVideo';
@@ -55,6 +58,22 @@ export default function ChatScreen() {
   const openedAt = useRef(Date.now());
   const ko = locale === 'ko';
   const authorCopy = pick(locale, AUTHOR_COPY);
+  // 레고식 조립: 채팅을 시작할 때 고를 수 있는 세계관 (기본 세계관 + 내 세계관 + 공개된 크리에이터 세계관)
+  const wcopy = pick(locale, WORLD_COPY);
+  const { worlds: catalogWorlds } = useContent();
+  const { user: authUser } = useAuth();
+  const myWorldsQuery = useMyWorldsQuery(!!authUser);
+  const publicWorldsQuery = usePublicWorldsQuery();
+  const playWorlds = useMemo(() => {
+    const mineList = (myWorldsQuery.data?.worlds ?? []).filter((w) => w.status !== 'REJECTED').map((w) => ({ id: w.id, name: w.data.name }));
+    const seen = new Set(mineList.map((w) => w.id));
+    return [
+      ...mineList,
+      ...(publicWorldsQuery.data?.worlds ?? []).filter((w) => !seen.has(w.id)).slice(0, 12).map((w) => ({ id: w.id, name: w.name })),
+      ...catalogWorlds.map((w) => ({ id: w.id, name: worldCopy(w, locale).name })),
+    ];
+  }, [myWorldsQuery.data, publicWorldsQuery.data, catalogWorlds, locale]);
+  const playWorldName = playWorlds.find((w) => w.id === thread?.worldId)?.name;
   const ta = isRTL ? 'right' as const : 'left' as const;
   const row = isRTL ? styles.rowRTL : styles.row;
   const copy = pick(locale, { ar: {
@@ -252,6 +271,17 @@ export default function ChatScreen() {
           {episodic && stories.some((_, i) => !storyUnlocked(i)) ? <Text style={{ color: colors.mutedForeground, fontSize: 11.5, textAlign: ta }}>🔒 {ex.ep.locked}</Text> : null}
         </View>
       ) : null}
+      {thread && !turns.some((t) => t.role === 'user') ? (
+        <View testID="chat-world-picker" style={{ marginTop: 14, gap: 6 }}>
+          <Text style={{ color: colors.foreground, fontSize: 13.5, fontWeight: W.bold, textAlign: ta }}>{wcopy.playWorld}</Text>
+          <Text style={{ color: colors.mutedForeground, fontSize: 11.5, lineHeight: 16, textAlign: ta }}>{wcopy.playWorldSub}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[row, { gap: 8, paddingVertical: 2 }]}>
+            <Chip testID="chat-world-original" label={wcopy.original} selected={!thread.worldId} onPress={() => chat.chooseWorld(id, undefined)} />
+            {playWorlds.map((w) => <Chip key={w.id} testID={`chat-world-${w.id}`} label={w.name} selected={thread.worldId === w.id} onPress={() => chat.chooseWorld(id, w.id)} />)}
+            <Chip testID="chat-world-more" label={`${wcopy.more} ›`} onPress={() => router.push({ pathname: '/world-market' })} />
+          </ScrollView>
+        </View>
+      ) : null}
       {turns.length === 0 && (
         <View style={{ marginTop: 14, gap: 7 }}>
           <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: W.semibold, textAlign: ta }}>{copy.ask}</Text>
@@ -328,6 +358,12 @@ export default function ChatScreen() {
               <Text style={{ flex: 1, color: colors.accent, fontSize: 13, fontWeight: W.medium, textAlign: ta }}>{copy.people}</Text>
               <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={15} color={colors.mutedForeground} />
             </Pressable> : null}
+            {thread?.worldId && playWorldName ? (
+              <View testID="chat-world-current" style={{ marginTop: 4, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border }}>
+                <Text style={{ color: colors.accent, fontSize: 13, fontWeight: W.semibold, textAlign: ta }}>{wcopy.inWorld(playWorldName)}</Text>
+                <Text style={{ color: colors.mutedForeground, fontSize: 11.5, marginTop: 2, textAlign: ta }}>{wcopy.changeByReset}</Text>
+              </View>
+            ) : null}
             {thread ? (
               <View style={{ marginTop: 4, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, gap: 8 }}>
                 {!resetAsk ? (

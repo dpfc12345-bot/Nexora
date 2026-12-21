@@ -14,6 +14,7 @@ import { rateLimitPerMinute, sendError } from '../middleware';
 import { ownerResolver, rejectCrossSite } from '../owner';
 import { publishedVideoSheet } from '../../creator/published';
 import { noteCharacterUse } from '../../usage/ledger';
+import { playableWorldId } from '../../worlds/cache';
 
 export interface VideoRouteDeps {
   video: VideoService;
@@ -69,10 +70,12 @@ export function videoRouter({ video, memory, auth, guest }: VideoRouteDeps): Rou
     if (crossSite(req, res)) return;
     const parsed = videoIdeasRequestSchema.safeParse(req.body);
     if (!parsed.success) return sendError(res, 400, 'INVALID_VIDEO_IDEAS', 'Send a character and recent messages.');
-    if (!(await requireOwner(req, res))) return;
+    const ideasOwner = await requireOwner(req, res);
+    if (!ideasOwner) return;
     const body = parsed.data;
     const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? (body.customCharacter ?? publishedVideoSheet(body.characterId)) : undefined;
-    const persona = characterPersona(body.characterId, 'en', custom, { worldAccess: body.customCharacter ? 'own' : 'public' });
+    const ideasWorld = playableWorldId(body.worldId, ideasOwner.kind === 'user' ? ideasOwner.id : null);
+    const persona = characterPersona(body.characterId, 'en', custom, { worldAccess: body.customCharacter ? 'own' : 'public', ...(ideasWorld ? { worldId: ideasWorld } : {}) });
     if (!persona) return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Character not found.');
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), DRAFT_TIMEOUT_MS);
@@ -100,7 +103,9 @@ export function videoRouter({ video, memory, auth, guest }: VideoRouteDeps): Rou
     const body = parsed.data;
     const custom = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? (body.customCharacter ?? publishedVideoSheet(body.characterId)) : undefined;
     // 장면은 영어로 정리한다 (영상 모델용). 대사 한 줄만 대화 언어로.
-    const persona = characterPersona(body.characterId, 'en', custom, { worldAccess: body.customCharacter ? 'own' : 'public' });
+    // 레고식 조립: 채팅방에서 고른 세계관이 있으면 영상 장면도 그 세계관에서
+    const playWorld = playableWorldId(body.worldId, owner.kind === 'user' ? owner.id : null);
+    const persona = characterPersona(body.characterId, 'en', custom, { worldAccess: body.customCharacter ? 'own' : 'public', ...(playWorld ? { worldId: playWorld } : {}) });
     if (!persona) return sendError(res, 404, 'CHARACTER_NOT_FOUND', 'Character not found.');
     const registered = body.characterId.startsWith(CUSTOM_CHARACTER_PREFIX) ? undefined : findCharacter(body.characterId);
     const visualStyle = registered?.visualStyle;

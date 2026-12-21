@@ -78,6 +78,8 @@ export type ChatThread = {
   scenarioId?: string;
   /** Creator Studio 상태창 값 (서버가 답장마다 계산해 돌려준다) */
   creatorState?: CreatorState;
+  /** 레고식 조립: 이 채팅방에서 고른 세계관 id (기본 세계관 또는 uw-…). 없으면 캐릭터의 원래 세계관 */
+  worldId?: string;
   /** 마지막으로 리셋한 시각. 그 전에 만든 영상은 '영상' 탭에만 남고 채팅·이어 찍기에는 쓰지 않는다 */
   resetAt?: number;
 };
@@ -99,6 +101,8 @@ type ChatContextValue = {
   upsertVideo: (characterId: string, video: ChatVideo) => void;
   /** 대화를 시작하기 전(사용자 메시지 없음)에만: 이야기를 고르면 오프닝 대사도 그 이야기 것으로 바뀐다 */
   chooseScenario: (characterId: string, scenarioId: string, opts?: { nextEpisode?: boolean }) => void;
+  /** 레고식 조립: 대화를 시작하기 전(사용자 메시지 없음)에만 세계관을 고를 수 있다. undefined = 원래 세계관 */
+  chooseWorld: (characterId: string, worldId: string | undefined) => void;
   /**
    * 채팅 리셋: 대화·기억 요약·상태창·고른 이야기를 지우고 첫 인사부터 다시 시작한다.
    * 서버에 쌓인 이 캐릭터와의 장기 기억도 지운다. 만든 영상은 '영상' 탭에 남는다.
@@ -341,6 +345,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     const creatorChat = !!custom || !!storeRef.current.threads[characterId]?.character.creator;
     const scenarioId = creatorChat ? storeRef.current.threads[characterId]?.scenarioId : undefined;
     const creatorState = creatorChat ? storeRef.current.threads[characterId]?.creatorState : undefined;
+    const worldId = storeRef.current.threads[characterId]?.worldId;
     // 시간 감각: 직전 메시지 이후 지난 시간 + 사용자 현지 시각
     const now = new Date();
     const last = turns[turns.length - 1];
@@ -359,6 +364,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       ...(custom ? { customCharacter: custom } : {}),
       ...(memory ? { memory } : {}),
       ...(scenarioId ? { scenarioId } : {}),
+      ...(worldId ? { worldId } : {}),
       ...(creatorState ? { creatorState } : {}),
       timing,
     };
@@ -369,7 +375,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         if (controller.signal.aborted) return;
         const send = () => apiRequest('v1/guest/chat', {
           method: 'POST',
-          body: JSON.stringify({ characterId, requestId, messages: body.messages, locale: body.locale, ...(custom ? { customCharacter: custom } : {}), ...(memory ? { memory } : {}), ...(scenarioId ? { scenarioId } : {}), ...(creatorState ? { creatorState } : {}), timing }),
+          body: JSON.stringify({ characterId, requestId, messages: body.messages, locale: body.locale, ...(custom ? { customCharacter: custom } : {}), ...(memory ? { memory } : {}), ...(scenarioId ? { scenarioId } : {}), ...(creatorState ? { creatorState } : {}), ...(worldId ? { worldId } : {}), timing }),
           signal: controller.signal,
         });
         // 같은 요청이 아직 처리 중(서버 재시작 등으로 남은 예약)이면 잠시 뒤 자동으로 다시 시도한다
@@ -507,6 +513,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     });
   }, [patch, userId]);
 
+  const chooseWorld = useCallback((characterId: string, worldId: string | undefined) => {
+    if (!userId) return;
+    patch(userId, characterId, (t) => {
+      if (t.worldId === worldId || t.turns.some((x) => x.role === 'user')) return t;
+      const { worldId: _old, ...rest } = t;
+      return worldId ? { ...rest, worldId } : rest;
+    });
+  }, [patch, userId]);
+
   const cancel = useCallback((characterId: string) => {
     controllers.current[characterId]?.abort();
     delete controllers.current[characterId];
@@ -554,7 +569,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     return {
       threads: Object.values(visible).filter((t) => t.turns.length > 0).sort((a, b) => b.updatedAt - a.updatedAt),
       getThread: (id) => visible[id],
-      ensureThread, send, retry, cancel, upsertVideo, chooseScenario, resetThread,
+      ensureThread, send, retry, cancel, upsertVideo, chooseScenario, chooseWorld, resetThread,
       isGuest,
       guestTrial: trialQuery.data ?? null,
       guestTrialLoading: trialQuery.isPending,
@@ -562,7 +577,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       trialExhausted: isGuest && trialQuery.data?.remaining === 0,
       refreshGuestTrial: async () => { await trialQuery.refetch(); },
     };
-  }, [store, userId, ensureThread, send, retry, cancel, upsertVideo, chooseScenario, resetThread, isGuest, trialQuery.data, trialQuery.isPending, trialQuery.error, trialQuery.refetch]);
+  }, [store, userId, ensureThread, send, retry, cancel, upsertVideo, chooseScenario, chooseWorld, resetThread, isGuest, trialQuery.data, trialQuery.isPending, trialQuery.error, trialQuery.refetch]);
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }

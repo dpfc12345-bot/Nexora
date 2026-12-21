@@ -245,6 +245,8 @@ export type CreatorState = z.infer<typeof creatorStateSchema>;
 export const chatContextFields = {
   /** Creator Studio: 이 채팅방에서 고른 서사 (캐릭터 시트 scenarios[].id) */
   scenarioId: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,23}$/).optional(),
+  /** 레고식 조립: 이 채팅방에서 고른 세계관 (기본 세계관 id 또는 사용자가 만든 uw-…). 비우면 캐릭터의 원래 세계관 */
+  worldId: z.string().max(40).optional(),
   /** Creator Studio: 상태창 값 (변수·이벤트가 있는 캐릭터만) */
   creatorState: creatorStateSchema.optional(),
   memory: memoryText(CHAT_MEMORY_LIMITS.maxChars).optional(),

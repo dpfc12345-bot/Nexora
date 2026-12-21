@@ -5,6 +5,8 @@ import type { ConversationOrchestrator } from '../../conversation/orchestrator';
 import { rateLimitPerMinute, sendError } from '../middleware';
 import { characterPersona, creativityOptions, creatorTurn, recentTextOf } from '../../conversation/persona/character';
 import { notePublicChat, publishedSheet } from '../../creator/published';
+import { playableWorldId } from '../../worlds/cache';
+import { noteWorldUse } from '../../usage/ledger';
 import type { AuthDependencies } from '../../auth/dependencies';
 import { resolveSession } from '../../auth/session';
 import type { MemoryService } from '../../memory/service';
@@ -91,17 +93,20 @@ export function qaChatRouter(chat: ConversationOrchestrator, ratePerMinute: numb
         parsed.error.issues[0]?.message ?? 'Invalid request',
       );
     }
-    const { messages, stream, mode, companionGender, userGender, arabicDialect, locale, characterId, customCharacter, memory, timing, scenarioId, creatorState } =
+    const { messages, stream, mode, companionGender, userGender, arabicDialect, locale, characterId, customCharacter, memory, timing, scenarioId, creatorState, worldId } =
       parsed.data;
     const sheet = customCharacter ?? (characterId ? publishedSheet(characterId) : undefined);
     const creator = characterId?.startsWith(CUSTOM_CHARACTER_PREFIX) ? creatorTurn(sheet, creatorState, messages, scenarioId) : undefined;
-    const character = characterPersona(characterId, locale, sheet, { worldAccess: customCharacter ? 'own' : 'public', recentText: recentTextOf(messages), ...(scenarioId ? { scenarioId } : {}), ...(creator ? { state: creator.lines } : {}) });
     // 장기 기억: 로그인 유저 × 캐릭터 대화일 때만. 실패해도 대화는 그대로 진행한다.
     const memoryUser =
       memoryDeps && characterId
         ? await resolveSession(req, memoryDeps.auth.store, memoryDeps.auth.session).catch(() => null)
         : null;
+    // 레고식 조립: 채팅방에서 고른 세계관 (기본 세계관·공개된 세계관·내 세계관)
+    const playWorld = characterId ? playableWorldId(worldId, memoryUser?.user.id ?? null) : undefined;
+    const character = characterPersona(characterId, locale, sheet, { worldAccess: customCharacter ? 'own' : 'public', ...(playWorld ? { worldId: playWorld } : {}), recentText: recentTextOf(messages), ...(scenarioId ? { scenarioId } : {}), ...(creator ? { state: creator.lines } : {}) });
     if (!customCharacter && characterId && memoryUser && sheet) notePublicChat(characterId, `user:${memoryUser.user.id}`);
+    if (characterId && memoryUser) noteWorldUse('CHAT_REPLY', `user:${memoryUser.user.id}`, playWorld, characterId);
     const turn =
       memoryDeps && memoryUser && characterId
         ? memoryTurn(memoryDeps.memory, {

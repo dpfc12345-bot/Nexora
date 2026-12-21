@@ -266,7 +266,11 @@ function StudioInner() {
       {/* 내 세계관: 회원이 만드는 설정집 (공개 신청 전까지는 나만 쓴다) */}
       <View style={[row, styles.sectionHead]}>
         <Text style={[styles.section, { color: colors.foreground }]}>{wc.myWorlds}</Text>
-        <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.mutedForeground, fontSize: 12 }}>{wc.myWorldsSub}</Text>
+        <Pressable testID="studio-world-market" accessibilityRole="link" accessibilityLabel={wc.market} onPress={() => router.push({ pathname: '/world-market' })} style={[row, { alignItems: 'center', gap: 3 }]}>
+          <Ionicons name="storefront-outline" size={14} color={colors.primary} />
+          <Text style={{ color: colors.primary, fontSize: 13, fontWeight: W.semibold }}>{wc.market}</Text>
+          <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={14} color={colors.primary} />
+        </Pressable>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[row, { gap: 10 }]}>
         <Pressable testID="studio-world-create" accessibilityRole="button" accessibilityLabel={wc.newWorld} onPress={() => router.push(user ? '/world-edit' : '/auth?mode=login')}
@@ -290,7 +294,7 @@ function StudioInner() {
         <>
           <View style={[row, styles.sectionHead]}>
             <Text style={[styles.section, { color: colors.foreground }]}>{wc.creatorWorlds}</Text>
-            <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.mutedForeground, fontSize: 12 }}>{wc.creatorWorldsSub}</Text>
+            <Pressable testID="studio-world-seeall" accessibilityRole="link" onPress={() => router.push({ pathname: '/world-market' })}><Text style={{ color: colors.primary, fontSize: 13, fontWeight: W.semibold }}>{wc.seeAll}</Text></Pressable>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[row, { gap: 10 }]}>
             {otherWorlds.map((w) => (

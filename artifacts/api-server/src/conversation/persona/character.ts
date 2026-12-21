@@ -16,6 +16,8 @@ export interface PersonaContext {
    * 'public'(기본) = 다른 사람도 대화하는 공개 캐릭터 (승인된 세계관만).
    */
   worldAccess?: WorldAccess;
+  /** 레고식 조립: 이 채팅방에서 고른 세계관 (라우트가 playableWorldId 로 확인한 값). 있으면 캐릭터의 원래 세계관 대신 쓴다 */
+  worldId?: string;
 }
 
 type PersonaWorld = NonNullable<CharacterPersona['world']>;
@@ -85,8 +87,9 @@ export function characterPersona(
   if (!raw) return undefined;
   // 한국어 대화는 한국어 설명을 넘겨 이름·지명 표기를 화면과 맞춘다 (예: 잭스 카터, 네온 하버).
   const c = localizeCharacter(raw, locale ?? 'en');
-  const w = findCharacterWorld(raw.worldId);
-  const world = w ? worldCopy(w, locale === 'ko' || locale === 'ja' || locale === 'zh' || locale === 'ar' ? locale : 'en') : undefined;
+  // 채팅방에서 고른 세계관이 있으면 그 세계관의 사람으로 (없으면 원래 세계관)
+  const world = worldOf(context?.worldId ?? raw.worldId, locale, 'own');
+  const w = world;
   return {
     id: c.id,
     name: c.name,
@@ -106,17 +109,7 @@ export function characterPersona(
     ...(c.backstory ? { backstory: c.backstory } : {}),
     ...(c.sampleLines?.length ? { sampleLines: c.sampleLines } : {}),
     ...(c.neverDo?.length ? { neverDo: c.neverDo } : {}),
-    ...(world
-      ? {
-          world: {
-            name: world.name,
-            genre: world.genre,
-            setting: world.setting,
-            premise: world.premise,
-            rules: world.rules,
-          },
-        }
-      : {}),
+    ...(world ? { world } : {}),
   };
 }
 
@@ -125,7 +118,7 @@ export function characterPersona(
  * 캐릭터 '설명'으로만 쓰인다. 정직성·안전 규칙은 composer 가 항상 서버 쪽 문구로 덧붙인다.
  */
 function customPersona(id: string, c: CustomCharacter, locale?: string, context?: PersonaContext): CharacterPersona {
-  const world = worldOf(c.worldId, locale, context?.worldAccess ?? 'public');
+  const world = context?.worldId ? worldOf(context.worldId, locale, 'own') : worldOf(c.worldId, locale, context?.worldAccess ?? 'public');
   // 서사: 채팅방에서 고른 것, 없으면 첫 번째. 서사의 첫 장면이 있으면 그것이 첫 대사를 대신한다.
   const scenario = c.scenarios?.find((s) => s.id === context?.scenarioId) ?? c.scenarios?.[0];
   const openingLine = scenario?.opening || c.openingLine;

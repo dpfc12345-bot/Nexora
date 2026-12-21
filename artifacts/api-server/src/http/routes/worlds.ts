@@ -68,8 +68,22 @@ export function worldsRouter({ store, authors, ...ownerDeps }: WorldsRouteDeps):
     return res.json(body);
   });
 
-  router.get('/public', rateLimitPerMinute(60), async (_req, res) => {
-    const body: UserWorldListResponse = { worlds: await toWorldCards(publishedUserWorlds().slice(0, 200), authors) };
+  // 세계관 마켓: ?q=검색어 (이름·장르·소개·장소) &genre=장르 &sort=popular|new
+  router.get('/public', rateLimitPerMinute(60), async (req, res) => {
+    const all = publishedUserWorlds();
+    const q = String(req.query.q ?? '').trim().toLowerCase().slice(0, 40);
+    const genre = String(req.query.genre ?? '').trim().toLowerCase().slice(0, 30);
+    const hit = all.filter((w) =>
+      (!genre || w.data.genre.toLowerCase() === genre)
+      && (!q || [w.data.name, w.data.genre, w.data.tagline ?? '', w.data.place].some((t) => t.toLowerCase().includes(q))));
+    let worlds = await toWorldCards(hit.slice(0, 200), authors);
+    // 기본은 최근 공개 순. popular = 이 세계관을 쓰는 공개 캐릭터가 많은 순
+    if (req.query.sort === 'popular') worlds = [...worlds].sort((a, b) => b.characters - a.characters);
+    // 장르 칩: 공개된 세계관에 많이 쓰인 장르부터 (검색과 무관하게 전체 기준)
+    const counts = new Map<string, number>();
+    for (const w of all) counts.set(w.data.genre, (counts.get(w.data.genre) ?? 0) + 1);
+    const genres = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([g]) => g);
+    const body: UserWorldListResponse = { worlds, genres };
     return res.json(body);
   });
   router.get('/public/:id', rateLimitPerMinute(120), async (req, res) => {

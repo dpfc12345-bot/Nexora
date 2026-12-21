@@ -50,6 +50,21 @@ export function noteVideoView(v: Parameters<typeof videoViewUses>[0], actorKey: 
   if (uses.length) source.record(uses).catch((e) => console.warn('[usage] record failed:', e instanceof Error ? e.message : 'error'));
 }
 
+/**
+ * 채팅방에서 직접 고른 세계관(레고식 조립)을 쓴 한 건. 다른 사람이 만든 공개 세계관일 때만 적는다.
+ * viaId = 그 세계관 안에서 대화한 캐릭터.
+ */
+export function worldUses(kind: AssetUseKind, actorKey: string, worldId: string | undefined, characterId: string, refId?: string): AssetUseInput[] {
+  const owner = userWorldOwner(worldId);
+  if (!worldId || !owner || owner === actorKey) return [];
+  return [{ kind, actorKey, assetType: 'WORLD', assetId: worldId, ownerKey: owner, role: 'DIRECT', viaId: characterId, ...(refId ? { refId } : {}) }];
+}
+export function noteWorldUse(kind: AssetUseKind, actorKey: string, worldId: string | undefined, characterId: string, refId?: string): void {
+  if (!source) return;
+  const uses = worldUses(kind, actorKey, worldId, characterId, refId);
+  if (uses.length) source.record(uses).catch((e) => console.warn('[usage] record failed:', e instanceof Error ? e.message : 'error'));
+}
+
 export function noteCharacterUse(kind: AssetUseKind, actorKey: string, characterId: string, refId?: string): void {
   if (!source) return;
   const uses = characterUses(kind, actorKey, characterId, refId);

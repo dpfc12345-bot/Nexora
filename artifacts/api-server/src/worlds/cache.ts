@@ -1,5 +1,6 @@
 import { USER_WORLD_PREFIX, userWorldSchema, type UserWorld } from '@nexora/shared';
 import type { UserWorldRow, UserWorldStore } from './store';
+import { findWorld } from '../content/state';
 
 /**
  * 사용자가 만든 세계관 캐시 (반려되지 않은 것 전부). 채팅·영상 라우트가 동기 함수라 메모리에 들고 있는다.
@@ -61,6 +62,16 @@ export const canAttachUserWorld = (id: string, userId: string | null): boolean =
   const e = entries.get(id);
   return !!e && (e.status === 'PUBLISHED' || (!!userId && e.userId === userId));
 };
+/**
+ * 채팅방에서 고른 세계관(레고식 조립)을 써도 되는지 확인한다: 운영팀 기본 세계관, 공개된 사용자 세계관, 또는 내 세계관.
+ * 쓸 수 없으면 undefined (캐릭터의 원래 세계관으로 대화한다).
+ */
+export function playableWorldId(id: string | undefined, userId: string | null): string | undefined {
+  if (!id) return undefined;
+  if (isUserWorldId(id)) return canAttachUserWorld(id, userId) ? id : undefined;
+  return findWorld(id) ? id : undefined;
+}
+
 export interface PublishedWorld { id: string; data: UserWorld; userId: string; publishedAt: string }
 export const publishedUserWorlds = (): PublishedWorld[] =>
   [...entries.entries()].filter(([, e]) => e.status === 'PUBLISHED').map(([id, e]) => ({ id, data: e.data, userId: e.userId, publishedAt: e.publishedAt }))

@@ -50,7 +50,7 @@ export interface UserWorldCard {
   characters: number;
 }
 export interface UserWorldPublic extends UserWorldCard { data: UserWorld; publishedAt: string; mine: boolean }
-export interface UserWorldListResponse { worlds: UserWorldCard[] }
+export interface UserWorldListResponse { worlds: UserWorldCard[]; /** 마켓의 장르 칩 (많이 쓰인 순) */ genres?: string[] }
 export interface UserWorldDetailResponse { world: UserWorldPublic }
 
 export const userWorldReportSchema = z.object({ reason: z.enum(CREATOR_REPORT_REASONS), details: z.string().trim().max(500).optional() }).strict();

@@ -11,6 +11,8 @@ export interface WorldCopy {
   required: string; blockedReal: string; blockedMinor: string; limit: string; fail: string;
   by: (n: string) => string; usedBy: (n: number) => string; notFound: string; notFoundBody: string; home: string; report: string; reportAlready: string; edit: string;
   userWorldTag: string; pickHint: string;
+  market: string; marketSub: string; seeAll: string; searchPh: string; allGenres: string; sortNew: string; sortPopular: string; noResults: string; marketEmpty: string;
+  playWorld: string; playWorldSub: string; original: string; inWorld: (n: string) => string; changeByReset: string; more: string;
 }
 
 export const WORLD_COPY: Record<'ko' | 'en' | 'ja' | 'zh' | 'ar', WorldCopy> = {
@@ -24,6 +26,8 @@ export const WORLD_COPY: Record<'ko' | 'en' | 'ja' | 'zh' | 'ar', WorldCopy> = {
     required: '이름(2자 이상), 장르, 장소는 꼭 적어 주세요.', blockedReal: '실제 인물의 이름이나 사칭으로 보이는 표현은 쓸 수 없어요.', blockedMinor: '미성년자로 보이는 표현이 있어 저장할 수 없어요.', limit: '세계관은 20개까지 만들 수 있어요.', fail: '처리하지 못했어요. 잠시 후 다시 시도해 주세요.',
     by: (n) => `작가 ${n}`, usedBy: (n) => `공개 캐릭터 ${n}명`, notFound: '세계관을 찾을 수 없어요', notFoundBody: '없는 세계관이거나 지금은 볼 수 없어요.', home: '홈으로', report: '신고하기', reportAlready: '이미 신고한 세계관이에요. 운영팀이 확인 중이에요.', edit: '수정',
     userWorldTag: '크리에이터', pickHint: '내 세계관과 공개된 크리에이터 세계관도 고를 수 있어요',
+    market: '세계관 마켓', marketSub: '크리에이터가 만든 세계관을 둘러보고 내 캐릭터에 붙여 보세요', seeAll: '전체 보기', searchPh: '세계관 이름, 장르, 배경으로 검색', allGenres: '전체', sortNew: '최신순', sortPopular: '인기순', noResults: '찾는 세계관이 없어요. 다른 말로 검색해 보세요.', marketEmpty: '아직 공개된 세계관이 없어요.',
+    playWorld: '어느 세계관에서 만날까요?', playWorldSub: '같은 캐릭터를 다른 세계관에 넣어 볼 수 있어요. 대화를 시작한 뒤에는 바꿀 수 없어요.', original: '원래 설정', inWorld: (n) => `세계관: ${n}`, changeByReset: '세계관을 바꾸려면 채팅을 리셋해 주세요.', more: '더 보기',
   },
   en: {
     back: 'Back', myWorlds: 'My worlds', myWorldsSub: 'Build the setting and rules your characters live in', newWorld: 'New world', memberOnly: 'Only signed-in members can make worlds.', signIn: 'Sign in', creatorWorlds: 'Creator worlds', creatorWorldsSub: 'Made by users, checked by our team',
@@ -35,6 +39,8 @@ export const WORLD_COPY: Record<'ko' | 'en' | 'ja' | 'zh' | 'ar', WorldCopy> = {
     required: 'Name (2+ characters), genre and place are required.', blockedReal: 'Names of real people or impersonation are not allowed.', blockedMinor: 'This can’t be saved because it suggests a minor.', limit: 'You can make up to 20 worlds.', fail: 'Something went wrong. Please try again.',
     by: (n) => `by ${n}`, usedBy: (n) => `${n} public character${n === 1 ? '' : 's'}`, notFound: 'World not found', notFoundBody: 'This world does not exist or is not available right now.', home: 'Home', report: 'Report', reportAlready: 'You already reported this world. Our team is reviewing it.', edit: 'Edit',
     userWorldTag: 'Creator', pickHint: 'You can also pick your own worlds and public creator worlds',
+    market: 'World market', marketSub: 'Browse worlds made by creators and attach one to your character', seeAll: 'See all', searchPh: 'Search by world name, genre or setting', allGenres: 'All', sortNew: 'Newest', sortPopular: 'Popular', noResults: 'No worlds match. Try other words.', marketEmpty: 'No public worlds yet.',
+    playWorld: 'Which world do you meet in?', playWorldSub: 'Put the same character into another world. It cannot be changed after the chat starts.', original: 'Original', inWorld: (n) => `World: ${n}`, changeByReset: 'Reset the chat to change the world.', more: 'More',
   },
   ja: {
     back: '戻る', myWorlds: 'マイ世界観', myWorldsSub: 'キャラクターが生きる舞台とルールを作ろう', newWorld: '新しい世界観', memberOnly: '世界観はログインした会員だけが作れます。', signIn: 'ログイン', creatorWorlds: 'クリエイターの世界観', creatorWorldsSub: 'ユーザーが作り、運営が確認しました',
@@ -46,6 +52,8 @@ export const WORLD_COPY: Record<'ko' | 'en' | 'ja' | 'zh' | 'ar', WorldCopy> = {
     required: '名前（2文字以上）、ジャンル、場所は必ず入力してください。', blockedReal: '実在の人物の名前やなりすましに見える表現は使えません。', blockedMinor: '未成年に見える表現があるため保存できません。', limit: '世界観は20個まで作れます。', fail: '処理できませんでした。しばらくしてからお試しください。',
     by: (n) => `作家 ${n}`, usedBy: (n) => `公開キャラクター ${n}人`, notFound: '世界観が見つかりません', notFoundBody: '存在しない世界観か、現在は表示できません。', home: 'ホームへ', report: '通報する', reportAlready: 'すでに通報済みです。運営が確認中です。', edit: '編集',
     userWorldTag: 'クリエイター', pickHint: '自分の世界観や公開されたクリエイターの世界観も選べます',
+    market: '世界観マーケット', marketSub: 'クリエイターが作った世界観を見て、自分のキャラクターに付けてみよう', seeAll: 'すべて見る', searchPh: '世界観の名前・ジャンル・舞台で検索', allGenres: 'すべて', sortNew: '新着順', sortPopular: '人気順', noResults: '該当する世界観がありません。別の言葉で検索してください。', marketEmpty: 'まだ公開された世界観がありません。',
+    playWorld: 'どの世界観で会いますか？', playWorldSub: '同じキャラクターを別の世界観に入れられます。会話を始めた後は変更できません。', original: '元の設定', inWorld: (n) => `世界観: ${n}`, changeByReset: '世界観を変えるにはチャットをリセットしてください。', more: 'もっと見る',
   },
   zh: {
     back: '返回', myWorlds: '我的世界观', myWorldsSub: '为角色打造生活的背景和规则', newWorld: '新建世界观', memberOnly: '只有登录的会员才能创建世界观。', signIn: '登录', creatorWorlds: '创作者世界观', creatorWorldsSub: '由用户创作，经运营团队审核',
@@ -57,6 +65,8 @@ export const WORLD_COPY: Record<'ko' | 'en' | 'ja' | 'zh' | 'ar', WorldCopy> = {
     required: '名称（至少 2 个字）、类型和地点为必填。', blockedReal: '不能使用真实人物的名字或冒充他人的表述。', blockedMinor: '内容中有疑似未成年人的表述，无法保存。', limit: '最多可创建 20 个世界观。', fail: '处理失败，请稍后再试。',
     by: (n) => `作者 ${n}`, usedBy: (n) => `公开角色 ${n} 个`, notFound: '找不到这个世界观', notFoundBody: '世界观不存在，或暂时无法查看。', home: '回到首页', report: '举报', reportAlready: '你已举报过此世界观，正在审核中。', edit: '编辑',
     userWorldTag: '创作者', pickHint: '也可以选择自己的世界观和已公开的创作者世界观',
+    market: '世界观市场', marketSub: '浏览创作者制作的世界观，并用到自己的角色上', seeAll: '查看全部', searchPh: '按世界观名称、类型、背景搜索', allGenres: '全部', sortNew: '最新', sortPopular: '热门', noResults: '没有找到相关世界观，换个词试试。', marketEmpty: '还没有公开的世界观。',
+    playWorld: '在哪个世界观里相遇？', playWorldSub: '可以把同一个角色放进别的世界观。开始聊天后无法更改。', original: '原始设定', inWorld: (n) => `世界观：${n}`, changeByReset: '想更换世界观请重置聊天。', more: '更多',
   },
   ar: {
     back: 'رجوع', myWorlds: 'عوالمي', myWorldsSub: 'اصنع الخلفية والقواعد التي تعيش فيها شخصياتك', newWorld: 'عالم جديد', memberOnly: 'الأعضاء المسجّلون فقط يمكنهم إنشاء العوالم.', signIn: 'تسجيل الدخول', creatorWorlds: 'عوالم المبدعين', creatorWorldsSub: 'صنعها المستخدمون وراجعها فريقنا',
@@ -68,5 +78,7 @@ export const WORLD_COPY: Record<'ko' | 'en' | 'ja' | 'zh' | 'ar', WorldCopy> = {
     required: 'الاسم (حرفان على الأقل) والنوع والمكان مطلوبة.', blockedReal: 'لا يُسمح بأسماء أشخاص حقيقيين أو انتحال الشخصية.', blockedMinor: 'لا يمكن الحفظ لأن النص يوحي بقاصر.', limit: 'يمكنك إنشاء حتى 20 عالمًا.', fail: 'حدث خطأ. حاول مرة أخرى.',
     by: (n) => `المؤلف ${n}`, usedBy: (n) => `${n} شخصية منشورة`, notFound: 'العالم غير موجود', notFoundBody: 'هذا العالم غير موجود أو غير متاح الآن.', home: 'الرئيسية', report: 'إبلاغ', reportAlready: 'أبلغت عن هذا العالم مسبقًا، وهو قيد المراجعة.', edit: 'تعديل',
     userWorldTag: 'مبدع', pickHint: 'يمكنك أيضًا اختيار عوالمك وعوالم المبدعين المنشورة',
+    market: 'سوق العوالم', marketSub: 'تصفّح العوالم التي صنعها المبدعون وأضف أحدها إلى شخصيتك', seeAll: 'عرض الكل', searchPh: 'ابحث باسم العالم أو النوع أو الخلفية', allGenres: 'الكل', sortNew: 'الأحدث', sortPopular: 'الأكثر رواجًا', noResults: 'لا توجد عوالم مطابقة. جرّب كلمات أخرى.', marketEmpty: 'لا توجد عوالم منشورة بعد.',
+    playWorld: 'في أي عالم تلتقيان؟', playWorldSub: 'يمكنك وضع الشخصية نفسها في عالم آخر. لا يمكن التغيير بعد بدء المحادثة.', original: 'الإعداد الأصلي', inWorld: (n) => `العالم: ${n}`, changeByReset: 'أعد ضبط المحادثة لتغيير العالم.', more: 'المزيد',
   },
 };

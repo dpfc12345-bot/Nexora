@@ -75,6 +75,8 @@ export type VideoContinuity = z.infer<typeof videoContinuitySchema>;
 
 export const videoDraftRequestSchema = z.object({
   characterId: z.string().min(1).max(64),
+  /** 레고식 조립: 이 채팅방에서 고른 세계관 (기본 세계관 id 또는 사용자가 만든 uw-…). 비우면 캐릭터의 원래 세계관 */
+  worldId: z.string().max(40).optional(),
   model: z.enum(VIDEO_MODEL_IDS),
   locale: z.string().max(8).optional(),
   messages: z.array(chatMessage).min(1).max(VIDEO_LIMITS.maxMessages),
@@ -99,6 +101,8 @@ export type VideoDraftRequest = z.input<typeof videoDraftRequestSchema>;
 /** 장면 후보 고르기: 대화를 보고 영상으로 만들 만한 장면 몇 개를 제안한다 */
 export const videoIdeasRequestSchema = z.object({
   characterId: z.string().min(1).max(64),
+  /** 레고식 조립: 이 채팅방에서 고른 세계관 (기본 세계관 id 또는 사용자가 만든 uw-…). 비우면 캐릭터의 원래 세계관 */
+  worldId: z.string().max(40).optional(),
   locale: z.string().max(8).optional(),
   messages: z.array(chatMessage).min(1).max(VIDEO_LIMITS.maxMessages),
   memory: z.string().max(2000).optional(),

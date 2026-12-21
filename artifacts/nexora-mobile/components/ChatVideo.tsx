@@ -177,6 +177,7 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
         method: 'POST',
         body: JSON.stringify({
           characterId, locale, messages: recentMessages(),
+          ...(thread.worldId ? { worldId: thread.worldId } : {}),
           ...(thread.memory ? { memory: thread.memory.slice(0, 2000) } : {}),
           ...(thread.character.custom ? { customCharacter: thread.character.custom } : {}),
         }),
@@ -214,6 +215,7 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
         method: 'POST',
         body: JSON.stringify({
           characterId, model, locale, messages, durationSec,
+          ...(thread.worldId ? { worldId: thread.worldId } : {}),
           ...(castFrom(chatVideos(thread)).length ? { cast: castFrom(chatVideos(thread)) } : {}),
           ...(continuing ? { previous: prevClip!.continuity } : {}),
           ...(thread.memory ? { memory: thread.memory.slice(0, 2000) } : {}),

@@ -16,9 +16,9 @@ import { createInMemoryAuthorStore } from '../../authors/store';
 import { createInMemoryShortStore } from '../../shorts/store';
 import { createInMemoryVideoJobStore } from '../../video/store';
 import { createInMemoryAssetUseStore } from '../../usage/store';
-import { characterUses, startAssetLedger } from '../../usage/ledger';
+import { characterUses, startAssetLedger, worldUses } from '../../usage/ledger';
 import { createInMemoryUserWorldStore } from '../../worlds/store';
-import { refreshUserWorlds, setUserWorldRows } from '../../worlds/cache';
+import { playableWorldId, refreshUserWorlds, setUserWorldRows } from '../../worlds/cache';
 import { characterPersona } from '../../conversation/persona/character';
 import { createConversationOrchestrator } from '../../conversation/orchestrator';
 
@@ -607,6 +607,69 @@ describe('user-made worlds', () => {
     expect(characterUses('CHAT_REPLY', annKey, 'my-wld0c1').map((u) => u.assetType)).toEqual(['CHARACTER']);
     expect(characterUses('CHAT_REPLY', 'user:bob', 'my-wld0a1').map((u) => u.assetType)).toEqual(['CHARACTER']);
     expect((await request(ctx.app).get('/v1/worlds/public')).body.worlds[0].characters).toBe(2);
+  });
+
+  it('market: search by text and genre, sort by popularity, genre chips', async () => {
+    const ctx = await setup();
+    const { app, login, worlds } = ctx;
+    const ann = await login('ann@example.com');
+    const make = async (id: string, data: object) => {
+      expect((await ann.put(`/v1/worlds/${id}`).send({ data: { ...world, ...data } })).status).toBe(200);
+      await ann.post(`/v1/worlds/${id}/submit`);
+      await worlds.review(id, { status: 'PUBLISHED', note: null, by: 'admin', version: 1 });
+    };
+    await make('uw-aaaaaaaaaaaa', {});
+    await make('uw-bbbbbbbbbbbb', { name: '네온 학원', genre: '학원 로맨스', tagline: '밤에도 불이 꺼지지 않는 캠퍼스', place: '예술 대학' });
+    await make('uw-cccccccccccc', { name: '흑월 강호', genre: '무협', tagline: '달이 뜨면 칼이 운다', place: '강남의 수로 도시' });
+    await refreshUserWorlds(worlds);
+    const get = async (qs: string) => (await request(app).get(`/v1/worlds/public${qs}`)).body;
+    expect((await get('')).worlds).toHaveLength(3);
+    expect((await get('')).genres).toEqual(['무협', '학원 로맨스']);
+    expect((await get(`?q=${encodeURIComponent('캠퍼스')}`)).worlds.map((w: { name: string }) => w.name)).toEqual(['네온 학원']);
+    expect((await get(`?q=${encodeURIComponent('수로')}`)).worlds.map((w: { name: string }) => w.name)).toEqual(['흑월 강호']);
+    expect((await get(`?genre=${encodeURIComponent('무협')}`)).worlds.map((w: { name: string }) => w.name).sort()).toEqual(['청운 무림', '흑월 강호']);
+    expect((await get(`?genre=${encodeURIComponent('무협')}&q=${encodeURIComponent('청운')}`)).worlds).toHaveLength(1);
+    expect((await get(`?q=${encodeURIComponent('없는말')}`)).worlds).toEqual([]);
+    // 인기순: 이 세계관을 쓰는 공개 캐릭터가 많은 것부터
+    await ann.put('/v1/creator/characters/my-mkt001').send({ data: { ...sheet, worldId: 'uw-cccccccccccc' }, publishing: { visibility: 'PUBLIC' } });
+    await ctx.creator.review('my-mkt001', { status: 'PUBLISHED', reviewNote: null, reviewedBy: 'admin', version: 1 });
+    await refreshPublished(ctx.creator);
+    expect((await get('?sort=popular')).worlds[0]).toMatchObject({ name: '흑월 강호', characters: 1 });
+  });
+
+  it('lego: a chat can put any character into another world; only worlds you may use apply', async () => {
+    const ctx = await setup();
+    const { login, worlds } = ctx;
+    const ann = await login('ann@example.com');
+    await ann.put('/v1/worlds/uw-aaaaaaaaaaaa').send({ data: world });
+    const annId = ctx.auth.users.get('ann@example.com')!.id;
+    // 내 비공개 세계관: 나는 쓸 수 있고, 다른 사람·게스트는 못 쓴다. 없는 세계관은 무시
+    expect(playableWorldId('uw-aaaaaaaaaaaa', annId)).toBe('uw-aaaaaaaaaaaa');
+    expect(playableWorldId('uw-aaaaaaaaaaaa', 'someone-else')).toBeUndefined();
+    expect(playableWorldId('uw-aaaaaaaaaaaa', null)).toBeUndefined();
+    expect(playableWorldId('uw-ffffffffffff', annId)).toBeUndefined();
+    expect(playableWorldId('neon-harbor', null)).toBe('neon-harbor');
+    expect(playableWorldId('no-such-world', null)).toBeUndefined();
+    // 기본 캐릭터(유나)를 내 무협 세계관에 넣는다 → 그 세계의 사람으로 대화
+    const yuna = characterPersona('yuna', 'ko')!;
+    const inWorld = characterPersona('yuna', 'ko', undefined, { worldId: 'uw-aaaaaaaaaaaa' })!;
+    expect(yuna.world?.name).not.toBe('청운 무림');
+    expect(inWorld.world).toMatchObject({ name: '청운 무림', userMade: true });
+    expect(inWorld.home).toBe('청운 무림');
+    expect(inWorld.name).toBe(yuna.name);
+    // 기본 세계관으로도 갈아 끼울 수 있다
+    expect(characterPersona('yuna', 'ko', undefined, { worldId: 'neon-harbor' })!.world?.name).toBe('네온 하버');
+    // 내가 만든 캐릭터도: 시트의 세계관 대신 채팅방에서 고른 세계관
+    const mine = { ...sheet, worldId: 'neon-harbor' } as never;
+    expect(characterPersona('my-lego01', 'ko', mine, { worldAccess: 'own', worldId: 'uw-aaaaaaaaaaaa' })!.world?.name).toBe('청운 무림');
+    // 장부: 다른 사람의 공개 세계관을 골랐을 때만 한 줄
+    await ann.post('/v1/worlds/uw-aaaaaaaaaaaa/submit');
+    await worlds.review('uw-aaaaaaaaaaaa', { status: 'PUBLISHED', note: null, by: 'admin', version: 1 });
+    await refreshUserWorlds(worlds);
+    expect(worldUses('CHAT_REPLY', 'user:bob', 'uw-aaaaaaaaaaaa', 'yuna')).toEqual([{ kind: 'CHAT_REPLY', actorKey: 'user:bob', assetType: 'WORLD', assetId: 'uw-aaaaaaaaaaaa', ownerKey: `user:${annId}`, role: 'DIRECT', viaId: 'yuna' }]);
+    expect(worldUses('CHAT_REPLY', `user:${annId}`, 'uw-aaaaaaaaaaaa', 'yuna')).toEqual([]);
+    expect(worldUses('CHAT_REPLY', 'user:bob', 'neon-harbor', 'yuna')).toEqual([]);
+    expect(worldUses('CHAT_REPLY', 'user:bob', undefined, 'yuna')).toEqual([]);
   });
 
   it('reports hide a world after several severe reports and an admin can take it down', async () => {
