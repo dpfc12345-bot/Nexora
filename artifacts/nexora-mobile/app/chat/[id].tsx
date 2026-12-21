@@ -61,7 +61,7 @@ export default function ChatScreen() {
     back: 'رجوع', profile: 'الملف الشخصي', placeholder: 'اكتب رسالة…', send: 'إرسال', stop: 'إيقاف الرد', retry: 'إعادة الإرسال',
     thinking: 'يكتب الرد…', cancelled: 'أوقفت هذا الرد. أعد الإرسال أو اكتب رسالة جديدة.',
     status: 'ذكاء اصطناعي · شخصية خيالية', info: 'ملاحظات المحادثة',
-    limits: ['الردود يكتبها الذكاء الاصطناعي. شخصيات كل شخصية ما زالت قيد الإعداد.', 'تُرسل الرسائل الأخيرة فقط كسياق للرد.', 'لا ذاكرة طويلة المدى ولا سجل محفوظ على الخادم.', 'تُمسح المحادثة عند إعادة تشغيل التطبيق أو تسجيل الخروج.'],
+    limits: ['الردود يكتبها الذكاء الاصطناعي. شخصيات كل شخصية ما زالت قيد الإعداد.', 'تُرسل الرسائل الأخيرة فقط كسياق للرد.', 'نص المحادثة الكامل يُحفظ على هذا الجهاز فقط، لا على الخادم.', 'يحتفظ الخادم بملاحظات قصيرة تتذكرها الشخصية (مثل اسمك وما حدث والمكان والملابس الحالية) وبالفيديوهات التي صنعتها. «إعادة ضبط المحادثة» تحذف هذه الملاحظات.'],
     error: 'تعذّر فتح المحادثة', unavailable: 'هذه الشخصية غير متاحة الآن.', signin: 'سجّل الدخول لبدء محادثة.', tryAgain: 'إعادة المحاولة', home: 'العودة للاكتشاف',
     ask: 'اقتراحات للبدء', about: (i: string) => `ما الذي يجذبك إلى ${i}؟`, tell: 'عرّفني بنفسك أكثر',
     trial: (r: number, l: number) => `معاينة مجانية بدون حساب · ${r} من ${l} ردود متبقية لكل الشخصيات`,
@@ -76,7 +76,7 @@ export default function ChatScreen() {
     back: '뒤로', profile: '프로필', placeholder: '메시지 입력…', send: '메시지 보내기', stop: '답장 중지', retry: '다시 보내기',
     thinking: '답장을 쓰는 중…', cancelled: '이 답장을 중지했어요. 다시 보내거나 새 메시지를 써 보세요.',
     status: 'AI · 가상 캐릭터', info: '채팅 안내',
-    limits: ['답장은 AI가 작성해요. 캐릭터별 성격은 아직 준비 중이에요.', '최근 메시지만 대화 맥락으로 보내요.', '장기 기억이 없고, 대화 기록을 서버에 저장하지 않아요.', '앱을 다시 시작하거나 로그아웃하면 이 채팅은 초기화돼요.'],
+    limits: ['답장은 AI가 작성해요. 캐릭터별 성격은 아직 준비 중이에요.', '최근 메시지만 대화 맥락으로 보내요.', '대화 글 전체는 이 기기에만 저장돼요. 서버에는 저장하지 않아요.', '서버에는 캐릭터가 기억할 짧은 메모(이름, 있었던 일, 지금 장소와 옷차림)와 만든 영상만 남아요. 아래 ‘채팅 리셋’을 누르면 이 메모가 지워져요.'],
     error: '채팅을 열 수 없어요', unavailable: '지금은 이 캐릭터와 대화할 수 없어요.', signin: '대화를 시작하려면 로그인하세요.', tryAgain: '다시 시도', home: '발견으로 돌아가기',
     ask: '이렇게 시작해 보세요', about: (i: string) => `${i}의 어떤 점이 좋아요?`, tell: '자기소개 좀 더 해 줄래요?',
     trial: (r: number, l: number) => `계정 없이 무료 체험 중 · 전체 캐릭터 합산 ${l}개 중 ${r}개 답장 남음`,
@@ -91,7 +91,7 @@ export default function ChatScreen() {
     back: '戻る', profile: 'プロフィール', placeholder: 'メッセージを入力…', send: 'メッセージを送信', stop: '返信を停止', retry: '再送信',
     thinking: '返信を書いています…', cancelled: 'この返信を停止しました。再送信するか、新しいメッセージを送ってください。',
     status: 'AI · 架空のキャラクター', info: 'チャットについて',
-    limits: ['返信はAIが書いています。キャラクターごとの性格はまだ準備中です。', '直近のメッセージだけを会話の文脈として送信します。', '長期的な記憶はなく、会話履歴はサーバーに保存されません。', 'アプリを再起動するかログアウトすると、このチャットはリセットされます。'],
+    limits: ['返信はAIが書いています。キャラクターごとの性格はまだ準備中です。', '直近のメッセージだけを会話の文脈として送信します。', '会話の全文はこの端末にだけ保存され、サーバーには保存されません。', 'サーバーには、キャラクターが覚えておく短いメモ（名前、出来事、今の場所や服装）と作成した動画だけが残ります。下の「チャットをリセット」でこのメモを消せます。'],
     error: 'チャットを開けませんでした', unavailable: '今はこのキャラクターと話せません。', signin: '会話を始めるにはログインしてください。', tryAgain: '再試行', home: '「見つける」に戻る',
     ask: 'こんなふうに始めてみよう', about: (i: string) => `${i}のどんなところが好き？`, tell: 'もう少し自己紹介してくれる？',
     trial: (r: number, l: number) => `アカウントなしで無料体験中 · 全キャラクター合計で返信残り ${l}回中${r}回`,
@@ -106,7 +106,7 @@ export default function ChatScreen() {
     back: '返回', profile: '资料', placeholder: '输入消息…', send: '发送消息', stop: '停止回复', retry: '重新发送',
     thinking: '正在回复…', cancelled: '你已停止这条回复。可以重新发送，或者发一条新消息。',
     status: 'AI · 虚构角色', info: '聊天说明',
-    limits: ['回复由 AI 生成。各角色的专属性格还在准备中。', '只会发送最近的消息作为对话上下文。', '没有长期记忆，聊天记录也不会保存到服务器。', '重启应用或退出登录后，此聊天会被重置。'],
+    limits: ['回复由 AI 生成。各角色的专属性格还在准备中。', '只会发送最近的消息作为对话上下文。', '完整的聊天内容只保存在此设备上，不会保存到服务器。', '服务器只保留角色需要记住的简短备忘（名字、发生过的事、当前地点和穿着）以及你生成的视频。点击下方的“重置聊天”可删除这些备忘。'],
     error: '无法打开聊天', unavailable: '暂时无法与这个角色聊天。', signin: '登录后即可开始聊天。', tryAgain: '重试', home: '返回发现',
     ask: '试试这样开场', about: (i: string) => `你喜欢${i}的哪一点？`, tell: '能再多介绍一下你自己吗？',
     trial: (r: number, l: number) => `免账号免费体验中 · 所有角色合计剩余 ${r}/${l} 条回复`,
@@ -121,7 +121,7 @@ export default function ChatScreen() {
     back: 'Back', profile: 'Profile', placeholder: 'Message…', send: 'Send message', stop: 'Stop reply', retry: 'Resend',
     thinking: 'Writing a reply…', cancelled: 'You stopped this reply. Resend it or write something new.',
     status: 'AI · Fictional character', info: 'Chat notes',
-    limits: ['Replies are written by AI. Character-specific personalities are still being set up.', 'Only your recent messages are sent as context.', 'No long-term memory and no server-saved history.', 'This chat resets when the app restarts or you sign out.'],
+    limits: ['Replies are written by AI. Character-specific personalities are still being set up.', 'Only your recent messages are sent as context.', 'The full chat text is saved on this device only, not on the server.', 'The server keeps short notes the character remembers (your name, what happened, the current place and clothes) and the videos you made. “Reset chat” below deletes those notes.'],
     error: 'Chat could not open', unavailable: 'This character is not available right now.', signin: 'Sign in to start a conversation.', tryAgain: 'Try again', home: 'Back to Discover',
     ask: 'Ways to start', about: (i: string) => `What draws you to ${i.toLocaleLowerCase()}?`, tell: 'Tell me a bit more about yourself',
     trial: (r: number, l: number) => `Free preview, no account · ${r} of ${l} replies left across all characters`,
@@ -317,7 +317,7 @@ export default function ChatScreen() {
         ) : null}
         {infoOpen && (
           <View testID="chat-info-panel" style={[styles.infoPanel, { backgroundColor: colors.card, borderColor: colors.glassLine }]}>
-            {(guest ? [...copy.limits.slice(0, 2), ...(guestTrialUnlimited ? copy.guestLimits.slice(1) : copy.guestLimits)] : copy.limits).map((l) => (
+            {(guest ? [...copy.limits.slice(0, 2), ...(guestTrialUnlimited ? [] : copy.guestLimits.slice(0, 1)), ...copy.limits.slice(2)] : copy.limits).map((l) => (
               <View key={l} style={[row, { gap: 8 }]}>
                 <View style={[styles.dot, { backgroundColor: colors.primary }]} />
                 <Text style={{ flex: 1, color: colors.secondaryForeground, fontSize: 13, lineHeight: 19, textAlign: ta }}>{l}</Text>

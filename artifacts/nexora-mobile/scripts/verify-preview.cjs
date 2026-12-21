@@ -224,7 +224,7 @@ async function main() {
     await wait(exists('chat-status-line'), 'compact AI/mock/session notice');
     await click('chat-info');
     await wait(exists('chat-info-panel'), 'expanded mock-preview limits');
-    assert(await evaluate(`document.body.innerText.includes('No long-term memory')`), 'full preview limits must be available');
+    assert(await evaluate(`document.body.innerText.includes('saved on this device only')`), 'full preview limits must be available');
     await click('chat-info');
     await screenshot('chat-empty');
     const text = `Hello, how are you? Test ${randomBytes(3).toString('hex')}`;
