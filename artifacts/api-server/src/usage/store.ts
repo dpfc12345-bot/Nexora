@@ -4,9 +4,9 @@ import type { PrismaClient } from '@nexora/db';
  * 사용 기록 장부 저장소. 누가 누구의 창작물을 어떻게 썼는지 한 줄씩 (금액 없음, 추가만).
  * 가격·배분율이 정해지면 이 기록에 곱해 정산한다.
  */
-export const ASSET_USE_KINDS = ['CHAT_REPLY', 'VIDEO_CREATED'] as const;
+export const ASSET_USE_KINDS = ['CHAT_REPLY', 'VIDEO_CREATED', 'VIDEO_VIEW'] as const;
 export type AssetUseKind = (typeof ASSET_USE_KINDS)[number];
-export const ASSET_TYPES = ['CHARACTER'] as const;
+export const ASSET_TYPES = ['CHARACTER', 'VIDEO'] as const;
 export type AssetType = (typeof ASSET_TYPES)[number];
 /** DIRECT = 이 창작물을 바로 씀 / ORIGIN = 이 창작물로 만든 2차 창작물이 쓰임 */
 export type AssetUseRole = 'DIRECT' | 'ORIGIN';

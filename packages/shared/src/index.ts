@@ -15,3 +15,4 @@ export * from './admin';
 export * from './video';
 export * from './creator';
 export * from './authors';
+export * from './shorts';

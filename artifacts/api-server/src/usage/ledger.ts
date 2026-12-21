@@ -22,6 +22,26 @@ export function characterUses(kind: AssetUseKind, actorKey: string, characterId:
   return uses;
 }
 
+/**
+ * 공개 영상(숏츠) 조회 한 건 → 장부 줄. 올린 사람 본인이 본 것은 적지 않는다.
+ * - 영상 주인에게 한 줄 (VIDEO, DIRECT)
+ * - 다른 사람의 공개 캐릭터로 만든 영상이면 그 캐릭터 주인에게도 한 줄 (CHARACTER, ORIGIN, viaId = 영상 id)
+ * refId 로 같은 사람의 같은 날 조회는 한 번만 적힌다.
+ */
+export function videoViewUses(v: { id: string; ownerKey: string; characterId: string; originOwnerKey: string | null }, actorKey: string, refId: string): AssetUseInput[] {
+  if (v.ownerKey === actorKey) return [];
+  const uses: AssetUseInput[] = [{ kind: 'VIDEO_VIEW', actorKey, assetType: 'VIDEO', assetId: v.id, ownerKey: v.ownerKey, role: 'DIRECT', refId }];
+  if (v.originOwnerKey && v.originOwnerKey !== actorKey && v.originOwnerKey !== v.ownerKey) {
+    uses.push({ kind: 'VIDEO_VIEW', actorKey, assetType: 'CHARACTER', assetId: v.characterId, ownerKey: v.originOwnerKey, role: 'ORIGIN', viaId: v.id, refId });
+  }
+  return uses;
+}
+export function noteVideoView(v: Parameters<typeof videoViewUses>[0], actorKey: string, refId: string): void {
+  if (!source) return;
+  const uses = videoViewUses(v, actorKey, refId);
+  if (uses.length) source.record(uses).catch((e) => console.warn('[usage] record failed:', e instanceof Error ? e.message : 'error'));
+}
+
 export function noteCharacterUse(kind: AssetUseKind, actorKey: string, characterId: string, refId?: string): void {
   if (!source) return;
   const uses = characterUses(kind, actorKey, characterId, refId);

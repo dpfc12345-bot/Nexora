@@ -63,6 +63,7 @@ model User {
   creatorCharacters  CreatorCharacter[]
   authorProfile      AuthorProfile?
   authorFollows      AuthorFollow[]
+  shorts             ShortVideo[]
 
   @@map("users")
 }
@@ -540,4 +541,57 @@ model AuthorFollow {
   @@id([authorId, followerId])
   @@index([followerId, createdAt])
   @@map("author_follows")
+}
+
+// 공개 게재한 영상 (숏츠). 회원이 자기 영상 작업(VideoJob)을 공개 신청 → 운영팀 심사 → 숏츠 피드.
+// 영상 파일은 우리 저장소(/v1/files/…)에 있는 것만 올릴 수 있다 (업체 주소는 금방 막힌다).
+model ShortVideo {
+  id            String   @id @default(cuid())
+  /// 원본 영상 작업 (작업 하나에 게재 하나)
+  jobId         String   @unique
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  characterId   String   @db.VarChar(64)
+  /// 게재할 때의 캐릭터 이름 (캐릭터가 지워져도 남긴다)
+  characterName String   @db.VarChar(60)
+  /// 다른 사람의 공개 캐릭터로 만든 영상이면 그 캐릭터 주인 (user:<id>). 내 캐릭터·기본 캐릭터면 null
+  originOwnerKey String? @db.VarChar(80)
+  title         String   @db.VarChar(60)
+  caption       String?  @db.VarChar(200)
+  url           String   @db.VarChar(1000)
+  aspectRatio   String   @db.VarChar(8)
+  durationSec   Int      @db.SmallInt
+  /// PENDING | PUBLISHED | REJECTED
+  status        String   @default("PENDING") @db.VarChar(16)
+  reviewNote    String?  @db.VarChar(300)
+  reviewedAt    DateTime? @db.Timestamptz(3)
+  reviewedBy    String?  @db.VarChar(64)
+  viewCount     Int      @default(0)
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+  reports       ShortReport[]
+
+  @@index([status, reviewedAt])
+  @@index([userId, createdAt])
+  @@map("short_videos")
+}
+
+// 숏츠 신고. 한 사람이 같은 영상을 한 번만 (OPEN → RESOLVED: 내림 | DISMISSED: 문제 없음)
+model ShortReport {
+  id          String     @id @default(cuid())
+  shortId     String
+  short       ShortVideo @relation(fields: [shortId], references: [id], onDelete: Cascade)
+  /// user:<id> | guest:<id>
+  reporterKey String     @db.VarChar(80)
+  reason      String     @db.VarChar(32)
+  details     String?    @db.VarChar(500)
+  status      String     @default("OPEN") @db.VarChar(16)
+  note        String?    @db.VarChar(300)
+  resolvedBy  String?    @db.VarChar(64)
+  resolvedAt  DateTime?  @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@unique([shortId, reporterKey])
+  @@index([status, createdAt])
+  @@map("short_reports")
 }

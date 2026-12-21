@@ -6,6 +6,8 @@ import type { AuthorRow, AuthorStore } from '../../authors/store';
 import { publicCardsByOwner, refreshPublished } from '../../creator/published';
 import { inputBlockReason } from '../../creator/writer';
 import { rejectCrossSite } from '../owner';
+import type { ShortStore } from '../../shorts/store';
+import { toShortItems } from './shorts';
 import { rateLimitPerMinute, sendError } from '../middleware';
 
 /**
@@ -18,7 +20,7 @@ import { rateLimitPerMinute, sendError } from '../middleware';
  *   DELETE /v1/authors/:id/follow    팔로우 취소
  * 게스트는 작가 페이지를 볼 수만 있다.
  */
-export function authorsRouter(auth: AuthDependencies, store: AuthorStore): Router {
+export function authorsRouter(auth: AuthDependencies, store: AuthorStore, shorts?: ShortStore): Router {
   const router = Router();
   router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   const viewer = async (req: Request) => (await resolveSession(req, auth.store, auth.session).catch(() => null))?.user.id ?? null;
@@ -74,6 +76,7 @@ export function authorsRouter(auth: AuthDependencies, store: AuthorStore): Route
         following: userId && !isMine ? await store.isFollowing(row.id, userId) : false,
         mine: isMine, ...(row.hidden ? { hidden: true } : {}),
         characters: row.hidden ? [] : publicCardsByOwner(`user:${row.userId}`),
+        shorts: row.hidden || !shorts ? [] : await toShortItems(await shorts.byUser(row.userId, 60)),
       },
     };
     return res.json(body);

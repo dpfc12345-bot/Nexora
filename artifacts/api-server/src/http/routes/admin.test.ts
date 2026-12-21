@@ -13,6 +13,10 @@ import { createApp } from '../app';
 import { createInMemoryCreatorStore } from '../../creator/store';
 import { publicCards, refreshPublished, setAuthorSource, setPublishedRows } from '../../creator/published';
 import { createInMemoryAuthorStore } from '../../authors/store';
+import { createInMemoryShortStore } from '../../shorts/store';
+import { createInMemoryVideoJobStore } from '../../video/store';
+import { createInMemoryAssetUseStore } from '../../usage/store';
+import { startAssetLedger } from '../../usage/ledger';
 
 class MemoryAuthStore implements AuthStore {
   users = new Map<string, AuthUserRecord>();
@@ -135,19 +139,22 @@ async function setup() {
   const creator = createInMemoryCreatorStore();
   const authors = createInMemoryAuthorStore();
   setAuthorSource(authors);
+  const videoJobs = createInMemoryVideoJobStore();
+  const shorts = createInMemoryShortStore({ promptOf: () => 'final prompt', emailOf: (id) => auth.byId(id)?.email ?? '' });
+  const ledger = createInMemoryAssetUseStore();
   const app = createApp({
-    creator, authors,
+    creator, authors, shorts: { store: shorts, videoJobs },
     env: { NODE_ENV: 'test', QA_CHAT_ENABLED: false, QA_CHAT_RATE_LIMIT_PER_MIN: 3 },
     llm: new MockAdapter(0),
     auth: { store: auth, session: { secret: 'test-session-secret-'.repeat(3), secure: false } },
-    admin: { content: memoryContent(), data, uploadsDir, adminEmails: ['boss@example.com'], creator, authors },
+    admin: { content: memoryContent(), data, uploadsDir, adminEmails: ['boss@example.com'], creator, authors, shorts },
   });
   const login = async (email: string) => {
     const agent = request.agent(app);
     await agent.post('/v1/auth/register').send({ email, password: 'a-very-long-test-password' });
     return agent;
   };
-  return { app, auth, data, uploadsDir, login, creator, authors };
+  return { app, auth, data, uploadsDir, login, creator, authors, shorts, videoJobs, ledger };
 }
 
 const yunaInput = () => ({ character: { ...findCharacter('yuna')!, bio: 'Updated from admin.' }, published: true });
@@ -338,5 +345,153 @@ describe('author pages and follow', () => {
     expect(publicCards()[0]!.author).toBeUndefined();
     expect((await ann.get('/v1/authors/me')).body.author).toMatchObject({ hidden: true, hiddenNote: '부적절한 이름' });
     expect((await ann.get(`/v1/authors/${id}`)).body.author).toMatchObject({ mine: true, hidden: true, characters: [] });
+  });
+});
+
+describe('shorts: publishing videos, feed, views and reports', () => {
+  const sheet = { name: '강도현', gender: 'MALE', age: 29, occupation: 'CEO', personality: '냉철함', bio: '후계자' };
+  afterEach(() => { setPublishedRows([]); setAuthorSource(null); startAssetLedger(null); });
+  type Ctx = Awaited<ReturnType<typeof setup>>;
+  /** 회원의 완성된 영상 작업을 하나 만든다 (업체 호출 없음) */
+  const finishedJob = async (ctx: Ctx, email: string, characterId = 'yuna', resultUrl = '/v1/files/video-test.mp4') => {
+    const userId = ctx.auth.users.get(email)!.id;
+    const job = await ctx.videoJobs.create({ kind: 'user', id: userId }, { requestId: `req_${email}_${characterId}_${Math.random()}`, characterId, model: 'vivix', provider: 'mock', providerModel: 'mock', prompt: 'p', durationSec: 5, aspectRatio: '9:16' });
+    await ctx.videoJobs.update(job.id, { status: 'SUCCEEDED', resultUrl });
+    return job.id;
+  };
+
+  it('only members publish their own finished, stored videos; an admin approves before it shows in the feed', async () => {
+    const ctx = await setup();
+    const { app, login } = ctx;
+    expect((await request(app).get('/v1/shorts')).body).toEqual({ shorts: [] });
+    expect((await request(app).post('/v1/shorts').send({ jobId: 'x', title: '첫 영상' })).status).toBe(401);
+    const ann = await login('ann@example.com');
+    const bob = await login('bob@example.com');
+    const jobId = await finishedJob(ctx, 'ann@example.com');
+    // 남의 영상 · 없는 영상
+    expect((await bob.post('/v1/shorts').send({ jobId, title: '훔친 영상' })).status).toBe(404);
+    // 업체 주소에만 있는 영상은 올릴 수 없다
+    const vendorOnly = await finishedJob(ctx, 'ann@example.com', 'yuna', 'https://vendor.example/v.mp4');
+    expect((await ann.post('/v1/shorts').send({ jobId: vendorOnly, title: '곧 막힐 영상' })).body.error.code).toBe('VIDEO_NOT_STORED');
+    // 실존 인물·미성년 표현이 있는 제목
+    expect((await ann.post('/v1/shorts').send({ jobId, title: '카리나와 데이트' })).body.error.code).toBe('SHORT_REAL_PERSON_BLOCKED');
+
+    const made = await ann.post('/v1/shorts').send({ jobId, title: '비 오는 날의 고백', caption: '우산 아래에서' });
+    expect(made.status).toBe(201);
+    expect(made.body.short).toMatchObject({ jobId, title: '비 오는 날의 고백', status: 'PENDING', views: 0 });
+    expect((await ann.post('/v1/shorts').send({ jobId, title: '다시' })).status).toBe(409);
+    // 심사 전에는 피드에 없다
+    expect((await request(app).get('/v1/shorts')).body.shorts).toEqual([]);
+
+    const boss = await login('boss@example.com');
+    expect((await ann.get('/v1/admin/shorts')).status).toBe(403);
+    const pending = (await boss.get('/v1/admin/shorts?status=PENDING')).body.shorts;
+    expect(pending[0]).toMatchObject({ title: '비 오는 날의 고백', ownerEmail: 'ann@example.com', characterName: 'Yuna Rose', prompt: 'final prompt', usesOthersCharacter: false });
+    const id = pending[0].id as string;
+    expect((await boss.post(`/v1/admin/shorts/${id}/review`).send({ status: 'REJECTED' })).status).toBe(400);
+    expect((await boss.post(`/v1/admin/shorts/${id}/review`).send({ status: 'REJECTED', note: '화질이 깨졌어요' })).status).toBe(200);
+    expect((await ann.get('/v1/shorts/mine')).body.shorts[0]).toMatchObject({ status: 'REJECTED', reviewNote: '화질이 깨졌어요' });
+    // 반려된 영상은 고쳐서 다시 신청할 수 있다
+    expect((await ann.post('/v1/shorts').send({ jobId, title: '비 오는 날의 고백 (수정)' })).body.short.status).toBe('PENDING');
+    expect((await boss.post(`/v1/admin/shorts/${id}/review`).send({ status: 'PUBLISHED' })).status).toBe(200);
+    expect(ctx.data.audits).toEqual(expect.arrayContaining(['short.rejected', 'short.published']));
+
+    const feed = (await request(app).get('/v1/shorts')).body.shorts;
+    expect(feed).toHaveLength(1);
+    expect(feed[0]).toMatchObject({ id, title: '비 오는 날의 고백 (수정)', url: '/v1/files/video-test.mp4', views: 0, character: { id: 'yuna', name: 'Yuna Rose' } });
+    expect(JSON.stringify(feed)).not.toMatch(/ann@example|userId|final prompt/);
+    // 내리기
+    expect((await bob.delete(`/v1/shorts/${id}`)).status).toBe(404);
+    expect((await ann.delete(`/v1/shorts/${id}`)).status).toBe(200);
+    expect((await request(app).get('/v1/shorts')).body.shorts).toEqual([]);
+  });
+
+  it('shows the author on shorts and lists them on the author page; pages through the feed', async () => {
+    const ctx = await setup();
+    const { app, login, shorts } = ctx;
+    const ann = await login('ann@example.com');
+    const authorId = (await ann.put('/v1/authors/me').send({ name: '달빛작가' })).body.author.id as string;
+    const ids: string[] = [];
+    for (let i = 0; i < 14; i++) {
+      // (게재 신청은 분당 횟수 제한이 있어 저장소에 바로 넣는다)
+      const row = await shorts.submit({ jobId: await finishedJob(ctx, 'ann@example.com'), userId: ctx.auth.users.get('ann@example.com')!.id, characterId: 'yuna', characterName: 'Yuna Rose', originOwnerKey: null, title: `영상 ${i + 1}`, caption: null, url: '/v1/files/video-test.mp4', aspectRatio: '9:16', durationSec: 5 });
+      if (row === 'exists') throw new Error('exists');
+      await shorts.review(row.id, { status: 'PUBLISHED', note: null, by: 'admin' });
+      ids.push(row.id);
+    }
+    const first = (await request(app).get('/v1/shorts')).body;
+    expect(first.shorts).toHaveLength(12);
+    expect(first.shorts[0]).toMatchObject({ title: '영상 14', author: { id: authorId, name: '달빛작가' } });
+    const second = (await request(app).get(`/v1/shorts?cursor=${first.nextCursor}`)).body;
+    expect(second.shorts.map((s: { title: string }) => s.title)).toEqual(['영상 2', '영상 1']);
+    expect(second.nextCursor).toBeUndefined();
+    expect((await request(app).get(`/v1/authors/${authorId}`)).body.author.shorts).toHaveLength(14);
+  });
+
+  it('counts a view once per viewer, not for the uploader, and writes the ledger (video owner + character creator)', async () => {
+    const ctx = await setup();
+    const { login, shorts, creator, ledger } = ctx;
+    startAssetLedger(ledger);
+    const cat = await login('cat@example.com');
+    // cat 이 영상 만들기를 허용한 공개 캐릭터를 만든다
+    expect((await cat.put('/v1/creator/characters/my-vid001').send({ data: sheet, publishing: { visibility: 'PUBLIC', allowVideo: true } })).status).toBeLessThan(300);
+    expect((await cat.put('/v1/creator/characters/my-novid1').send({ data: sheet, publishing: { visibility: 'PUBLIC', allowVideo: false } })).status).toBeLessThan(300);
+    await creator.review('my-vid001', { status: 'PUBLISHED', reviewNote: null, reviewedBy: 'admin', version: 1 });
+    await creator.review('my-novid1', { status: 'PUBLISHED', reviewNote: null, reviewedBy: 'admin', version: 1 });
+    await refreshPublished(creator);
+    const ann = await login('ann@example.com');
+    // 영상 만들기를 허용하지 않은 캐릭터의 영상은 공개할 수 없다
+    const noJob = await finishedJob(ctx, 'ann@example.com', 'my-novid1');
+    expect((await ann.post('/v1/shorts').send({ jobId: noJob, title: '허용 안 된 영상' })).body.error.code).toBe('CHARACTER_VIDEO_NOT_ALLOWED');
+    const jobId = await finishedJob(ctx, 'ann@example.com', 'my-vid001');
+    const id = (await ann.post('/v1/shorts').send({ jobId, title: 'CEO의 하루' })).body.short.id as string;
+    await shorts.review(id, { status: 'PUBLISHED', note: null, by: 'admin' });
+    const catId = ctx.auth.users.get('cat@example.com')!.id;
+    const annId = ctx.auth.users.get('ann@example.com')!.id;
+
+    expect((await ann.post(`/v1/shorts/${id}/view`)).body).toEqual({ views: 0 });
+    const bob = await login('bob@example.com');
+    expect((await bob.post(`/v1/shorts/${id}/view`)).body).toEqual({ views: 1 });
+    expect((await bob.post(`/v1/shorts/${id}/view`)).body).toEqual({ views: 1 });
+    expect((await cat.post(`/v1/shorts/${id}/view`)).body).toEqual({ views: 2 });
+    expect((await bob.post('/v1/shorts/nope/view')).status).toBe(404);
+    await new Promise((r) => setTimeout(r, 5));
+    const rows = ledger.all().filter((u) => u.kind === 'VIDEO_VIEW').map((u) => [u.actorKey.split(':')[1], u.assetType, u.ownerKey, u.role, u.viaId ?? null]);
+    expect(rows).toEqual([
+      [ctx.auth.users.get('bob@example.com')!.id, 'VIDEO', `user:${annId}`, 'DIRECT', null],
+      [ctx.auth.users.get('bob@example.com')!.id, 'CHARACTER', `user:${catId}`, 'ORIGIN', id],
+      // 캐릭터 주인이 직접 본 것은 영상 주인 줄만
+      [catId, 'VIDEO', `user:${annId}`, 'DIRECT', null],
+    ]);
+  });
+
+  it('takes one report per person, hides after several severe reports, and an admin can take a short down', async () => {
+    const ctx = await setup();
+    const { app, login, shorts } = ctx;
+    const ann = await login('ann@example.com');
+    const publish = async (title: string) => {
+      const id = (await ann.post('/v1/shorts').send({ jobId: await finishedJob(ctx, 'ann@example.com'), title })).body.short.id as string;
+      await shorts.review(id, { status: 'PUBLISHED', note: null, by: 'admin' });
+      return id;
+    };
+    const a = await publish('첫 번째');
+    const b = await publish('두 번째');
+    const bob = await login('bob@example.com');
+    expect((await bob.post(`/v1/shorts/${a}/report`).send({ reason: 'spam' })).body).toEqual({ ok: true });
+    expect((await bob.post(`/v1/shorts/${a}/report`).send({ reason: 'spam' })).body).toEqual({ ok: true, already: true });
+    // 다른 두 사람의 신고는 저장소에 바로 (계정 가입 횟수 제한을 피한다), 세 번째는 API 로
+    await shorts.report(b, 'user:c1', 'minor', null);
+    await shorts.report(b, 'guest:c2', 'minor', null);
+    expect((await bob.post(`/v1/shorts/${b}/report`).send({ reason: 'minor', details: '교복을 입고 있어요' })).body).toEqual({ ok: true });
+    // 미성년 신고 3건: 심사 전까지 피드에서 내려간다
+    expect((await request(app).get('/v1/shorts')).body.shorts.map((s: { id: string }) => s.id)).toEqual([a]);
+    const boss = await login('boss@example.com');
+    const open = (await boss.get('/v1/admin/short-reports?status=OPEN')).body.reports;
+    expect(open).toHaveLength(4);
+    const spam = open.find((r: { reason: string }) => r.reason === 'spam');
+    expect((await boss.post(`/v1/admin/short-reports/${spam.id}/resolve`).send({ action: 'takedown', note: '광고 영상' })).status).toBe(200);
+    expect((await request(app).get('/v1/shorts')).body.shorts).toEqual([]);
+    expect((await ann.get('/v1/shorts/mine')).body.shorts.find((s: { id: string }) => s.id === a)).toMatchObject({ status: 'REJECTED', reviewNote: '광고 영상' });
+    expect((await boss.post(`/v1/admin/short-reports/${spam.id}/resolve`).send({ action: 'dismiss', note: '다시' })).status).toBe(409);
   });
 });

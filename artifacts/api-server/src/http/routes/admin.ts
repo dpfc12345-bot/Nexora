@@ -21,7 +21,13 @@ import {
   adminCreatorReviewSchema,
   adminCreatorReportResolveSchema,
   adminAuthorHideSchema,
+  adminShortReviewSchema,
+  adminShortReportResolveSchema,
+  SHORT_STATUSES,
   type AdminAuthor,
+  type AdminShort,
+  type AdminShortReport,
+  type ShortStatus,
   CREATOR_REPORT_STATUSES,
   type AdminCreatorReport,
   type AdminCreatorItem,
@@ -37,6 +43,7 @@ import { rateLimitPerMinute, sendError } from '../middleware';
 import { toCreatorCharacter, type AdminCreatorRow, type CreatorStore } from '../../creator/store';
 import { publicCardsByOwner, refreshPublished } from '../../creator/published';
 import type { AuthorStore } from '../../authors/store';
+import type { ShortStore } from '../../shorts/store';
 
 export interface AdminDependencies {
   content: ContentStore;
@@ -50,6 +57,8 @@ export interface AdminDependencies {
   creator?: CreatorStore;
   /** 작가 페이지 관리 */
   authors?: AuthorStore;
+  /** 숏츠 심사·신고 */
+  shorts?: ShortStore;
 }
 
 type AdminUser = { id: string; email: string };
@@ -342,6 +351,49 @@ export function adminRouter(auth: AuthDependencies, deps: AdminDependencies): Ro
     if (!row) return sendError(res, 404, 'NOT_FOUND', 'Author not found.');
     await refreshPublished(deps.creator);
     await audit(res, parsed.data.hidden ? 'author.hide' : 'author.show', 'author', id, { ...(parsed.data.note ? { note: parsed.data.note } : {}) });
+    res.json({ ok: true });
+  }));
+
+  // ── 숏츠 (공개 영상) 심사 · 신고 ──
+  router.get('/shorts', wrap(async (req, res) => {
+    if (!deps.shorts) return sendError(res, 503, 'SHORTS_OFF', 'Shorts storage is not connected.');
+    const status = (SHORT_STATUSES as readonly string[]).includes(String(req.query.status)) ? (String(req.query.status) as ShortStatus) : undefined;
+    const rows = await deps.shorts.adminList({ ...(status ? { status } : {}), take: 200 });
+    const shorts: AdminShort[] = rows.map((r) => ({
+      id: r.id, title: r.title, caption: r.caption, url: r.url, aspectRatio: r.aspectRatio, durationSec: r.durationSec, status: r.status as ShortStatus,
+      reviewNote: r.reviewNote, reviewedBy: r.reviewedBy, reviewedAt: r.reviewedAt?.toISOString() ?? null, views: r.viewCount, createdAt: r.createdAt.toISOString(),
+      characterId: r.characterId, characterName: r.characterName, ownerEmail: r.ownerEmail, usesOthersCharacter: !!r.originOwnerKey, prompt: r.prompt, openReports: r.openReports,
+    }));
+    res.json({ shorts });
+  }));
+  router.post('/shorts/:id/review', wrap(async (req, res) => {
+    if (!deps.shorts) return sendError(res, 503, 'SHORTS_OFF', 'Shorts storage is not connected.');
+    const parsed = adminShortReviewSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_REVIEW', parsed.error.issues.map((i) => i.message).join('; '));
+    const id = param(req, 'id');
+    const row = await deps.shorts.review(id, { status: parsed.data.status, note: parsed.data.note || null, by: adminOf(res).email });
+    if (!row) return sendError(res, 404, 'NOT_FOUND', 'Video not found.');
+    await audit(res, `short.${parsed.data.status.toLowerCase()}`, 'short_video', id, { ...(parsed.data.note ? { note: parsed.data.note } : {}) });
+    res.json({ ok: true });
+  }));
+  router.get('/short-reports', wrap(async (req, res) => {
+    if (!deps.shorts) return sendError(res, 503, 'SHORTS_OFF', 'Shorts storage is not connected.');
+    const status = typeof req.query.status === 'string' && (CREATOR_REPORT_STATUSES as readonly string[]).includes(req.query.status) ? req.query.status : undefined;
+    const rows = await deps.shorts.adminReports({ ...(status ? { status } : {}), take: 200 });
+    const reports: AdminShortReport[] = rows.map((r) => ({
+      id: r.id, shortId: r.shortId, title: r.title, shortStatus: r.shortStatus as ShortStatus, reason: r.reason as AdminShortReport['reason'], details: r.details,
+      status: r.status as AdminShortReport['status'], note: r.note, reporter: r.reporterKey.startsWith('user:') ? 'user' : 'guest', createdAt: r.createdAt.toISOString(),
+    }));
+    res.json({ reports });
+  }));
+  router.post('/short-reports/:id/resolve', wrap(async (req, res) => {
+    if (!deps.shorts) return sendError(res, 503, 'SHORTS_OFF', 'Shorts storage is not connected.');
+    const parsed = adminShortReportResolveSchema.safeParse(req.body);
+    if (!parsed.success) return sendError(res, 400, 'INVALID_RESOLVE', 'Choose an action and write a short note.');
+    const id = param(req, 'id');
+    const done = await deps.shorts.resolveReport(id, parsed.data.action, parsed.data.note, adminOf(res).email);
+    if (!done) return sendError(res, 409, 'ALREADY_HANDLED', 'This report was already handled.');
+    await audit(res, `short.report.${parsed.data.action}`, 'short_video', done.shortId, { report: id, note: parsed.data.note });
     res.json({ ok: true });
   }));
 

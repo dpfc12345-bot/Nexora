@@ -24,6 +24,7 @@ import { saveVideoFile } from './video/result-file';
 import { createCreatorStore } from './creator/store';
 import { setAuthorSource, startPublishedCache } from './creator/published';
 import { createAuthorStore } from './authors/store';
+import { createShortStore } from './shorts/store';
 import { createAssetUseStore } from './usage/store';
 import { startAssetLedger } from './usage/ledger';
 
@@ -57,10 +58,11 @@ void embedder.warmUp();
 const memory = createMemoryService({ store: createMemoryStore(prisma), embedder, llm });
 
 // 채팅 → 영상: 장면 정리는 사내 LLM, 생성은 영상 업체 어댑터 (기본 mock = 비용 0)
+const videoJobs = createVideoJobStore(prisma);
 const video = createVideoService({
   llm,
   provider: createVideoProvider(env),
-  store: createVideoJobStore(prisma),
+  store: videoJobs,
   dailyLimit: env.VIDEO_DAILY_LIMIT,
   unlimited: env.VIDEO_UNLIMITED,
   // 업체 결과 주소는 금방 막히므로 완성된 영상은 우리 저장소(/v1/files/…)로 받아 둔다
@@ -72,6 +74,8 @@ if (env.VIDEO_UNLIMITED) console.warn(`[video] daily limit OFF (VIDEO_UNLIMITED=
 const creator = createCreatorStore(prisma);
 // 작가 페이지·팔로우 (공개 캐릭터 카드에 작가 표시를 붙인다)
 const authors = createAuthorStore(prisma);
+// 숏츠: 영상 공개 게재 (심사 후 피드에 올라간다)
+const shorts = createShortStore(prisma);
 setAuthorSource(authors);
 startPublishedCache(creator);
 // 사용 기록 장부: 누가 누구의 창작물을 썼는지 (금액 없음)
@@ -84,6 +88,7 @@ const app = createApp({
   creator,
   usage,
   authors,
+  shorts: { store: shorts, videoJobs },
   people: createPeopleStore(prisma),
   media: {
     credits: createCreditStore(prisma),
@@ -103,7 +108,7 @@ const app = createApp({
     session: sessionOptions,
   },
   google: { config: googleConfigFromEnv(env), users: createGoogleUserStore(prisma) },
-  admin: { content, data: adminData, uploadsDir, adminEmails: env.ADMIN_EMAILS, llm, creator, authors },
+  admin: { content, data: adminData, uploadsDir, adminEmails: env.ADMIN_EMAILS, llm, creator, authors, shorts },
   avatarUsageLogFile: fileURLToPath(new URL('../var/avatar-usage.jsonl', import.meta.url)),
 });
 
