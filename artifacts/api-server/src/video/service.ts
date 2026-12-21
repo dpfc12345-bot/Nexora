@@ -1,4 +1,4 @@
-import type { VideoContinuity, VideoAspectRatio, VideoResolution, VideoDraftResponse, VideoFormatResponse, VideoIdeasResponse, VideoModelId, VideoModelInfo, VideoScene } from '@nexora/shared';
+import type { StoryState, VideoContinuity, VideoAspectRatio, VideoResolution, VideoDraftResponse, VideoFormatResponse, VideoIdeasResponse, VideoModelId, VideoModelInfo, VideoScene } from '@nexora/shared';
 import type { LlmAdapter } from '../ai/types';
 import type { CharacterPersona } from '../conversation/types';
 import { extractScene, type CastMember } from './scene';
@@ -18,6 +18,10 @@ export interface VideoServiceDeps {
   unlimited?: boolean;
   /** 완성된 영상을 우리 저장소에 받아 두고 그 주소를 돌려준다 (없으면 업체 주소를 그대로 쓴다) */
   saveResult?: (jobId: string, res: Response) => Promise<string>;
+  /** 우리 저장소에 받은 영상에서 마지막 장면 그림을 뽑아 그 주소를 돌려준다 (도구가 없거나 실패하면 null) */
+  lastFrame?: (jobId: string, videoUrl: string) => Promise<string | null>;
+  /** 영상이 완성됐을 때 한 번 (기억에 남기는 데 쓴다) */
+  onSucceeded?: (job: VideoJobRow) => void;
 }
 
 export interface DraftInput {
@@ -36,6 +40,10 @@ export interface DraftInput {
   referenceImage?: boolean;
   /** 스토리보드 이어 찍기: 바로 앞 영상 */
   previous?: VideoContinuity;
+  /** 지금 장면 상태 (서버가 들고 있는 최신 장소·시간·옷차림) */
+  state?: StoryState;
+  /** 장기 기억에서 찾은 관련 기억 */
+  recalled?: string;
 }
 
 export interface JobInput {
@@ -69,7 +77,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** 업체가 이 시간 안에 끝내지 못하면 실패로 본다 */
 const JOB_TIMEOUT_MS = 15 * 60 * 1000;
 
-export function createVideoService({ llm, provider, store, dailyLimit, unlimited = false, saveResult }: VideoServiceDeps) {
+export function createVideoService({ llm, provider, store, dailyLimit, unlimited = false, saveResult, lastFrame, onSucceeded }: VideoServiceDeps) {
   const modelInfo = (id: VideoModelId): VideoModelInfo | undefined => provider.models().find((m) => m.id === id);
 
   async function remainingToday(owner: VideoOwner): Promise<number> {
@@ -133,6 +141,9 @@ export function createVideoService({ llm, provider, store, dailyLimit, unlimited
       provider: provider.nameFor?.(input.model) ?? provider.name,
       providerModel: info.providerModel,
       prompt,
+      // 영상 기억: 정리된 장면과 사용자가 본 글을 함께 남긴다 (다음 영상의 연속성·프롬프트 이력)
+      ...(input.scene ? { scene: input.scene } : {}),
+      sceneText: input.prompt,
       durationSec: input.durationSec,
       aspectRatio: input.aspectRatio,
       resolution,
@@ -184,6 +195,7 @@ export function createVideoService({ llm, provider, store, dailyLimit, unlimited
     }
   }
 
+  const finishing = new Map<string, Promise<VideoJobRow>>();
   /** 작업 조회. 아직 진행 중이면 업체에 상태를 물어 갱신한다. */
   async function getJob(owner: VideoOwner, id: string, signal?: AbortSignal): Promise<VideoJobRow | null> {
     const job = await store.get(owner, id);
@@ -194,7 +206,20 @@ export function createVideoService({ llm, provider, store, dailyLimit, unlimited
     try {
       const ref = { id: job.id, providerJobId: job.providerJobId, createdAt: job.createdAt, aspectRatio: job.aspectRatio, provider: job.provider };
       const s = await provider.status(ref, signal);
-      if (s.state === 'succeeded') return store.update(job.id, { status: 'SUCCEEDED', resultUrl: await keepResult(ref, s.url) });
+      if (s.state === 'succeeded') {
+        // 여러 화면이 동시에 조회해도 완료 처리(마지막 장면 뽑기·기억 저장)는 한 번만
+        const running = finishing.get(job.id);
+        if (running) return running;
+        const done = (async () => {
+          const resultUrl = await keepResult(ref, s.url);
+          const frame = lastFrame && resultUrl.startsWith('/') ? await lastFrame(job.id, resultUrl).catch(() => null) : null;
+          const saved = await store.update(job.id, { status: 'SUCCEEDED', resultUrl, ...(frame ? { lastFrameUrl: frame } : {}) });
+          try { onSucceeded?.(saved); } catch { /* 기억 저장 실패는 영상에 영향 없음 */ }
+          return saved;
+        })().finally(() => finishing.delete(job.id));
+        finishing.set(job.id, done);
+        return done;
+      }
       if (s.state === 'failed') return store.update(job.id, { status: 'FAILED', error: s.error.slice(0, 300) });
     } catch (err) {
       console.error(`[video] ${job.provider} status failed: ${err instanceof Error ? err.message : 'unknown'}`);
@@ -212,6 +237,8 @@ export function createVideoService({ llm, provider, store, dailyLimit, unlimited
     draft,
     createJob,
     getJob,
+    /** 영상 기억: 이 캐릭터와 만든 완성 영상들 (장면 포함) */
+    story: (owner: VideoOwner, characterId: string) => store.story(owner, characterId, 30),
   };
 }
 

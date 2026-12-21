@@ -203,6 +203,29 @@ export const videoJobRequestSchema = z.object({
 }).strict();
 export type VideoJobRequest = z.input<typeof videoJobRequestSchema>;
 
+/** 지금 장면 상태 (서버가 대화에서 뽑아 들고 있다. 영상 장면 정리에 쓴다) */
+export const storyStateSchema = z.object({
+  place: z.string().trim().max(200).optional(),
+  time: z.string().trim().max(80).optional(),
+  characterOutfit: z.string().trim().max(200).optional(),
+  userOutfit: z.string().trim().max(200).optional(),
+});
+export type StoryState = z.infer<typeof storyStateSchema>;
+
+/** 서버에 남은 영상 기억 한 편 (기기에 기록이 없을 때 되살리는 데 쓴다) */
+export interface VideoStoryClip {
+  id: string;
+  createdAt: string;
+  model: VideoModelId;
+  url: string;
+  aspectRatio: VideoAspectRatio;
+  title: string;
+  cast: { name: string; who: 'character' | 'user' | 'other'; appearance: string }[];
+  continuity: { title: string; setting: string; time: string; lighting: string; ending: string };
+  lastFrameUrl?: string;
+}
+export interface VideoStoryResponse { clips: VideoStoryClip[] }
+
 export const VIDEO_JOB_STATUSES = ['QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'BLOCKED'] as const;
 export type VideoJobStatus = (typeof VIDEO_JOB_STATUSES)[number];
 

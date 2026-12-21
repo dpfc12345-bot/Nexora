@@ -18,7 +18,7 @@ import { mediaUri } from '@/lib/media';
 import { useContent } from '@/contexts/ContentContext';
 import { MessageText } from '@/components/MessageText';
 import { TypingText } from '@/components/TypingText';
-import { VideoBubble, VideoSheet, useVideoPolling, videoOpenLabel } from '@/components/ChatVideo';
+import { VideoBubble, VideoSheet, useVideoPolling, useVideoRestore, videoOpenLabel } from '@/components/ChatVideo';
 import { VideoFab } from '@/components/VideoPlayer';
 import type { ChatTurn, ChatVideo } from '@/contexts/ChatContext';
 import { STUDIO_COPY } from '@/components/studio-copy';
@@ -151,6 +151,8 @@ export default function ChatScreen() {
     return items.sort((a, b) => a.at - b.at).reverse();
   }, [thread]);
   useVideoPolling(id, thread?.videos);
+  // 서버에 남은 영상 기억을 되살린다 (이 기기에 없는 영상만)
+  useVideoRestore(id, !!thread);
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   const shell = (node: React.ReactNode) => (

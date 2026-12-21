@@ -34,7 +34,50 @@ describe('parseExtraction', () => {
     expect(ex.remove).toEqual(['#2']);
   });
   it('returns nothing for non-JSON', () => {
-    expect(parseExtraction('no idea')).toEqual({ add: [], update: [], remove: [] });
+    expect(parseExtraction('no idea')).toEqual({ add: [], update: [], remove: [], state: {} });
+  });
+  it('reads the scene state and keeps only clean text fields', () => {
+    const ex = parseExtraction('{"add":[],"state":{"place":"rooftop of the school at sunset","characterOutfit":"  a light blue   summer dress ","userOutfit":7,"mood":"happy","time":""}}');
+    expect(ex.state).toEqual({ place: 'rooftop of the school at sunset', characterOutfit: 'a light blue summer dress' });
+  });
+});
+
+describe('scene state (place, time, clothes) and video notes', () => {
+  it('keeps the newest clothes: red first, then blue replaces it; place stays; chat reset clears it', async () => {
+    const store = createInMemoryMemoryStore();
+    const { llm, requests } = scriptedLlm([
+      JSON.stringify({ add: [], state: { place: 'a beach at noon', characterOutfit: 'a red dress' } }),
+      JSON.stringify({ add: [], state: { characterOutfit: 'a blue dress' } }),
+      JSON.stringify({ add: [] }),
+    ]);
+    const svc = createMemoryService({ store, embedder: noEmbed, llm });
+    const base = { owner: U, characterId: C, characterName: 'Yuna', lang: 'ko' as const };
+    await svc.learn({ ...base, messages: say('해변에 왔어. 빨간 원피스 예쁘다') });
+    expect(await store.getState(U, C)).toEqual({ place: 'a beach at noon', characterOutfit: 'a red dress' });
+    await svc.learn({ ...base, messages: say('파란 원피스로 갈아입었네') });
+    expect(await store.getState(U, C)).toEqual({ place: 'a beach at noon', characterOutfit: 'a blue dress' });
+    // 바뀐 게 없으면 그대로
+    await svc.learn({ ...base, messages: say('오늘 날씨 좋다') });
+    expect(await store.getState(U, C)).toEqual({ place: 'a beach at noon', characterOutfit: 'a blue dress' });
+    // 같은 LLM 호출에 지시가 들어 있다 (호출 수는 늘지 않는다)
+    expect(requests).toHaveLength(3);
+    expect(requests[0]!.messages[0]!.content).toContain('Also track the current scene state for future videos');
+    // 다른 캐릭터·다른 사람과 섞이지 않는다
+    expect(await store.getState(U, 'nora')).toEqual({});
+    expect(await store.getState({ kind: 'guest', id: 'g1' }, C)).toEqual({});
+    await store.removeAll(U, C);
+    expect(await store.getState(U, C)).toEqual({});
+  });
+
+  it('remembers a finished video once and can recall it later', async () => {
+    const store = createInMemoryMemoryStore();
+    const svc = createMemoryService({ store, embedder: noEmbed, llm: scriptedLlm([]).llm });
+    const note = { owner: U, characterId: C, text: 'A video was made of this moment — "비 오는 날의 고백": outside a café in the rain, evening. It ended with: Yuna steps under the umbrella.', kind: 'event' as const, importance: 3, date: '2026-12-21' };
+    expect(await svc.remember(note)).toBe(true);
+    expect(await svc.remember(note)).toBe(false);
+    expect(store.all()).toHaveLength(1);
+    const recalled = await svc.recall({ owner: U, characterId: C, messages: say('그때 비 오는 날 카페 앞에서 찍은 거 기억나?'), localTime: '2026-12-21 20:00 Mon' });
+    expect(recalled.text).toContain('비 오는 날의 고백');
   });
 });
 

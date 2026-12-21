@@ -90,7 +90,7 @@ export function createApp({ env, llm, auth, google, guestPreview, people, media,
   app.use(express.json({ limit: '64kb' }));
   if (guestPreview) app.use('/v1/guest', guestRouter(guestPreview, memory));
   if (video && (auth || guestPreview)) {
-    app.use('/v1/video', videoRouter({ video, ...(auth ? { auth } : {}), ...(guestPreview ? { guest: guestPreview } : {}) }));
+    app.use('/v1/video', videoRouter({ video, ...(memory ? { memory } : {}), ...(auth ? { auth } : {}), ...(guestPreview ? { guest: guestPreview } : {}) }));
   }
   if (creator && (auth || guestPreview)) {
     app.use('/v1/creator', creatorRouter({

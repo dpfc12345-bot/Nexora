@@ -18,12 +18,25 @@ export const REFERENCE_LOOK = 'exactly as in Image 1 (same face, same hair colou
  * 막는 문제: Image 1 이 분홍 단발인데 다음 영상에서 검은 머리로 나옴 (이미지만으로는 머리색이 바뀌기도 한다).
  */
 export const referenceLook = (look?: string) => (look?.trim() ? `${REFERENCE_LOOK}: ${look.trim()}` : REFERENCE_LOOK);
+/**
+ * 대화에서 옷을 갈아입은 경우: 얼굴·머리는 Image 1 그대로, 옷만 지금 입은 것으로.
+ * 막는 문제: 참조 이미지의 대표 의상이 계속 나와서, 갈아입은 옷이 영상에 반영되지 않음.
+ */
+export const REFERENCE_LOOK_NEW_OUTFIT = 'same face, same hair colour, hair length and hairstyle and same body as in Image 1, but NOT the outfit from Image 1 — now wearing';
+export const referenceLookWithOutfit = (outfit: string) => `${REFERENCE_LOOK_NEW_OUTFIT}: ${outfit.trim()}`;
+/** 인물 고정 문장에서 참조 이미지를 가리키는 말 / 이미지를 못 올린 업체에서 대신 쓰는 말 */
+export const CAST_FROM_IMAGE = 'has the appearance from Image 1';
+export const CAST_NO_IMAGE = 'has the main character\'s appearance';
 /** 참조 이미지를 못 올렸을 때 REFERENCE_LOOK 대신 쓰는 말 (없는 이미지를 가리키지 않게) */
 export const NO_REFERENCE_LOOK = 'consistent look throughout';
 
 /** Vivix: 참조 이미지를 올렸을 때 프롬프트 맨 앞에 붙인다. Image 1 은 캐릭터에게만 쓴다 (상대역 복제 방지) */
 export const REFERENCE_IMAGE_PREFIX =
   'Image 1 shows ONLY the main character: use that face, hair and outfit for the main character and for no one else. Any other person has a clearly different face, hair and clothes.';
+
+/** 옷을 갈아입은 장면: 이미지에서는 얼굴·머리만 가져오고 옷은 글을 따른다 */
+export const REFERENCE_IMAGE_PREFIX_NEW_OUTFIT =
+  'Image 1 shows ONLY the main character: use that face and hair for the main character and for no one else; the main character\'s clothes follow the text, not the image. Any other person has a clearly different face, hair and clothes.';
 
 /** 모든 모델 공통 마지막 줄 (인물 유지 + 화면 글자 금지) */
 const COMMON_CLOSING = 'Same faces and outfits throughout, smooth natural motion. No on-screen text, subtitles, watermarks or logos.';
@@ -45,7 +58,9 @@ export const VIDEO_CLOSING = {
  * 올렸으면 맨 앞에 "Image 1 은 캐릭터에게만" 문장, 못 올렸으면 없는 이미지를 가리키지 않게 "Image 1" 언급을 바꾼다.
  */
 export function withReferenceImage(prompt: string, uploaded: boolean): string {
-  return uploaded ? `${REFERENCE_IMAGE_PREFIX}\n${prompt}` : prompt.split(REFERENCE_LOOK).join(NO_REFERENCE_LOOK);
+  if (uploaded) return `${prompt.includes(REFERENCE_LOOK_NEW_OUTFIT) ? REFERENCE_IMAGE_PREFIX_NEW_OUTFIT : REFERENCE_IMAGE_PREFIX}\n${prompt}`;
+  // 이미지를 못 올린 업체: 없는 이미지를 가리키지 않게 (갈아입은 옷 설명은 남긴다)
+  return prompt.split(REFERENCE_LOOK).join(NO_REFERENCE_LOOK).split(`${REFERENCE_LOOK_NEW_OUTFIT}:`).join('wearing:').split(CAST_FROM_IMAGE).join(CAST_NO_IMAGE);
 }
 
 /** Wan 부정 프롬프트 */
@@ -115,7 +130,7 @@ export function castLock(scene: SceneLike): string {
   return [
     `Exactly ${scene.characters.length} different people in this video, the same people in every shot; nobody changes identity or is duplicated, and each keeps the same hair length, hairstyle, hair colour and outfit from the first frame to the last.`,
     usesRef
-      ? `Only ${main} has the appearance from Image 1; ${otherNames} must NOT share ${main}'s hairstyle, outfit or facial features.`
+      ? `Only ${main} ${CAST_FROM_IMAGE}; ${otherNames} must NOT share ${main}'s hairstyle, outfit or facial features.`
       : `${otherNames} must NOT share ${main}'s hairstyle, outfit or facial features.`,
     screenSides(scene),
   ].filter(Boolean).join(' ');

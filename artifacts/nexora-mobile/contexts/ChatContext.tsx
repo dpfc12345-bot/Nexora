@@ -542,8 +542,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     patch(userId, characterId, (t) => {
       const list = t.videos ?? [];
       const i = list.findIndex((v) => v.id === video.id);
-      const videos = i < 0 ? [...list, video].slice(-30) : list.map((v, j) => (j === i ? { ...v, ...video, createdAt: v.createdAt } : v));
-      return { ...t, videos, ...(i < 0 ? { updatedAt: Date.now() } : {}) };
+      // 새 영상은 시간 순으로 끼운다 (서버에서 되살린 예전 영상이 최근 영상을 밀어내지 않게)
+      const videos = i < 0 ? [...list, video].sort((x, y) => x.createdAt - y.createdAt).slice(-30) : list.map((v, j) => (j === i ? { ...v, ...video, createdAt: v.createdAt } : v));
+      // 방금 만든 영상이면 채팅방이 목록 맨 위로. 되살린 예전 영상은 순서를 바꾸지 않는다
+      return { ...t, videos, ...(i < 0 ? { updatedAt: Math.max(t.updatedAt, video.createdAt) } : {}) };
     });
   }, [patch, userId]);
 

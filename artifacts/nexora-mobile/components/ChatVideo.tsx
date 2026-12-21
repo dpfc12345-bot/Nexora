@@ -16,8 +16,7 @@ import {
   type VideoModelsResponse,
   type VideoResolution,
   type VideoShot,
-  VIDEO_DURATIONS,
-} from '@nexora/shared';
+  VIDEO_DURATIONS, type VideoStoryResponse } from '@nexora/shared';
 import { ApiError, apiRequest } from '@/lib/query-client';
 import { mediaUri } from '@/lib/media';
 import { useColors } from '@/hooks/useColors';
@@ -456,6 +455,37 @@ export function VideoSheet({ visible, onClose, characterId, thread }: { visible:
 }
 
 /** 진행 중인 영상은 몇 초마다 상태를 물어 갱신한다 */
+/**
+ * 영상 기억 되살리기: 서버에 남아 있는 이 캐릭터와의 완성 영상(장면·인물·마지막 순간 포함)을 불러와,
+ * 이 기기에 없는 것만 채팅방에 다시 넣는다. 기기를 바꾸거나 브라우저 저장소를 지워도 영상과 이어 찍기가 이어진다.
+ * 채팅방을 열 때 한 번만 부른다 (실패해도 채팅에는 영향 없음).
+ */
+export function useVideoRestore(characterId: string | undefined, ready: boolean) {
+  const chat = useChat();
+  const chatRef = useRef(chat);
+  chatRef.current = chat;
+  const done = useRef<string | null>(null);
+  useEffect(() => {
+    if (!characterId || !ready || done.current === characterId) return;
+    done.current = characterId;
+    let alive = true;
+    apiRequest<VideoStoryResponse>(`v1/video/story?characterId=${encodeURIComponent(characterId)}`)
+      .then((res) => {
+        if (!alive) return;
+        const have = new Set((chatRef.current.getThread(characterId)?.videos ?? []).map((v) => v.id));
+        for (const clip of res.clips) {
+          if (have.has(clip.id)) continue;
+          chatRef.current.upsertVideo(characterId, {
+            id: clip.id, createdAt: Date.parse(clip.createdAt) || Date.now(), model: clip.model, status: 'SUCCEEDED', url: clip.url, error: null,
+            aspectRatio: clip.aspectRatio, title: clip.title, cast: clip.cast, continuity: clip.continuity,
+          });
+        }
+      })
+      .catch(() => { done.current = null; });
+    return () => { alive = false; };
+  }, [characterId, ready]);
+}
+
 export function useVideoPolling(characterId: string | undefined, videos: ChatVideo[] | undefined) {
   const chat = useChat();
   const pending = (videos ?? []).filter((v) => v.status === 'QUEUED' || v.status === 'RUNNING').map((v) => v.id).join(',');

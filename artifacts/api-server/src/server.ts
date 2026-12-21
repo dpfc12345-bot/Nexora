@@ -20,6 +20,8 @@ import { createMemoryService } from './memory/service';
 import { createVideoProvider } from './video/provider';
 import { createVideoJobStore } from './video/store';
 import { createVideoService } from './video/service';
+import { extractLastFrame } from './video/last-frame';
+import { videoMemoryText } from './video/memory-note';
 import { saveVideoFile } from './video/result-file';
 import { createCreatorStore } from './creator/store';
 import { setAuthorSource, startPublishedCache } from './creator/published';
@@ -69,6 +71,16 @@ const video = createVideoService({
   unlimited: env.VIDEO_UNLIMITED,
   // 업체 결과 주소는 금방 막히므로 완성된 영상은 우리 저장소(/v1/files/…)로 받아 둔다
   saveResult: (jobId, res) => saveVideoFile(uploadsDir, jobId, res),
+  // 시각 기억: 완성된 영상의 마지막 장면 그림 (ffmpeg 가 없으면 건너뛴다)
+  lastFrame: (_jobId, videoUrl) => extractLastFrame(uploadsDir, videoUrl, env.FFMPEG_PATH || 'ffmpeg'),
+  // 영상 기억: 함께 찍은 장면을 장기 기억에 남긴다 (대화에서 캐릭터가 그 장면을 안다)
+  onSucceeded: (job) => {
+    const text = videoMemoryText(job);
+    const owner = job.userId ? { kind: 'user' as const, id: job.userId } : job.guestTrialId ? { kind: 'guest' as const, id: job.guestTrialId } : null;
+    if (!text || !owner) return;
+    void memory.remember({ owner, characterId: job.characterId, text, kind: 'event', importance: 3, date: new Date().toISOString().slice(0, 10) })
+      .catch((e) => console.warn('[memory] video note failed:', e instanceof Error ? e.message : 'error'));
+  },
 });
 if (env.VIDEO_UNLIMITED) console.warn(`[video] daily limit OFF (VIDEO_UNLIMITED=true, provider ${env.VIDEO_PROVIDER})`);
 

@@ -32,7 +32,40 @@ export interface SceneWriterParams {
   cast?: ScenePerson[];
   /** 스토리보드 이어 찍기: 바로 앞 영상 (장소·시간·빛·마지막 장면) */
   previous?: { title: string; setting: string; time: string; lighting: string; ending: string };
+  /** 지금 장면 상태 (서버가 대화 전체에서 뽑아 최신으로 유지한 것) */
+  state?: SceneState;
 }
+
+export interface SceneState { place?: string; time?: string; characterOutfit?: string; userOutfit?: string }
+
+/**
+ * 지금 장면 상태: 대화가 길어져 옛 메시지가 밀려나도 최신 장소·시간·옷차림을 영상에 쓴다.
+ * 막는 문제: 대화 초반에 빨간 옷이었다가 파란 옷으로 갈아입었는데, 영상에는 예전 빨간 옷(또는 앞 영상의 옷)이 나옴.
+ * 옷차림은 앞 영상·대표 의상보다 이 상태가 우선한다. 아래 채팅에서 더 최근에 바뀌었으면 채팅이 우선한다.
+ */
+export function stateRules(characterName: string, state?: SceneState): string {
+  const lines = [
+    state?.place ? `- Place right now: ${state.place}` : '',
+    state?.time ? `- Time right now: ${state.time}` : '',
+    state?.characterOutfit ? `- ${characterName} is now wearing: ${state.characterOutfit}` : '',
+    state?.userOutfit ? `- The user (the partner) is now wearing: ${state.userOutfit}` : '',
+  ].filter(Boolean);
+  if (!lines.length) return '';
+  return `Current state of the story (kept up to date from the whole conversation, including parts not shown below):
+${lines.join('\n')}
+- Use this place, time and these clothes. Clothes listed here replace the outfit from earlier videos and from the usual look. Only if the chat below clearly changed something more recently, follow the chat.
+
+`;
+}
+
+/**
+ * 장면 상태를 뽑는 지시 (장기 기억을 뽑는 LLM 호출에 함께 넣는다 — 호출 수를 늘리지 않는다).
+ * 바뀐 항목만 적게 한다. 영상 장면 정리에 쓰이므로 값은 영어로.
+ */
+export const STORY_STATE_EXTRACT_RULE =
+  'Also track the current scene state for future videos. Add "state" ONLY for items that the new messages clearly set or changed: ' +
+  '{"place":"where they are now","time":"time of day now","characterOutfit":"what the character is wearing now","userOutfit":"what the user is wearing now"}. ' +
+  'Write state values in English, short and visual (e.g. "a light blue summer dress", "rooftop of the school at sunset"). Omit items that did not change; omit "state" entirely when nothing changed. Never guess.';
 
 /**
  * 이어 찍기 규칙: 앞 영상의 마지막 순간에서 바로 시작하고, 장소·시간·빛·옷차림을 유지한다.
@@ -124,7 +157,7 @@ The character:
 ${p.look ? `- Looks: ${p.look} — keep exactly this hair colour, hair length and hairstyle in every shot and every video; never change them.\n` : ''}${c.world ? `- World: ${c.world.name} (${c.world.genre}) — ${c.world.setting}\n` : ''}- Visual style: ${p.style}
 ${partnerRule(c)}
 
-${castRules(c.name, p.cast)}${continuityRules(p.previous)}Pick the moment:
+${castRules(c.name, p.cast)}${continuityRules(p.previous)}${stateRules(c.name, p.state)}Pick the moment:
 - ${p.focus ? `The user asked for this moment: "${p.focus}". Use it if the chat supports it.` : 'Use the most vivid, emotional recent moment of the chat.'}
 - Text between asterisks (*…*) or parentheses is action/narration: that is what happens on screen.
 - Everyone in the scene is an adult. ${ADULTS_ONLY_RULE}
